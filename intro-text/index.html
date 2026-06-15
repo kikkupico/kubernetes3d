@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>kubernetes3d</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    font-family: 'Share Tech Mono', 'Courier New', monospace;
+  }
+
+  .stage {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    max-width: calc(100vh * 16 / 9);
+    max-height: calc(100vw * 9 / 16);
+    aspect-ratio: 16 / 9;
+    background: #000;
+    overflow: hidden;
+    container-type: size;
+  }
+
+  .scene {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ---------- Scene 1: logo + title ---------- */
+
+  .logo {
+    width: 16cqw;
+    height: auto;
+    margin-bottom: 3cqh;
+    opacity: 0;
+    animation: fade-in 1.5s ease-in 3s forwards;
+  }
+
+  .title {
+    display: flex;
+    align-items: baseline;
+    font-size: 6.5cqw;
+    font-weight: 400;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: #f5f5f5;
+  }
+
+  .title .word {
+    opacity: 0;
+  }
+
+  .title .word-kubernetes {
+    animation: fade-in 1.5s ease-in 0.5s forwards;
+  }
+
+  .title .word-3d {
+    display: inline-block;
+    animation:
+      fade-in 1s ease-in 1.8s forwards,
+      glitch-land 0.4s steps(1, end) 2.4s forwards;
+  }
+
+  .scene-1 {
+    animation: fade-out 1s ease-out 6s forwards;
+  }
+
+  /* ---------- Scene 2: coming soon ---------- */
+
+  .scene-2 {
+    opacity: 0;
+    animation:
+      fade-in 1s ease-in 7.5s forwards,
+      fade-out 1s ease-out 11.6s forwards;
+  }
+
+  .coming-soon {
+    margin: 0;
+    font-size: 4.5cqw;
+    font-weight: 400;
+    text-transform: uppercase;
+    letter-spacing: 0.3em;
+    color: #f5f5f5;
+  }
+
+  .subtitle {
+    margin: 1.5cqh 0 0;
+    font-size: 1.6cqw;
+    font-weight: 400;
+    letter-spacing: 0.2em;
+    color: #f5f5f5;
+    opacity: 0;
+    animation: fade-in 0.8s ease-in 7.8s forwards;
+  }
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+
+  @keyframes fade-out {
+    from { opacity: 1; }
+    to   { opacity: 0; }
+  }
+
+  @keyframes glitch-land {
+    0%   { text-shadow: none; transform: translate(0, 0); }
+    15%  { text-shadow: 3px 0 #5ad1ff, -3px 0 #ff4d4d; transform: translate(2px, -1px); }
+    30%  { text-shadow: -4px 0 #5ad1ff, 4px 0 #ff4d4d; transform: translate(-3px, 1px); }
+    45%  { text-shadow: 2px 0 #5ad1ff, -2px 0 #ff4d4d; transform: translate(1px, 0); }
+    60%  { text-shadow: -1px 0 #5ad1ff, 1px 0 #ff4d4d; transform: translate(-1px, 0); }
+    75%  { text-shadow: 0 0 14px rgba(255, 255, 255, 0.9); transform: translate(0, 0); }
+    100% { text-shadow: none; transform: translate(0, 0); }
+  }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="scene scene-1">
+      <img class="logo" src="logo-cube.png" alt="kubernetes3d logo">
+      <div class="title">
+        <span class="word word-kubernetes">kubernetes</span><span class="word word-3d">3d</span>
+      </div>
+    </div>
+    <div class="scene scene-2">
+      <h1 class="coming-soon">Coming soon</h1>
+      <p class="subtitle">kubernetes3d.com</p>
+    </div>
+  </div>
+</body>
+</html>
