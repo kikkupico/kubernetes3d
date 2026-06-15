@@ -10,6 +10,9 @@
 *.tiff
 *.tif
 
+# ...except assets required by the landing page
+!landing/logo-cube.png
+
 # Music / Audio
 *.mp3
 *.wav
