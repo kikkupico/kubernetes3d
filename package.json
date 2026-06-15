@@ -1,0 +1,11 @@
+{
+  "name": "kubernetes3d",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler pages dev landing",
+    "deploy": "wrangler pages deploy landing"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

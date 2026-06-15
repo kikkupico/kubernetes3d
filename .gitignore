@@ -31,3 +31,7 @@
 
 # macOS
 .DS_Store
+
+# Node / Cloudflare
+node_modules/
+.wrangler/
