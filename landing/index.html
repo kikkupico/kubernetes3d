@@ -40,24 +40,13 @@
     animation: fade-in 1.2s ease-in 0.2s forwards;
   }
 
-  .video-frame iframe {
+  .video-frame video {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
-    border: 0;
-  }
-
-  .video-placeholder {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    letter-spacing: 0.3em;
-    text-transform: uppercase;
-    color: #555;
-    font-size: clamp(0.8rem, 1.6vw, 1.1rem);
+    object-fit: contain;
+    background: #0a0a0a;
   }
 
   /* ---------- Audio hint ---------- */
@@ -129,9 +118,9 @@
 </head>
 <body>
   <div class="video-frame">
-    <!-- Replace with your YouTube or Google Drive embed, e.g. -->
-    <!-- <iframe src="https://www.youtube.com/embed/VIDEO_ID" title="kubernetes3d" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe> -->
-    <div class="video-placeholder">Video coming soon</div>
+    <video controls preload="metadata" poster="poster.jpg">
+      <source src="kubernetes3d.mp4" type="video/mp4">
+    </video>
   </div>
 
   <p class="audio-hint">Turn on your speakers or headphones for the full experience</p>
