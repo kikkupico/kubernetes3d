@@ -13,6 +13,8 @@
     "vite": "^8.1.1"
   },
   "dependencies": {
+    "@ambientcss/components": "2.0.0",
+    "@ambientcss/css": "2.0.0",
     "@ngrok/webernetes": "^0.3.4"
   }
 }
