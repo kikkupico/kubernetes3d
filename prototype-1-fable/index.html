@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23242423'/%3E%3Ccircle cx='16' cy='7' r='3' fill='%23e8641f'/%3E%3C/svg%3E" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>cluster rack — kubernetes as a synth rack</title>
+  </head>
+  <body>
+    <div id="app">
+      <header class="apphead">
+        <div>
+          <p class="eyebrow">webernetes · playfield modular</p>
+          <h1>cluster rack</h1>
+        </div>
+        <button id="flipbtn" type="button"><span class="arrow">⟲</span><span id="fliplabel">flip to back</span></button>
+      </header>
+      <div class="rackscroll">
+        <div class="assembly">
+          <div class="topshelf" id="topshelf"></div>
+          <div id="flipper">
+          <div class="face" id="face-front">
+            <div class="rails left"></div><div class="rails right"></div>
+            <div class="units" id="units-front"><div class="booting">booting cluster…</div></div>
+            <svg class="cablelayer" id="cables-f" aria-hidden="true"></svg>
+          </div>
+          <div class="face" id="face-back" style="display:none;">
+            <div class="rails left"></div><div class="rails right"></div>
+            <div class="units" id="units-back"></div>
+            <svg class="cablelayer" id="cables-b" aria-hidden="true"></svg>
+          </div>
+          </div>
+        </div>
+      </div>
+      <div class="viewlabel">
+        <span id="viewname">view: front · interface (data plane)</span>
+        <span>every wire is a network connection · fixed 1720px · desktop first</span>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
