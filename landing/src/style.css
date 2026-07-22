@@ -11,20 +11,22 @@
    ========================================================================== */
 
 :root{
-  /* ---- ambientcss lighting: soft, bright, matte, near-neutral warm ---- */
-  --amb-light-hue:38; --amb-light-saturation:6%;
-  --amb-key-light-intensity:.86; --amb-fill-light-intensity:.75;
-  --amb-highlight-color:#cf5a22; --amb-lume-hue:30;
+  /* ---- ambientcss lighting: soft, dim, matte, near-neutral warm (charcoal) ---- */
+  --amb-light-hue:34; --amb-light-saturation:4%;
+  --amb-key-light-intensity:.52; --amb-fill-light-intensity:.34;
+  --amb-highlight-color:#e0611f; --amb-lume-hue:26;
 
-  --accent:#cf5a22; --accent-ink:#fbf7f1;
-  --steel:#5b7186;                      /* muted api secondary — never shouts */
-  --ok:#5a9068; --warn:#c58f2f; --crit:#bb4a30;
+  --accent:#e0611f; --accent-ink:#faf6ef;
+  --steel:#7089a0;                      /* muted api secondary — never shouts */
+  --ok:#66a878; --warn:#d29a3d; --crit:#cc5539;
 
-  --ground:#c7c4bd;
-  --ink:#2a2824; --ink-dim:#726f67; --ink-line:#514e48; --ink-mute:#97948c;
-  --hair:rgba(30,26,20,.16);
+  --ground:#161410;
+  --ink:#e8e4db; --ink-dim:#a8a49b; --ink-line:#cbc7be; --ink-mute:#7d796f;
+  --hair:rgba(255,255,255,.10);
 
-  --screen-bg:#211f19; --screen-ink:#c6a869; --screen-dim:#7d6f4e;
+  --screen-bg:#161410; --screen-ink:#d0ac63; --screen-dim:#8a7a52;
+
+  --panel-s:#2b2926; --panel-sd:#211f1c; --panel-sl:#322f2b; --panel-groove:#1e1c19;
 
   --machine-w:1600px;
   --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
@@ -34,7 +36,7 @@
 *{margin:0;padding:0;box-sizing:border-box;}
 html{background:var(--ground);}
 body{
-  background:radial-gradient(130% 90% at 50% -8%, #d5d2cb 0%, var(--ground) 62%);
+  background:radial-gradient(130% 90% at 50% -8%, #221e18 0%, var(--ground) 62%);
   color:var(--ink); font-family:var(--sans); line-height:1.45;
   -webkit-font-smoothing:antialiased;
 }
@@ -44,9 +46,7 @@ body{
 .apphead{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;
   max-width:var(--machine-w);margin:0 auto 22px;}
 .apphead .brand{display:flex;align-items:center;gap:15px;}
-.apphead .mark{width:30px;height:30px;position:relative;flex:none;}
-.apphead .mark::before{content:"";position:absolute;inset:0;border:2px solid var(--ink);}
-.apphead .mark::after{content:"";position:absolute;right:0;bottom:0;width:11px;height:11px;background:var(--accent);}
+.apphead .mark{width:30px;height:34px;object-fit:contain;flex:none;display:block;}
 .eyebrow{font-family:var(--sans);font-size:10px;letter-spacing:.30em;text-transform:uppercase;
   color:var(--ink-dim);margin-bottom:5px;}
 h1{font-weight:600;font-size:24px;letter-spacing:-.012em;line-height:1;}
@@ -54,8 +54,8 @@ h1{font-weight:600;font-size:24px;letter-spacing:-.012em;line-height:1;}
   font-size:12px;letter-spacing:.14em;color:var(--ink-dim);}
 
 /* flip: a clean segmented control (front / back) */
-#flipbtn{appearance:none;border:0;cursor:pointer;border-radius:3px;background:var(--ink);
-  color:var(--ground);font-family:inherit;font-size:10.5px;letter-spacing:.14em;
+#flipbtn{appearance:none;border:0;cursor:pointer;border-radius:3px;background:#211f1c;
+  color:var(--ink);font-family:inherit;font-size:10.5px;letter-spacing:.14em;
   text-transform:uppercase;font-weight:600;padding:10px 16px;}
 #flipbtn .amb-button-cap,#flipbtn .arrow{display:none;}   /* legacy spans hidden */
 
@@ -66,14 +66,19 @@ h1{font-weight:600;font-size:24px;letter-spacing:-.012em;line-height:1;}
 /* registry + kubectl: two standalone instruments resting ON TOP of the rack */
 .topshelf{display:flex;gap:14px;align-items:flex-end;margin-bottom:16px;}
 
+/* registry column: the view/tagline note sits in the space above the registry */
+.regcol{display:flex;flex-direction:column;gap:8px;width:360px;}
+.topnote{display:flex;flex-direction:column;gap:3px;
+  font-family:var(--mono);font-size:10px;letter-spacing:.06em;color:var(--ink-mute);}
+
 #flipper{width:var(--machine-w);margin:0 auto;}
 .face{position:relative;width:var(--machine-w);border-radius:9px;padding:12px;
-  background:hsl(38 5% 80%);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.5), 0 20px 44px rgba(70,60,45,.22);}
+  background:#161410;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06), 0 20px 44px rgba(0,0,0,.5);}
 .face .cablelayer{position:absolute;left:0;top:0;pointer-events:none;z-index:8;overflow:visible;}
 /* thin anodised side cheeks — no screw-hole rails */
 .rails{position:absolute;top:12px;bottom:12px;width:7px;z-index:1;border-radius:3px;
-  background:linear-gradient(90deg,#b9b6af,#a9a69f);
+  background:linear-gradient(90deg,#2e2b27,#242118);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.5), inset 0 -1px 0 rgba(0,0,0,.15);}
 .rails.left{left:2px;} .rails.right{right:2px;}
 .units{position:relative;margin:0 12px;z-index:2;min-height:120px;
@@ -109,7 +114,7 @@ h1{font-weight:600;font-size:24px;letter-spacing:-.012em;line-height:1;}
 
 /* ---------- meters — thin lit segments ---------- */
 .hbar{display:flex;gap:2px;align-items:flex-end;}
-.hseg{width:5px;height:11px;border-radius:1px;flex-shrink:0;background:rgba(30,26,20,.16);}
+.hseg{width:5px;height:11px;border-radius:1px;flex-shrink:0;background:rgba(255,255,255,.12);}
 .hseg.amb-led{background:var(--amb-led-color);box-shadow:none;}
 .hseg.amb-led-off{background:rgba(30,26,20,.16);}
 .hbar.mini{gap:1.5px;} .hbar.mini .hseg{width:3.5px;height:7px;}
@@ -149,7 +154,7 @@ h1{font-weight:600;font-size:24px;letter-spacing:-.012em;line-height:1;}
 .knob:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:50%;}
 
 /* ---------- Braun slide switch ---------- */
-.te-rocker .amb-switch-pill{background-color:hsl(38 6% 82%);}
+.te-rocker .amb-switch-pill{background-color:#34312d;}
 .te-rocker .io{display:none;}
 
 /* ---------- patch jack (real metal ring) ---------- */
@@ -191,7 +196,7 @@ h1{font-weight:600;font-size:24px;letter-spacing:-.012em;line-height:1;}
   box-shadow:0 2px 4px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.08);}
 .cass .cstripe{display:none;}
 .cass .clabel{position:absolute;left:6px;right:6px;top:6px;height:20px;border-radius:2px;
-  background:#e9e5db;display:flex;align-items:center;gap:6px;padding:0 7px;
+  background:#ddd8cd;display:flex;align-items:center;gap:6px;padding:0 7px;
   font-family:var(--mono);font-size:9px;color:#2a2824;}
 .cass .clabel::before{content:"";width:3px;height:12px;border-radius:2px;background:var(--accent);flex:none;}
 .cass.api .clabel::before{background:var(--steel);}
@@ -211,7 +216,7 @@ h1{font-weight:600;font-size:24px;letter-spacing:-.012em;line-height:1;}
 .deck.empty .dwin{background:#1c1a17;flex-direction:column;gap:11px;}
 .pins{display:flex;gap:30px;align-items:center;}
 .pin{width:15px;height:15px;border-radius:50%;position:relative;flex-shrink:0;
-  background:radial-gradient(circle at 36% 32%,#e4e1da,#9a978f 55%,#6f6c64);
+  background:radial-gradient(circle at 36% 32%,#c9c5bc,#7d796f 55%,#4a4843);
   box-shadow:0 0 0 4px #0c0b0a, 0 1px 2px #000;}
 .pin::after{content:"";position:absolute;inset:4px;border-radius:50%;border:1.5px solid #55534e;}
 .deck.empty .dwin .lbl{color:#635f57;font-family:var(--mono);letter-spacing:.04em;text-transform:none;}
@@ -310,59 +315,23 @@ h1{font-weight:600;font-size:24px;letter-spacing:-.012em;line-height:1;}
   font-family:var(--mono);font-size:12px;letter-spacing:.32em;
   color:var(--ink-dim);text-transform:uppercase;pointer-events:none;}
 
-.viewlabel{max-width:var(--machine-w);margin:12px auto 0;display:flex;justify-content:space-between;gap:12px;
-  font-family:var(--mono);font-size:10px;letter-spacing:.06em;color:var(--ink-mute);}
-
 /* ==========================================================================
-   Charcoal Atelier — the second Braun material (dark theme).
+   Charcoal Atelier — the Braun material.
    ambientcss surfaces can't reach charcoal by dimming the lights alone
    (their lightness floors near 44%), so the surface classes are given
    explicit graphite backgrounds while the ambient chamfer/shadow lighting
    is kept — a dark object lit softly, not an inverted light one.
    ========================================================================== */
-:root[data-theme="dark"]{
-  --amb-light-hue:34; --amb-light-saturation:4%;
-  --amb-key-light-intensity:.52; --amb-fill-light-intensity:.34;
-  --amb-highlight-color:#e0611f; --amb-lume-hue:26;
-
-  --accent:#e0611f; --accent-ink:#faf6ef;
-  --steel:#7089a0;
-  --ok:#66a878; --warn:#d29a3d; --crit:#cc5539;
-
-  --ground:#161410;
-  --ink:#e8e4db; --ink-dim:#a8a49b; --ink-line:#cbc7be; --ink-mute:#7d796f;
-  --hair:rgba(255,255,255,.10);
-
-  --screen-bg:#161410; --screen-ink:#d0ac63; --screen-dim:#8a7a52;
-
-  --panel-s:#2b2926; --panel-sd:#211f1c; --panel-sl:#322f2b; --panel-groove:#1e1c19;
-}
-:root[data-theme="dark"] body{background:radial-gradient(130% 90% at 50% -8%, #221e18 0%, var(--ground) 62%);}
-:root[data-theme="dark"] #flipbtn{background:#211f1c;}
-:root[data-theme="dark"] .face{background:#161410;box-shadow:inset 0 1px 0 rgba(255,255,255,.06), 0 20px 44px rgba(0,0,0,.5);}
-:root[data-theme="dark"] .rails{background:linear-gradient(90deg,#2e2b27,#242118);}
-:root[data-theme="dark"] .te-rocker .amb-switch-pill{background-color:#34312d;}
-:root[data-theme="dark"] .hseg{background:rgba(255,255,255,.12);}
-:root[data-theme="dark"] .cass .clabel{background:#ddd8cd;}
 
 /* re-skin the ambientcss surface classes to graphite (specificity beats the lib) */
-:root[data-theme="dark"] .amb-surface,
-:root[data-theme="dark"] .amb-knob-face{background-color:var(--panel-s);}
-:root[data-theme="dark"] .amb-surface-darker{background-color:var(--panel-sd);}
-:root[data-theme="dark"] .amb-surface-lighter,
-:root[data-theme="dark"] .amb-surface-lightest{background-color:var(--panel-sl);}
-:root[data-theme="dark"] .amb-surface-convex{background:var(--panel-sl);}
-:root[data-theme="dark"] .amb-groove{background-color:var(--panel-groove);}
-:root[data-theme="dark"] .te-btn.te-accent .amb-button-cap,
-:root[data-theme="dark"] .key .cap-btn.play,
-:root[data-theme="dark"] .mcard .mh i{background:var(--accent);}
-:root[data-theme="dark"] .pin{background:radial-gradient(circle at 36% 32%,#c9c5bc,#7d796f 55%,#4a4843);}
+.amb-surface,
+.amb-knob-face{background-color:var(--panel-s);}
+.amb-surface-darker{background-color:var(--panel-sd);}
+.amb-surface-lighter,
+.amb-surface-lightest{background-color:var(--panel-sl);}
+.amb-surface-convex{background:var(--panel-sl);}
+.amb-groove{background-color:var(--panel-groove);}
 
-/* header theme toggle */
-.themebtn{appearance:none;border:1px solid var(--hair);background:transparent;cursor:pointer;
-  border-radius:3px;padding:9px 13px;font-family:inherit;font-size:10.5px;letter-spacing:.14em;
-  text-transform:uppercase;font-weight:600;color:var(--ink-dim);}
-.themebtn:hover{color:var(--ink);}
 .apphead .headctl{display:flex;align-items:center;gap:10px;}
 
 @media (prefers-reduced-motion:reduce){

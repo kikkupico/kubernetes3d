@@ -1,139 +1,48 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>kubernetes3d</title>
-<link rel="icon" href="favicon.ico" sizes="any">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
-<link rel="manifest" href="site.webmanifest">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
-<style>
-  * {
-    box-sizing: border-box;
-  }
-
-  html, body {
-    margin: 0;
-    min-height: 100%;
-    background: #000;
-    color: #f5f5f5;
-    font-family: 'Share Tech Mono', 'Courier New', monospace;
-  }
-
-  body {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    min-height: 100vh;
-    padding: 6vh 5vw 4vh;
-  }
-
-  /* ---------- Video ---------- */
-
-  .video-frame {
-    position: relative;
-    width: min(960px, 100%);
-    aspect-ratio: 16 / 9;
-    background: #0a0a0a;
-    border: 1px solid #222;
-    opacity: 0;
-    animation: fade-in 1.2s ease-in 0.2s forwards;
-  }
-
-  .video-frame iframe {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    border: 0;
-  }
-
-  /* ---------- Audio hint ---------- */
-
-  .audio-hint {
-    margin: 2vh 0 0;
-    font-size: clamp(0.75rem, 1.5vw, 1rem);
-    letter-spacing: 0.15em;
-    text-transform: uppercase;
-    text-align: center;
-    color: #9a9a9a;
-    opacity: 0;
-    animation: fade-in 1.2s ease-in 0.8s forwards;
-  }
-
-  /* ---------- Logo + title ---------- */
-
-  .brand {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2vh;
-    margin-top: 6vh;
-    opacity: 0;
-    animation: fade-in 1.2s ease-in 1.4s forwards;
-  }
-
-  .logo {
-    width: min(96px, 18vw);
-    height: auto;
-  }
-
-  .title {
-    margin: 0;
-    font-size: clamp(1.5rem, 5vw, 3rem);
-    font-weight: 400;
-    text-transform: uppercase;
-    letter-spacing: 0.2em;
-  }
-
-  /* ---------- Footer ---------- */
-
-  footer {
-    margin-top: auto;
-    padding-top: 6vh;
-    font-size: clamp(0.7rem, 1.2vw, 0.9rem);
-    letter-spacing: 0.2em;
-    text-transform: uppercase;
-    opacity: 0;
-    animation: fade-in 1.2s ease-in 2s forwards;
-  }
-
-  footer a {
-    color: #f5f5f5;
-    text-decoration: none;
-    border-bottom: 1px solid transparent;
-    transition: border-color 0.2s ease;
-  }
-
-  footer a:hover {
-    border-color: #f5f5f5;
-  }
-
-  @keyframes fade-in {
-    from { opacity: 0; }
-    to   { opacity: 1; }
-  }
-</style>
-</head>
-<body>
-  <div class="video-frame">
-    <iframe src="https://www.youtube-nocookie.com/embed/gCQey8izAE8" title="kubernetes3d" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
-  </div>
-
-  <p class="audio-hint">Turn on your speakers or headphones for the full experience</p>
-
-  <div class="brand">
-    <img class="logo" src="logo-cube.png" alt="kubernetes3d logo">
-    <h1 class="title">kubernetes3d</h1>
-  </div>
-
-  <footer>
-    by <a href="https://kikkupico.com" target="_blank" rel="noopener noreferrer">kikkupico</a>
-  </footer>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>kubernetes3d — kubernetes as a synth rack</title>
+    <meta name="description" content="Kubernetes as a modular synth rack. A skeuomorphic, Teenage-Engineering-styled interface over webernetes running in the browser." />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="apphead">
+        <div class="brand">
+          <img class="mark" src="/logo-cube.png" alt="" aria-hidden="true" />
+          <div>
+            <p class="eyebrow">webernetes · control instrument</p>
+            <h1>kubernetes3d</h1>
+          </div>
+        </div>
+        <div class="headctl">
+          <button id="flipbtn" type="button"><span id="fliplabel">flip to back</span></button>
+        </div>
+      </header>
+      <div class="rackscroll">
+        <div class="assembly">
+          <div class="topshelf" id="topshelf"></div>
+          <div id="flipper">
+          <div class="face" id="face-front">
+            <div class="rails left"></div><div class="rails right"></div>
+            <div class="units" id="units-front"><div class="booting">booting cluster…</div></div>
+            <svg class="cablelayer" id="cables-f" aria-hidden="true"></svg>
+          </div>
+          <div class="face" id="face-back" style="display:none;">
+            <div class="rails left"></div><div class="rails right"></div>
+            <div class="units" id="units-back"></div>
+            <svg class="cablelayer" id="cables-b" aria-hidden="true"></svg>
+          </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
 </html>
