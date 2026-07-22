@@ -1,0 +1,16 @@
+packages:
+  - 'landing'
+
+allowBuilds:
+  esbuild: true
+  sharp: true
+  workerd: true
+
+minimumReleaseAgeExclude:
+  - '@ambientcss/components@2.0.0'
+  - '@ambientcss/css@2.0.0'
+
+onlyBuiltDependencies:
+  - esbuild
+  - sharp
+  - workerd

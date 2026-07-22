@@ -20,6 +20,9 @@
 # macOS
 .DS_Store
 
-# Node / Cloudflare
+# Node / Cloudflare / Build
 node_modules/
 .wrangler/
+dist/
+landing/dist/
+

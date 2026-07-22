@@ -315,23 +315,29 @@ function topRegistry(): string {
 	const spine = (image: string) => `
 	<div class="spine ${isApiImage(image) ? "api" : ""} amb-surface-darker amb-groove"><span class="cap"></span>${esc(image)}<span class="sz">${imageSize(image)}</span></div>`;
 	return `
-	<div class="unit caserack">
-		<div class="panel ambient amb-surface amb-chamfer amb-elevation-1">
-			<div class="u-head"><div class="u-name">${mdot("off")}<span class="name">registry</span></div><span class="subname" style="margin-left:auto;">a pull copies · masters never leave</span></div>
-			<div class="hair"></div>
-			<div class="magazine">
-				<div class="magcols">
-					<div class="shelf">
-						${spine("web:1.27")}
-						${spine("web:1.28-rc")}
-					</div>
-					<div class="shelf">
-						${spine("go-api:2.4")}
-						<div class="spine vacant amb-surface-darker amb-groove"><span class="cap"></span>—</div>
+	<div class="regcol">
+		<div class="topnote">
+			<span>view: front · interface (data plane)</span>
+			<span>every wire is a network connection</span>
+		</div>
+		<div class="unit caserack">
+			<div class="panel ambient amb-surface amb-chamfer amb-elevation-1">
+				<div class="u-head"><div class="u-name">${mdot("off")}<span class="name">registry</span></div><span class="subname" style="margin-left:auto;">a pull copies · masters never leave</span></div>
+				<div class="hair"></div>
+				<div class="magazine">
+					<div class="magcols">
+						<div class="shelf">
+							${spine("web:1.27")}
+							${spine("web:1.28-rc")}
+						</div>
+						<div class="shelf">
+							${spine("go-api:2.4")}
+							<div class="spine vacant amb-surface-darker amb-groove"><span class="cap"></span>—</div>
+						</div>
 					</div>
 				</div>
+				<div class="rlabel"><span>registry.k8s.local</span></div>
 			</div>
-			<div class="rlabel"><span>registry.k8s.local</span></div>
 		</div>
 	</div>`;
 }
@@ -982,9 +988,6 @@ function flip(): void {
 	$("face-front").style.display = flipped ? "none" : "block";
 	$("face-back").style.display = flipped ? "block" : "none";
 	$("fliplabel").textContent = flipped ? "flip to front" : "flip to back";
-	$("viewname").textContent = flipped
-		? "view: back · internals (control plane)"
-		: "view: front · interface (data plane)";
 	render();
 }
 
@@ -1023,18 +1026,6 @@ function setupKnobs(): void {
 	});
 }
 
-function setupTheme(): void {
-	const btnEl = document.getElementById("themebtn");
-	if (!btnEl) return;
-	btnEl.addEventListener("click", () => {
-		const root = document.documentElement;
-		const dark = root.dataset.theme === "dark";
-		root.dataset.theme = dark ? "light" : "dark";
-		btnEl.textContent = dark ? "Charcoal" : "Aluminium";
-		requestAnimationFrame(drawCables);
-	});
-}
-
 export function initUi(simulator: Sim): void {
 	sim = simulator;
 	sim.onChange(scheduleRender);
@@ -1045,7 +1036,6 @@ export function initUi(simulator: Sim): void {
 		if (el?.dataset.act) handleAction(el.dataset.act);
 	});
 	setupKnobs();
-	setupTheme();
 	window.addEventListener("resize", () => requestAnimationFrame(drawCables));
 	// pull-progress percentages tick while any pod is creating
 	window.setInterval(() => {
