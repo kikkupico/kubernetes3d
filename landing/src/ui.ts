@@ -6,7 +6,6 @@ interface Cable {
 	from: string;
 	to: string;
 	color: string;
-	hi: string;
 	width: number;
 }
 
@@ -54,6 +53,109 @@ function hashOf(s: string): number {
 	let h = 0;
 	for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
 	return Math.abs(h);
+}
+
+// ============================================================ Braun widgets
+//
+// Thin builders over @ambientcss/css + @ambientcss/components. The physical
+// lighting is the library's; the industrial design (matte aluminium, one
+// accent, smooth knobs, honest readouts, no faux ornament) is ours.
+
+const LED_COLOR: Record<string, string> = { g: "var(--ok)", a: "var(--warn)", r: "var(--crit)" };
+const SEG_COLOR: Record<string, string> = { g: "var(--ink-dim)", a: "var(--warn)", r: "var(--crit)" };
+
+/** `.amb-led`, coloured via --amb-led-color; state string like "g" / "a blink" / "". */
+function led(state: string): string {
+	const parts = state.trim().split(/\s+/).filter(Boolean);
+	const colorKey = parts.find((p) => p in LED_COLOR);
+	const blink = parts.includes("blink");
+	const style = colorKey ? ` style="--amb-led-color:${LED_COLOR[colorKey]}"` : "";
+	const cls = ["amb-led", colorKey ? "" : "amb-led-off", blink ? "blink" : ""].filter(Boolean).join(" ");
+	return `<span class="${cls}"${style}></span>`;
+}
+
+/** A named status dot for a unit header. Pass a colour token, or "off". */
+function mdot(colorVar: string, extraStyle = ""): string {
+	if (colorVar === "off") return `<span class="mdot amb-led amb-led-off" style="${extraStyle}"></span>`;
+	return `<span class="mdot amb-led" style="--amb-led-color:${colorVar};${extraStyle}"></span>`;
+}
+
+/** One meter segment. */
+function seg(on: boolean, level: "g" | "a" | "r" = "g"): string {
+	return on
+		? `<span class="hseg amb-led" style="--amb-led-color:${SEG_COLOR[level]}"></span>`
+		: `<span class="hseg amb-led-off"></span>`;
+}
+
+interface BtnOpts {
+	act?: string;
+	disabled?: boolean;
+	accent?: boolean;
+	on?: boolean;
+	tiny?: boolean;
+	title?: string;
+	ariaLabel?: string;
+	ariaPressed?: boolean;
+	style?: string;
+	extraCls?: string;
+}
+
+/** `.amb-button`: a chamfered key cap seated in a shallow well (Braun key). */
+function btn(inner: string, opts: BtnOpts = {}): string {
+	const cls = [
+		"amb-button",
+		"amb-groove",
+		"te-btn",
+		opts.tiny && "te-tiny",
+		opts.accent && "te-accent",
+		opts.on && "is-on",
+		opts.extraCls,
+	]
+		.filter(Boolean)
+		.join(" ");
+	const attrs = [
+		opts.act ? `data-act="${esc(opts.act)}"` : "",
+		opts.disabled ? "disabled" : "",
+		opts.title ? `title="${esc(opts.title)}"` : "",
+		opts.ariaLabel ? `aria-label="${esc(opts.ariaLabel)}"` : "",
+		opts.ariaPressed !== undefined ? `aria-pressed="${opts.ariaPressed}"` : "",
+		opts.style ? `style="${opts.style}"` : "",
+	]
+		.filter(Boolean)
+		.join(" ");
+	return `<button class="${cls}" type="button" ${attrs}><span class="amb-button-cap ambient amb-chamfer amb-surface">${inner}</span></button>`;
+}
+
+/** `.amb-switch`: a Braun slide switch (pill glides in a recessed track). */
+function rocker(on: boolean, act: string, labelOn: string, labelOff: string, ariaLabel: string): string {
+	const cls = ["amb-switch", "te-rocker", "ambx-switch-sm", on && "amb-switch-on"].filter(Boolean).join(" ");
+	return `
+	<button class="${cls}" type="button" role="switch" aria-checked="${on}" aria-label="${esc(ariaLabel)}" data-act="${esc(act)}">
+		<span class="amb-switch-track amb-groove"><span class="amb-switch-pill ambient amb-fillet amb-surface-convex"></span></span>
+		<span class="io">${on ? labelOn : labelOff}</span>
+	</button>`;
+}
+
+interface KnobOpts {
+	value: number;
+	min: number;
+	max: number;
+	act: string;
+	ariaLabel: string;
+	size: "mid" | "sml";
+}
+
+/** `.amb-knob` reduced to a smooth machined disc with one fine indicator line. */
+function knobHtml(opts: KnobOpts): string {
+	const rotation = ((opts.value - opts.min) / (opts.max - opts.min || 1)) * 270 - 135;
+	const size = opts.size === "mid" ? "mid" : "sml";
+	return `
+	<div class="amb-knob knob ${size} drag" data-knob="${esc(opts.act)}" role="slider" aria-label="${esc(opts.ariaLabel)}" aria-valuemin="${opts.min}" aria-valuemax="${opts.max}" aria-valuenow="${opts.value}" tabindex="0">
+		<span class="amb-knob-body ambient amb-thickness-2 amb-surface"></span>
+		<div class="amb-knob-face amb-mat-shiny" style="transform:rotate(${rotation}deg);">
+			<span class="amb-knob-indicator-line"></span>
+		</div>
+	</div>`;
 }
 
 // ============================================================ pod slots
@@ -104,13 +206,13 @@ function pullPct(podName: string): number {
 
 function counterHtml(n: number): string {
 	const digits = String(Math.min(999, n)).padStart(3, "0").split("");
-	return `<div class="counter">${digits.map((d) => `<i>${d}</i>`).join("")}</div>`;
+	return `<div class="counter" title="restarts">${digits.map((d) => `<i>${d}</i>`).join("")}</div>`;
 }
 
+/** A container image as a minimal cassette: shell, label strip, two hubs, thin tape. */
 function cassetteHtml(image: string, rolling: boolean): string {
 	return `
 	<div class="cass ${isApiImage(image) ? "api" : ""} ${rolling ? "rolling" : ""}">
-		<span class="cstripe"></span>
 		<div class="clabel"><span>${esc(image)}</span><span class="sz">${imageSize(image)}</span></div>
 		<div class="cwin"><span class="reel"></span><span class="tape"></span><span class="reel"></span></div>
 	</div>`;
@@ -123,47 +225,40 @@ function keysHtml(opts: {
 	killAct?: string;
 	ejectAct?: string;
 }): string {
-	const key = (
-		glyph: string,
-		label: string,
-		cls: string,
-		act: string | undefined,
-		title: string,
-	) => `
+	const key = (label: string, cls: string, act: string | undefined, title: string) => `
 	<div class="key">
-		<button class="cap ${cls}" type="button" ${act ? `data-act="${esc(act)}"` : "disabled"} title="${esc(title)}">${glyph}</button>
-		<span class="klbl">${label}</span>
+		<button class="cap-btn ambient amb-chamfer amb-surface ${cls}" type="button" ${act ? `data-act="${esc(act)}"` : "disabled"} title="${esc(title)}">${label}</button>
 	</div>`;
 	return `
 	<div class="keys">
-		${key("▶", "run", `play ${opts.running ? "on" : ""}`, undefined, opts.running ? "container running" : "run — the kubelet presses this when the pod starts")}
-		${key("↻", "restart", opts.restartArmed ? "on" : "", opts.restartAct, "restart pod")}
-		${key("✕", "kill", "", opts.killAct, "delete pod — the image stays seated (cached)")}
-		${key("⏏", "eject", "", opts.ejectAct, "discard cached image copy (image gc)")}
+		${key("run", opts.running ? "play" : "", undefined, opts.running ? "container running" : "run — the kubelet presses this when the pod starts")}
+		${key("rst", opts.restartArmed ? "on" : "", opts.restartAct, "restart pod")}
+		${key("kill", "", opts.killAct, "delete pod — the image stays seated (cached)")}
+		${key("ejc", "", opts.ejectAct, "discard cached image copy (image gc)")}
 	</div>`;
 }
 
 function slotHtml(nodeName: string, idx: number, entry: SlotEntry | null): string {
 	if (entry === null) {
 		return `
-		<div class="deck empty"><span class="stripe"></span>
-			<div class="dhead"><span class="did">slot ${idx + 1} · empty</span>${counterHtml(0)}</div>
+		<div class="deck empty amb-surface-darker amb-groove">
+			<div class="dhead"><span class="did">slot ${idx + 1}</span><span class="dstate">empty</span>${counterHtml(0)}</div>
 			<div class="dwin">
 				<div class="pins"><span class="pin"></span><span class="pin"></span></div>
-				<span class="lbl">no image · a pod<br>could live here</span>
+				<span class="lbl">no image · a pod could live here</span>
 			</div>
+			<div class="dstat">${led("")}<div class="lcd clcd">——</div>${miniBar(0)}<div class="jack s amb-mat-shiny amb-surface"></div></div>
 			${keysHtml({ running: false, restartArmed: false })}
-			<div class="dstat"><span class="led"></span><div class="clcd">——</div>${miniBar(0)}<div class="jack s"></div></div>
 		</div>`;
 	}
 	if (entry.kind === "cache") {
 		const image = entry.ref;
 		return `
-		<div class="deck cachedonly"><span class="stripe"></span>
-			<div class="dhead"><span class="did">slot ${idx + 1} · cached</span>${counterHtml(0)}</div>
-			<div class="dwin"><div class="glass"></div>${cassetteHtml(image, false)}</div>
+		<div class="deck cachedonly amb-surface-darker amb-groove">
+			<div class="dhead"><span class="did">slot ${idx + 1}</span><span class="dstate">cached</span>${counterHtml(0)}</div>
+			<div class="dwin">${cassetteHtml(image, false)}</div>
+			<div class="dstat">${led("")}<div class="lcd clcd">cached · no pod</div>${miniBar(0)}<div class="jack s amb-mat-shiny amb-surface"></div></div>
 			${keysHtml({ running: false, restartArmed: false, ejectAct: `eject|${nodeName}|${image}` })}
-			<div class="dstat"><span class="led"></span><div class="clcd">cached · no pod</div>${miniBar(0)}<div class="jack s"></div></div>
 		</div>`;
 	}
 	const pod = sim.pods.get(entry.ref);
@@ -172,99 +267,101 @@ function slotHtml(nodeName: string, idx: number, entry: SlotEntry | null): strin
 	const image = pod.spec?.containers?.[0]?.image ?? "";
 	const st: PodUiState = sim.podUiState(pod);
 	const restarts = pod.status?.containerStatuses?.[0]?.restartCount ?? 0;
-	const api = isApiImage(image);
 	const stateLabel = { ready: "running", creating: "creating", crashloop: "crashloop", terminating: "terminating" }[st];
-	const led = { ready: "g", creating: "a blink", crashloop: "r blink", terminating: "blink" }[st];
+	const ledState = { ready: "g", creating: "a blink", crashloop: "r blink", terminating: "blink" }[st];
 	const lcd = {
 		ready: esc(short(pname)),
 		creating: `pulling · ${pullPct(pname)}%`,
-		crashloop: `<span style="color:#7a2f1d;">backoff · restarts ${restarts}</span>`,
+		crashloop: `<span class="err">backoff · rst ${restarts}</span>`,
 		terminating: "terminating",
 	}[st];
 	const cpuOn = st === "ready" ? 1 + (hashOf(pname) % 4) : 0;
+	const pull = st === "creating" ? `<div class="pull"><i style="width:${pullPct(pname)}%"></i></div>` : "";
+	const deckCls = [st === "creating" ? "loading" : "", st === "crashloop" ? "crash" : ""].filter(Boolean).join(" ");
 	return `
-	<div class="deck ${st === "creating" ? "loading" : ""}"><span class="stripe ${api ? "api" : ""}"></span>
-		<div class="dhead"><span class="did">slot ${idx + 1} · ${stateLabel}</span>${counterHtml(restarts)}</div>
-		<div class="dwin"><div class="glass"></div>${cassetteHtml(image, st === "ready")}</div>
+	<div class="deck ${deckCls} amb-surface-darker amb-groove">
+		<div class="dhead"><span class="did">slot ${idx + 1}</span><span class="dstate">${stateLabel}</span>${counterHtml(restarts)}</div>
+		<div class="dwin">${cassetteHtml(image, st === "ready")}${pull}</div>
+		<div class="dstat">
+			${led(ledState)}
+			<div class="lcd clcd" title="${esc(pname)}">${lcd}</div>
+			${miniBar(cpuOn)}
+			<div class="jack s amb-mat-shiny amb-surface" id="pj-${esc(pname)}"></div>
+		</div>
 		${keysHtml({
 			running: st === "ready",
 			restartArmed: st === "crashloop",
 			restartAct: st === "terminating" ? undefined : `restart|${pname}`,
 			killAct: st === "terminating" ? undefined : `kill|${pname}`,
 		})}
-		<div class="dstat">
-			<span class="led ${led}"></span>
-			<div class="clcd" title="${esc(pname)}">${lcd}</div>
-			${miniBar(cpuOn)}
-			<div class="jack s" id="pj-${esc(pname)}"></div>
-		</div>
 	</div>`;
 }
 
 function miniBar(on: number): string {
-	return `<div class="hbar mini">${Array.from({ length: 5 }, (_, i) => `<span class="hseg ${i < on ? "g" : ""}"></span>`).join("")}</div>`;
+	return `<div class="hbar mini">${Array.from({ length: 5 }, (_, i) => seg(i < on)).join("")}</div>`;
 }
 
 function bar(on: number, total: number): string {
 	return Array.from({ length: total }, (_, i) => {
 		const lit = i < on;
-		const cls = !lit ? "" : i >= 10 ? "r" : i >= 8 ? "a" : "g";
-		return `<span class="hseg ${cls}"></span>`;
+		const level = i >= 10 ? "r" : i >= 8 ? "a" : "g";
+		return seg(lit, level);
 	}).join("");
 }
 
-// ============================================================ top shelf
+// ============================================================ top instruments
 
 function topRegistry(): string {
 	const spine = (image: string) => `
-	<div class="spine ${isApiImage(image) ? "api" : ""}"><span class="cap"></span>${esc(image)}<span class="sz">${imageSize(image)}</span></div>`;
+	<div class="spine ${isApiImage(image) ? "api" : ""} amb-surface-darker amb-groove"><span class="cap"></span>${esc(image)}<span class="sz">${imageSize(image)}</span></div>`;
 	return `
-	<div class="caserack">
-		<div class="magazine" style="margin-bottom:8px;">
-			<div class="magcols">
-				<div class="shelf">
-					${spine("web:1.27")}
-					${spine("web:1.28-rc")}
+	<div class="regcol">
+		<div class="topnote">
+			<span>view: front · interface (data plane)</span>
+			<span>every wire is a network connection</span>
+		</div>
+		<div class="unit caserack">
+			<div class="panel ambient amb-surface amb-chamfer amb-elevation-1">
+				<div class="u-head"><div class="u-name">${mdot("off")}<span class="name">registry</span></div><span class="subname" style="margin-left:auto;">a pull copies · masters never leave</span></div>
+				<div class="hair"></div>
+				<div class="magazine">
+					<div class="magcols">
+						<div class="shelf">
+							${spine("web:1.27")}
+							${spine("web:1.28-rc")}
+						</div>
+						<div class="shelf">
+							${spine("go-api:2.4")}
+							<div class="spine vacant amb-surface-darker amb-groove"><span class="cap"></span>—</div>
+						</div>
+					</div>
 				</div>
-				<div class="shelf">
-					${spine("go-api:2.4")}
-					<div class="spine vacant">—</div>
-				</div>
+				<div class="rlabel"><span>registry.k8s.local</span></div>
 			</div>
 		</div>
-		<div class="rlabel"><span>registry · registry.k8s.local</span><span>a pull copies · masters never leave</span></div>
 	</div>`;
 }
 
 function topConsole(): string {
 	const cards = presets
-		.map((p, i) => {
+		.map((p) => {
 			const active = p.id === sim.activePreset;
-			const offsets = [
-				"top:0;left:0;",
-				"top:7px;left:6px;transform:rotate(1.5deg);",
-				"top:14px;left:12px;transform:rotate(-2.5deg);",
-			];
-			// active card always on top of the stack
-			const pos = active ? offsets[0] + "z-index:3;" : offsets[(i % 2) + 1] + `z-index:${2 - (i % 2)};`;
 			const api = p.id === "p2";
 			const lines: Record<string, string> = {
-				p1: "web ×3 · web-svc<br>:80 nodeport",
-				p2: "api ×2 · api-svc<br>:8080 clusterip",
-				p3: "web ×3 · api ×2<br>2 services",
+				p1: "web ×3 · web-svc :80 nodeport",
+				p2: "api ×2 · api-svc :8080 clusterip",
+				p3: "web ×3 · api ×2 · 2 services",
 			};
 			const titles: Record<string, string> = { p1: "web app", p2: "api only", p3: "full stack" };
 			return `
-			<button class="mcard ${api ? "api" : ""} ${active ? "active" : ""}" type="button" style="${pos}" data-act="card|${p.id}">
+			<button class="mcard ${api ? "api" : ""} ${active ? "active" : ""} amb-surface-darker amb-groove" type="button" data-act="card|${p.id}">
 				<div class="mh"><i></i>${titles[p.id]}</div>${lines[p.id]}
-				<div class="punch"><i class="${i % 2 ? "cut" : ""}"></i><i class="${i % 3 ? "" : "cut"}"></i><i class="cut"></i><i></i><i class="${i % 2 ? "" : "cut"}"></i></div>
 			</button>`;
 		})
 		.join("");
 
 	const dep = sim.deployments.get(selDeploy);
 	const replicas = dep?.spec?.replicas ?? 0;
-	const knobDeg = -135 + (Math.min(8, replicas) / 8) * 270;
 	const scaleLcd = dep
 		? `deploy <span class="dim">·</span> ${esc(selDeploy)} <span class="dim">·</span> replicas ${replicas}`
 		: `<span class="dim">no deploy · apply a card</span>`;
@@ -272,9 +369,7 @@ function topConsole(): string {
 	const nodeNames = [...sim.nodes.keys()].sort();
 	if (!selNode || !sim.nodes.has(selNode)) selNode = nodeNames[0] ?? "";
 	const nodeBtns = nodeNames
-		.map(
-			(n) => `<button class="btn tiny ${n === selNode ? "latched" : ""}" type="button" data-act="selnode|${n}">${esc(n.replace("node-", ""))}</button>`,
-		)
+		.map((n) => btn(esc(n.replace("node-", "")), { act: `selnode|${n}`, on: n === selNode, tiny: true }))
 		.join("");
 	const selCordoned = selNode !== "" && sim.isCordoned(selNode);
 
@@ -301,56 +396,52 @@ function topConsole(): string {
 			: `<span class="dim">no resources found · press apply -f</span>`;
 
 	return `
-	<div class="console">
-		<div class="crow" style="align-items:center;">
-			<span class="mdot blue"></span><span class="name">kubectl</span>
-			<span class="subname">operator console · not part of the cluster</span>
-			<button class="btn ${sim.frozen ? "latched" : ""}" style="margin-left:auto;" data-act="freeze"><span class="ld ${sim.frozen ? "amb" : ""}"></span>freeze clock</button>
-			<div class="sticker">auth: kubeconfig · admin@prod-eu-1<div class="bars"></div></div>
-			<div class="cl"><div class="jack"></div><span class="lbl">api · rear</span></div>
-		</div>
-		<div class="crow">
-			<div class="cgroup" style="width:296px;">
-				<span class="gt">manifests · apply -f reads a card</span>
-				<div class="cardslot"></div>
-				<div class="hg" style="gap:8px;align-items:flex-start;">
+	<div class="unit console">
+		<div class="panel ambient amb-surface amb-chamfer amb-elevation-1">
+			<div class="crow">
+				<div class="u-name">${mdot("var(--accent)")}<span class="name">kubectl</span></div>
+				<span class="subname">operator console · not part of the cluster</span>
+				${btn("freeze clock", { act: "freeze", on: sim.frozen, style: "margin-left:auto;" })}
+			</div>
+			<div class="hair"></div>
+			<div class="crow">
+				<div class="cgroup amb-surface-darker amb-groove" style="width:250px;">
+					<span class="gt">manifests · apply -f reads a card</span>
 					<div class="cardstack">${cards}</div>
-					<div class="cl" style="gap:7px;align-self:center;">
-						<button class="btn orange" type="button" data-act="apply">apply -f</button>
-						<button class="btn" type="button" data-act="delete-f">delete -f</button>
+					<div class="hg" style="gap:7px;">
+						${btn("apply -f", { act: "apply", accent: true })}
+						${btn("delete -f", { act: "delete-f", extraCls: "" })}
 					</div>
 				</div>
-			</div>
-			<div class="cgroup" style="width:286px;">
-				<span class="gt">deployments · scale &amp; rollout</span>
-				<div class="lcd">${scaleLcd}</div>
-				<div class="hg" style="gap:10px;">
-					<div class="cl">
-						<div class="knob mid drag" data-knob="replicas" role="slider" aria-label="replicas" aria-valuemin="0" aria-valuemax="8" aria-valuenow="${replicas}" tabindex="0">
-							<span class="pip" style="transform:rotate(${knobDeg}deg);"></span>
+				<div class="cgroup amb-surface-darker amb-groove" style="width:270px;">
+					<span class="gt">deployments · scale &amp; rollout</span>
+					<div class="lcd">${scaleLcd}</div>
+					<div class="hg" style="gap:12px;">
+						<div class="cl">
+							${knobHtml({ value: replicas, min: 0, max: 8, act: "replicas", ariaLabel: "replicas", size: "mid" })}
+							<span class="lbl">replicas</span>
 						</div>
-						<span class="lbl">replicas</span>
-					</div>
-					<div class="cl" style="gap:5px;">
-						<button class="btn tiny ${selDeploy === "web" ? "latched" : ""}" type="button" data-act="seldep|web">web</button>
-						<button class="btn tiny ${selDeploy === "api" ? "latched" : ""}" type="button" data-act="seldep|api">api</button>
-					</div>
-					<div class="cl" style="gap:5px;margin-left:auto;">
-						<button class="btn" type="button" data-act="roll" ${dep ? "" : "disabled"}>roll</button>
-						${selDeploy === "web" && dep ? `<button class="btn" type="button" data-act="img-toggle" title="rolling update to ${esc(sim.nextWebImage())}">img → ${esc(sim.nextWebImage().split(":")[1])}</button>` : ""}
+						<div class="cl" style="gap:6px;">
+							${btn("web", { act: "seldep|web", on: selDeploy === "web", tiny: true })}
+							${btn("api", { act: "seldep|api", on: selDeploy === "api", tiny: true })}
+						</div>
+						<div class="cl" style="gap:6px;margin-left:auto;">
+							${btn("roll", { act: "roll", disabled: !dep })}
+							${selDeploy === "web" && dep ? btn(`img → ${esc(sim.nextWebImage().split(":")[1])}`, { act: "img-toggle", title: `rolling update to ${esc(sim.nextWebImage())}` }) : ""}
+						</div>
 					</div>
 				</div>
-			</div>
-			<div class="cgroup" style="width:150px;">
-				<span class="gt">nodes</span>
-				<div class="hg" style="gap:5px;flex-wrap:wrap;">${nodeBtns}</div>
-				<div class="hg" style="gap:6px;">
-					<button class="btn ${selCordoned ? "latched" : ""}" type="button" data-act="cordon-sel" ${selNode ? "" : "disabled"}><span class="ld ${selCordoned ? "amb" : ""}"></span>cordon</button>
-					<button class="btn" type="button" data-act="drain-sel" ${selNode ? "" : "disabled"}>drain</button>
+				<div class="cgroup amb-surface-darker amb-groove" style="width:158px;">
+					<span class="gt">nodes</span>
+					<div class="hg" style="gap:5px;flex-wrap:wrap;">${nodeBtns}</div>
+					<div class="hg" style="gap:6px;">
+						${btn("cordon", { act: "cordon-sel", disabled: !selNode, on: selCordoned })}
+						${btn("drain", { act: "drain-sel", disabled: !selNode })}
+					</div>
 				</div>
-			</div>
-			<div class="biglcd">$ kubectl get pods -o wide
+				<div class="biglcd">$ kubectl get pods -o wide
 ${table}</div>
+			</div>
 		</div>
 	</div>`;
 }
@@ -365,18 +456,17 @@ function unitControlPlane(): string {
 		.join("  ·  ");
 	return `
 	<div class="unit">
-		<span class="tscrew l t"></span><span class="tscrew r t rot"></span>
-		<div class="panel" style="padding-bottom:13px;">
-			<div class="hg" style="margin-bottom:9px;">
-				<span class="mdot green"></span><span class="name">control plane</span>
+		<div class="panel ambient amb-surface amb-chamfer amb-elevation-1">
+			<div class="u-head">
+				<div class="u-name">${mdot("var(--ok)")}<span class="name">control plane</span></div>
 				<span class="subname">cluster · prod-eu-1</span>
-				<span class="subname" style="margin-left:auto;">webernetes</span>
+				<div class="hg" style="margin-left:auto;gap:16px;">
+					<div class="hg" style="gap:7px;">${led("g")}${led(sim.schedAuto ? "g" : "a")}${led("g blink")}<span class="cap">api · sched · ctrl</span></div>
+					<div class="lcd" style="width:210px;">etcd rev ${sim.etcdRev} · leader cp-0 · ${leaderMs}ms</div>
+				</div>
 			</div>
-			<div class="hg">
-				<div class="lcd" style="width:170px;">etcd rev <span class="dim">·</span> ${sim.etcdRev}<br><span class="dim">leader cp-0 · ${leaderMs}ms</span></div>
-				<div class="cl"><div class="hg" style="gap:7px;"><span class="led g"></span><span class="led ${sim.schedAuto ? "g" : "a"}"></span><span class="led g blink"></span></div><span class="lbl">api · sched · ctrl</span></div>
-				<div class="lcd" style="flex:1;overflow:hidden;"><span style="display:inline-block;white-space:nowrap;">${esc(ticker) || "cluster idle · apply a card on the console"}</span></div>
-			</div>
+			<div class="hair"></div>
+			<div class="lcd">${esc(ticker) || "cluster idle · apply a card on the console"}</div>
 		</div>
 	</div>`;
 }
@@ -393,21 +483,20 @@ function unitScheduler(): string {
 		.map((n) => {
 			const blocked = sim.isCordoned(n) || !sim.isPowered(n);
 			const disabled = sim.schedAuto || blocked || pending.length === 0;
-			const label = blocked ? `${esc(n)} ✕` : `bind → ${esc(n)}`;
-			return `<button class="btn ${blocked ? "latched" : ""}" type="button" data-act="bind|${esc(first)}|${esc(n)}" ${disabled ? "disabled" : ""}>${label}</button>`;
+			const label = blocked ? `${esc(n.replace("node-", "node "))} ✕` : `bind → ${esc(n.replace("node-", ""))}`;
+			return btn(label, { act: `bind|${first}|${n}`, disabled, on: blocked });
 		})
 		.join("");
 	return `
 	<div class="unit">
-		<span class="tscrew l t rot"></span><span class="tscrew r t"></span>
-		<div class="panel">
-			<div class="hg">
-				<span class="mdot green"></span><span class="name">scheduler</span>
+		<div class="panel ambient amb-surface amb-chamfer amb-elevation-1">
+			<div class="u-head">
+				<div class="u-name">${mdot("var(--ok)")}<span class="name">scheduler</span></div>
 				<span class="subname">bind pending pods to nodes</span>
-				<div class="lcd" style="width:230px;">${lcd}</div>
+				<div class="lcd" style="margin-left:auto;width:230px;">${lcd}</div>
 				${bindBtns}
-				<div class="cl" style="margin-left:auto;">
-					<button class="rocker ${sim.schedAuto ? "" : "off"}" type="button" data-act="schedmode" aria-label="scheduler auto or manual" aria-pressed="${!sim.schedAuto}"><span class="io">${sim.schedAuto ? "auto" : "man"}</span></button>
+				<div class="cl">
+					${rocker(sim.schedAuto, "schedmode", "auto", "man", "scheduler auto or manual")}
 					<span class="lbl">auto · man</span>
 				</div>
 			</div>
@@ -417,12 +506,12 @@ function unitScheduler(): string {
 
 function serviceStrip(ch: number, kind: "web" | "api", ep?: { podName: string; ready: boolean }): string {
 	const cls = ep ? "" : "idle";
-	const led = ep ? (ep.ready ? "g" : "a blink") : "";
+	const ledState = ep ? (ep.ready ? "g" : "a blink") : "";
 	return `
-	<div class="strip ${kind} ${cls}">
+	<div class="strip ${kind} ${cls} amb-surface-darker amb-groove">
 		<span class="ch">ch ${ch}</span>
-		<div class="jack" id="s-in${ch}"></div>
-		<span class="led ${led}"></span>
+		<div class="jack amb-mat-shiny amb-surface" id="s-in${ch}"></div>
+		${led(ledState)}
 		<span class="epname">${ep ? esc(short(ep.podName)) : "—"}</span>
 	</div>`;
 }
@@ -437,55 +526,51 @@ function unitServices(): string {
 	const apiStrips = [0, 1, 2].map((i) => serviceStrip(i + 5, "api", apiEps[i])).join("");
 	return `
 	<div class="unit">
-		<span class="tscrew l t"></span><span class="tscrew r t rot"></span>
-		<div class="panel" style="padding:12px 16px 14px;">
-			<div class="hg" style="margin-bottom:10px;">
-				<span class="mdot blue"></span><span class="name">services</span>
+		<div class="panel ambient amb-surface amb-chamfer amb-elevation-1">
+			<div class="u-head">
+				<div class="u-name">${mdot("var(--accent)")}<span class="name">services</span></div>
 				<span class="subname">endpoint mixer · kube-proxy</span>
-				<span class="subname" style="margin-left:auto;color:var(--orange);">web-svc :80 · ch1–4</span>
-				<span class="subname" style="color:var(--blue);">api-svc :8080 · ch5–7</span>
+				<div class="hg" style="margin-left:auto;gap:14px;">
+					<span class="cap" style="color:var(--accent);">web-svc :80 · ch1–4</span>
+					<span class="cap" style="color:var(--steel);">api-svc :8080 · ch5–7</span>
+				</div>
 			</div>
+			<div class="hair"></div>
 			<div class="hg" style="align-items:stretch;gap:8px;">
 				${webStrips}
 				${apiStrips}
-				<div style="flex:1;display:flex;flex-direction:column;gap:7px;justify-content:center;padding:0 4px;min-width:0;">
+				<div style="flex:1;display:flex;flex-direction:column;gap:7px;justify-content:center;min-width:0;">
 					<div class="lcd">rr last hit <span class="dim">·</span> ${esc(lastHitPod === "—" ? "—" : short(lastHitPod))}</div>
 					<div class="lcd"><span class="dim">clusterip</span> ${esc(String(clusterIp))}</div>
 				</div>
-				<div class="strip"><span class="ch" style="color:var(--ink);">req in</span><div class="jack" id="s-master"></div><span class="lbl">traffic</span></div>
+				<div class="strip amb-surface-darker amb-groove"><span class="ch" style="color:var(--ink-dim);">req in</span><div class="jack amb-mat-shiny amb-surface" id="s-master"></div><span class="lbl">traffic</span></div>
 			</div>
 		</div>
 	</div>`;
 }
 
 function unitTraffic(): string {
-	const deg = -135 + (sim.rps / 20) * 270;
 	const avg = sim.avgLatency();
-	const segs = [0.1, 20, 40, 80, 120].map(
-		(threshold, i) => `<span class="hseg ${avg > threshold ? (i >= 3 ? "a" : "g") : ""}"></span>`,
-	);
+	const segs = [0.1, 20, 40, 80, 120].map((threshold, i) => seg(avg > threshold, i >= 3 ? "a" : "g"));
 	return `
 	<div class="unit">
-		<span class="tscrew l t rot"></span><span class="tscrew r t"></span>
-		<div class="panel">
-			<div class="hg">
-				<span class="mdot grey"></span><span class="name">traffic gen</span>
+		<div class="panel ambient amb-surface amb-chamfer amb-elevation-1">
+			<div class="u-head">
+				<div class="u-name">${mdot("var(--ink-mute)")}<span class="name">traffic gen</span></div>
 				<div class="cl">
-					<div class="knob mid drag" data-knob="rps" role="slider" aria-label="requests per second" aria-valuemin="0" aria-valuemax="20" aria-valuenow="${sim.rps}" tabindex="0">
-						<span class="pip" style="transform:rotate(${deg}deg);"></span>
-					</div>
+					${knobHtml({ value: sim.rps, min: 0, max: 20, act: "rps", ariaLabel: "requests per second", size: "mid" })}
 					<span class="lbl">req/s · ${sim.rps}</span>
 				</div>
-				<button class="btn orange" data-act="burst">burst ×25</button>
-				<div class="lcd" style="width:168px;">2xx <span class="dim">·</span> ${sim.stats.ok}&nbsp;&nbsp;<span class="${sim.stats.err > 0 ? "err" : "dim"}">err · ${sim.stats.err}</span></div>
+				${btn("burst ×25", { act: "burst", accent: true })}
+				<div class="lcd" style="width:172px;">2xx ${sim.stats.ok} · <span class="${sim.stats.err > 0 ? "err" : "dim"}">err ${sim.stats.err}</span></div>
 				<div class="cl"><div class="hbar">${segs.join("")}</div><span class="lbl">latency ${avg.toFixed(0)}ms</span></div>
-				<div class="cl" style="margin-left:auto;"><div class="jack" id="t-out"></div><span class="lbl">out</span></div>
+				<div class="cl" style="margin-left:auto;"><div class="jack amb-mat-shiny amb-surface" id="t-out"></div><span class="lbl">out</span></div>
 			</div>
 		</div>
 	</div>`;
 }
 
-function unitNode(nodeName: string, idx: number): string {
+function unitNode(nodeName: string, _idx: number): string {
 	const node = sim.nodes.get(nodeName);
 	const powered = sim.isPowered(nodeName);
 	const cordoned = sim.isCordoned(nodeName);
@@ -496,31 +581,26 @@ function unitNode(nodeName: string, idx: number): string {
 	const ready = node?.status?.conditions?.some((c) => c.type === "Ready" && c.status === "True");
 	const entries = slotEntries(nodeName);
 	const slots = entries.map((e, i) => slotHtml(nodeName, i, e)).join("");
-	const screws =
-		idx % 2 === 0
-			? `<span class="tscrew l t"></span><span class="tscrew r t rot"></span><span class="tscrew l b rot"></span><span class="tscrew r b"></span>`
-			: `<span class="tscrew l t rot"></span><span class="tscrew r t"></span><span class="tscrew l b"></span><span class="tscrew r b rot"></span>`;
 	return `
 	<div class="unit">
-		${screws}
-		<div class="panel ${powered ? "" : "off"}" style="padding:13px 16px 15px;">
-			<div class="hg" style="margin-bottom:11px;">
-				<div class="cl"><button class="pwr ${powered ? "" : "in"}" type="button" data-act="power|${nodeName}" aria-label="node power" aria-pressed="${powered}"></button><span class="lbl">power</span></div>
-				<div>
-					<div class="name"><span class="mdot ${powered && ready ? "green" : "grey"}" style="display:inline-block;margin-right:7px;"></span>${nodeName.replace("node-", "node—")}</div>
-					<div class="subname">worker · ${SLOTS_PER_NODE} pod slots · webernetes</div>
+		<div class="panel ambient amb-surface amb-chamfer amb-elevation-2 ${powered ? "" : "off"}">
+			<div class="u-head">
+				<div class="u-name">${mdot(powered && ready ? "var(--ok)" : "var(--ink-mute)")}<span class="name">${nodeName.replace("node-", "node ")}</span></div>
+				<span class="subname">worker · ${SLOTS_PER_NODE} pod slots</span>
+				<div class="hg" style="margin-left:auto;gap:14px;">
+					<div class="cl" style="gap:5px;align-items:flex-end;">
+						<div class="hg" style="gap:6px;"><span class="lbl" style="width:24px;text-align:right;">cpu</span><div class="hbar">${bar(powered ? cpuOn : 0, 12)}</div></div>
+						<div class="hg" style="gap:6px;"><span class="lbl" style="width:24px;text-align:right;">mem</span><div class="hbar">${bar(powered ? memOn : 0, 12)}</div></div>
+					</div>
+					<div class="cl">${led(powered ? "g blink" : "")}<span class="lbl">kubelet</span></div>
+					${btn("cordon", { act: `cordon|${nodeName}`, on: cordoned })}
+					${btn("drain", { act: `drain|${nodeName}` })}
+					<div class="cl">${rocker(powered, `power|${nodeName}`, "i", "o", "node power")}<span class="lbl">power</span></div>
 				</div>
-				<div style="display:flex;flex-direction:column;gap:5px;margin-left:8px;">
-					<div class="hg" style="gap:6px;"><span class="lbl" style="width:22px;text-align:right;">cpu</span><div class="hbar">${bar(powered ? cpuOn : 0, 12)}</div></div>
-					<div class="hg" style="gap:6px;"><span class="lbl" style="width:22px;text-align:right;">mem</span><div class="hbar">${bar(powered ? memOn : 0, 12)}</div></div>
-				</div>
-				<div class="cl"><span class="led ${powered ? "g blink" : ""}"></span><span class="lbl">kubelet</span></div>
-				<button class="btn ${cordoned ? "latched" : ""}" data-act="cordon|${nodeName}"><span class="ld ${cordoned ? "amb" : ""}"></span>cordon</button>
-				<button class="btn" data-act="drain|${nodeName}">drain</button>
-				<div class="sticker" style="margin-left:auto;">${nodeName} · 16cpu 32gi<div class="bars"></div></div>
 			</div>
+			<div class="hair"></div>
 			<div class="slots">${slots}</div>
-			<div class="lbl" style="text-align:left;margin-top:8px;">pod slots · the transport is node hardware — only the image travels</div>
+			<div class="lbl" style="text-align:left;margin-top:10px;letter-spacing:.05em;text-transform:none;font-weight:400;">pod slots · the transport is node hardware — only the image travels</div>
 		</div>
 	</div>`;
 }
@@ -530,36 +610,34 @@ function unitNode(nodeName: string, idx: number): string {
 function backControlPlane(): string {
 	const pending = sim.pendingPodCount();
 	const watchCount = 8 + sim.nodes.size;
+	const jack = (id: string, label: string) => `<div class="cl"><div class="jack amb-mat-shiny amb-surface" id="${id}"></div><span class="lbl">${label}</span></div>`;
 	return `
 	<div class="unit">
-		<span class="tscrew l t"></span><span class="tscrew r t rot"></span>
-		<div class="panel rearp" style="padding:12px 16px 14px;">
-			<div class="hg" style="margin-bottom:9px;">
-				<span class="name">control plane</span><span class="subname">rear · internals</span>
-				<div class="sticker" style="margin-left:auto;">serial cp-0 · v1.31<div class="bars"></div></div>
-			</div>
+		<div class="panel ambient amb-surface amb-chamfer amb-elevation-1 rearp">
+			<div class="u-head"><span class="name">control plane</span><span class="subname">rear · internals</span><span class="subname" style="margin-left:auto;">serial cp-0 · v1.31</span></div>
+			<div class="hair"></div>
 			<div class="hg" style="align-items:stretch;gap:8px;">
-				<div class="rblock" style="width:190px;">
+				<div class="rblock amb-surface-darker amb-groove" style="width:200px;">
 					<span class="rt">etcd</span>
 					<div class="lcd">term 7 · commit ${sim.etcdRev}<br><span class="dim">fsync 1.8ms · db ${(sim.etcdRev / 80).toFixed(1)}mb</span></div>
-					<div class="hg" style="gap:6px;"><span class="led g blink"></span><span class="lbl">raft heartbeat</span><div class="jack s" id="b-etcd" style="margin-left:auto;"></div></div>
+					<div class="hg" style="gap:6px;">${led("g blink")}<span class="lbl">raft heartbeat</span><div class="jack s amb-mat-shiny amb-surface" id="b-etcd" style="margin-left:auto;"></div></div>
 				</div>
-				<div class="rblock" style="flex:1;">
+				<div class="rblock amb-surface-darker amb-groove" style="flex:1;">
 					<span class="rt">kube-apiserver</span>
-					<div class="hg" style="gap:8px;">
-						<div class="cl"><div class="jack s" id="b-etcd-in"></div><span class="lbl">etcd</span></div>
-						<div class="cl"><div class="jack" id="bw-1"></div><span class="lbl">w1</span></div>
-						<div class="cl"><div class="jack" id="bw-2"></div><span class="lbl">w2</span></div>
-						<div class="cl"><div class="jack" id="bw-3"></div><span class="lbl">w3</span></div>
-						<div class="cl"><div class="jack" id="bw-4"></div><span class="lbl">w4</span></div>
-						<div class="cl"><div class="jack" id="bw-5"></div><span class="lbl">console ↑</span></div>
+					<div class="hg" style="gap:10px;flex-wrap:wrap;">
+						${jack("b-etcd-in", "etcd")}
+						${jack("bw-1", "w1")}
+						${jack("bw-2", "w2")}
+						${jack("bw-3", "w3")}
+						${jack("bw-4", "w4")}
+						${jack("bw-5", "console ↑")}
 						<div class="lcd" style="flex:1;">watches ${watchCount}<br><span class="dim">qps ${sim.qps().toFixed(1)}</span></div>
 					</div>
 				</div>
-				<div class="rblock" style="width:190px;">
+				<div class="rblock amb-surface-darker amb-groove" style="width:190px;">
 					<span class="rt">sched · ctrl-mgr</span>
 					<div class="lcd">queue ${pending} pending${sim.schedAuto ? "" : ` <span class="err">· manual</span>`}</div>
-					<div class="hg" style="gap:6px;"><span class="led ${sim.schedAuto ? "g blink" : "a"}" style="animation-delay:.3s;"></span><span class="lbl">reconcile</span><div class="inlet" id="bp-cp" style="margin-left:auto;"></div></div>
+					<div class="hg" style="gap:6px;">${led(sim.schedAuto ? "g blink" : "a")}<span class="lbl">reconcile</span><div class="inlet" id="bp-cp" style="margin-left:auto;"></div></div>
 				</div>
 			</div>
 		</div>
@@ -579,20 +657,20 @@ function backServices(): string {
 	const nat = lines.length > 0 ? lines.join("<br>") : `<span class="dim">no rules programmed</span>`;
 	return `
 	<div class="unit">
-		<span class="tscrew l t rot"></span><span class="tscrew r t"></span>
-		<div class="panel rearp" style="padding:12px 16px 14px;">
-			<div class="hg" style="margin-bottom:9px;">
+		<div class="panel ambient amb-surface amb-chamfer amb-elevation-1 rearp">
+			<div class="u-head">
 				<span class="name">services</span><span class="subname">rear · kube-proxy rules</span>
-				<div class="cl" style="margin-left:auto;flex-direction:row;gap:6px;">
-					<span class="lbl">iptables</span><span class="led g"></span><span class="lbl" style="opacity:.5;">ipvs</span><span class="led"></span>
+				<div class="hg" style="margin-left:auto;gap:6px;">
+					<span class="lbl">iptables</span>${led("g")}<span class="lbl" style="opacity:.5;">ipvs</span>${led("")}
 				</div>
 			</div>
+			<div class="hair"></div>
 			<div class="hg" style="align-items:stretch;gap:8px;">
-				<div class="rblock" style="flex:1;"><span class="rt">nat table</span><div class="lcd">${nat}</div></div>
-				<div class="rblock" style="width:190px;">
+				<div class="rblock amb-surface-darker amb-groove" style="flex:1;"><span class="rt">nat table</span><div class="lcd">${nat}</div></div>
+				<div class="rblock amb-surface-darker amb-groove" style="width:200px;">
 					<span class="rt">conntrack</span>
 					<div class="lcd">entries ${sim.stats.ok + sim.stats.err}<br><span class="dim">max 131072</span></div>
-					<div class="hg" style="gap:6px;"><div class="jack s" id="b-svc-api"></div><span class="lbl">api watch</span></div>
+					<div class="hg" style="gap:6px;"><div class="jack s amb-mat-shiny amb-surface" id="b-svc-api"></div><span class="lbl">api watch</span></div>
 				</div>
 			</div>
 		</div>
@@ -602,19 +680,20 @@ function backServices(): string {
 function backTraffic(): string {
 	return `
 	<div class="unit">
-		<span class="tscrew l t rot"></span><span class="tscrew r t"></span>
-		<div class="panel rearp">
-			<div class="hg">
+		<div class="panel ambient amb-surface amb-chamfer amb-elevation-1 rearp">
+			<div class="u-head">
 				<span class="name">traffic gen</span><span class="subname">rear · external client</span>
-				<div class="sticker">100–240v ~ 50/60hz<div class="bars"></div></div>
-				<div class="vent-r"></div>
-				<div class="inlet"></div>
+				<div class="hg" style="margin-left:auto;gap:12px;">
+					<span class="lbl">100–240v ~ 50/60hz</span>
+					<div class="vent-r" style="max-width:200px;"></div>
+					<div class="inlet"></div>
+				</div>
 			</div>
 		</div>
 	</div>`;
 }
 
-function backNode(nodeName: string, idx: number): string {
+function backNode(nodeName: string, _idx: number): string {
 	const powered = sim.isPowered(nodeName);
 	const pods = sim.podsOnNode(nodeName);
 	const crash = pods.filter((p) => sim.podUiState(p) === "crashloop");
@@ -624,42 +703,36 @@ function backNode(nodeName: string, idx: number): string {
 	const cidr = server?.podCIDR ?? "10.244.0.0/24";
 	const running = pods.filter((p) => sim.podUiState(p) === "ready").length;
 	const veths = Array.from({ length: 4 }, (_, i) =>
-		`<div class="cl"><div class="jack s"></div><span class="lbl" style="${i < running ? "" : "opacity:.4;"}">veth${i}</span></div>`,
+		`<div class="cl"><div class="jack s amb-mat-shiny amb-surface"></div><span class="lbl" style="${i < running ? "" : "opacity:.4;"}">veth${i}</span></div>`,
 	).join("");
 	const imgLines =
 		images.slice(0, 2).map((im) => `${esc(im)} ✓`).join("<br>") || `<span class="dim">no images</span>`;
 	const crashLine = crash.length > 0 ? `<br><span class="err">${esc(crash[0].metadata?.name ?? "")} exit 1</span>` : "";
-	const fanDur = Math.max(1.4, 3.6 - pods.length * 0.3);
-	const screws =
-		idx % 2 === 0
-			? `<span class="tscrew l t"></span><span class="tscrew r t rot"></span><span class="tscrew l b rot"></span><span class="tscrew r b"></span>`
-			: `<span class="tscrew l t rot"></span><span class="tscrew r t"></span><span class="tscrew l b"></span><span class="tscrew r b rot"></span>`;
 	return `
 	<div class="unit">
-		${screws}
-		<div class="panel rearp ${powered ? "" : "off"}" style="padding:13px 16px 15px;">
-			<div class="hg" style="margin-bottom:10px;">
-				<span class="name">${nodeName.replace("node-", "node—")}</span><span class="subname">rear · node internals</span>
-				<div class="sticker" style="margin-left:auto;">${nodeName} · linux 6.8 · containerd 2.0<div class="bars"></div></div>
+		<div class="panel ambient amb-surface amb-chamfer amb-elevation-2 rearp ${powered ? "" : "off"}">
+			<div class="u-head">
+				<span class="name">${nodeName.replace("node-", "node ")}</span><span class="subname">rear · node internals · linux 6.8 · containerd 2.0</span>
 			</div>
+			<div class="hair"></div>
 			<div class="hg" style="align-items:stretch;gap:8px;">
-				<div class="rblock" style="width:210px;">
+				<div class="rblock amb-surface-darker amb-groove" style="width:210px;">
 					<span class="rt">kubelet</span>
 					<div class="lcd">sync 10s · pods ${pods.length}/${SLOTS_PER_NODE}<br><span class="dim">probes ${running * 2} · backoff ${crash.length}</span></div>
-					<div class="hg" style="gap:6px;"><span class="led ${powered ? "g blink" : ""}"></span><span class="lbl">watch</span><div class="jack s" id="bk-${nodeName}" style="margin-left:auto;"></div></div>
+					<div class="hg" style="gap:6px;">${led(powered ? "g blink" : "")}<span class="lbl">watch</span><div class="jack s amb-mat-shiny amb-surface" id="bk-${nodeName}" style="margin-left:auto;"></div></div>
 				</div>
-				<div class="rblock" style="width:220px;">
+				<div class="rblock amb-surface-darker amb-groove" style="width:220px;">
 					<span class="rt">containerd · image cache</span>
 					<div class="lcd">${imgLines}${crashLine}</div>
-					<div class="hg" style="gap:6px;"><span class="lbl">shims ${pods.length}</span><span class="led ${crash.length > 0 ? "r blink" : powered && pods.length > 0 ? "g" : ""}"></span></div>
+					<div class="hg" style="gap:6px;"><span class="lbl">shims ${pods.length}</span>${led(crash.length > 0 ? "r blink" : powered && pods.length > 0 ? "g" : "")}</div>
 				</div>
-				<div class="rblock" style="flex:1;">
+				<div class="rblock amb-surface-darker amb-groove" style="flex:1;">
 					<span class="rt">cni · pod network</span>
 					<div class="lcd">${esc(cidr)}</div>
 					<div class="hg" style="gap:8px;">${veths}</div>
 				</div>
 				<div class="cl" style="justify-content:center;gap:6px;">
-					<div class="fanwrap"><div class="fan ${powered ? "" : "still"}" style="animation-duration:${fanDur}s;"></div></div>
+					<div class="fanwrap"><div class="fan ${powered ? "" : "still"}"></div></div>
 					<div class="inlet" id="bp-${nodeName}"></div>
 				</div>
 			</div>
@@ -671,22 +744,21 @@ function backStorage(): string {
 	const webBound = sim.deployments.has("web");
 	const apiBound = sim.deployments.has("api");
 	const bay = (pv: string, bound: boolean, claimant: string) => `
-	<div class="rblock" style="flex:1;flex-direction:row;align-items:center;gap:10px;">
-		<div class="platter ${bound ? "spin" : ""}"><span class="arm"></span></div>
+	<div class="rblock storage amb-surface-darker amb-groove" style="flex:1;">
+		<div class="platter ${bound ? "spin" : ""}"></div>
 		<div style="flex:1;min-width:0;">
 			<span class="rt">${pv}</span>
-			<div class="lcd" style="margin-top:4px;">1gi rwo<br>${bound ? `bound → ${claimant}` : `<span class="dim">available</span>`}</div>
+			<div class="lcd" style="margin-top:5px;">1gi rwo · ${bound ? `bound → ${claimant}` : `<span class="dim">available</span>`}</div>
 		</div>
 	</div>`;
 	return `
 	<div class="unit">
-		<span class="tscrew l t"></span><span class="tscrew r t rot"></span>
-		<div class="panel rearp" style="padding:12px 16px 14px;">
-			<div class="hg" style="margin-bottom:9px;">
+		<div class="panel ambient amb-surface amb-chamfer amb-elevation-1 rearp">
+			<div class="u-head">
 				<span class="name">storage</span><span class="subname">rear · csi driver</span>
-				<div class="hg" style="gap:6px;margin-left:auto;"><span class="led" id="stor-act"></span><span class="lbl">i/o</span></div>
-				<div class="sticker">csi · hostpath.sim · 2 volumes<div class="bars"></div></div>
+				<div class="hg" style="gap:6px;margin-left:auto;"><span class="amb-led amb-led-off" id="stor-act"></span><span class="lbl">i/o · csi hostpath.sim</span></div>
 			</div>
+			<div class="hair"></div>
 			<div class="hg" style="align-items:stretch;gap:8px;">
 				${bay("pv-web-logs", webBound, "pvc/web-logs")}
 				${bay("pv-api-cache", apiBound, "pvc/api-cache")}
@@ -697,20 +769,19 @@ function backStorage(): string {
 
 function backInfra(): string {
 	const outlets = [1, 2, 3, 4]
-		.map((i) => `<div class="cl"><div class="outlet" id="bo-${i}"></div><span class="lbl" style="color:#8f8d87;">${i}</span></div>`)
+		.map((i) => `<div class="cl"><div class="outlet" id="bo-${i}"></div><span class="lbl">${i}</span></div>`)
 		.join("");
 	return `
 	<div class="unit">
-		<span class="tscrew l t rot"></span><span class="tscrew r t"></span>
-		<div class="panel rearp" style="background:linear-gradient(178deg,#57554f,#45433e);">
-			<div class="hg">
-				<span class="name" style="color:#d8d5ce;">infrastructure</span>
-				<span class="subname" style="color:#8f8d87;">power distribution · the cloud provider</span>
-				<div class="cl">
-					<button class="rocker ${sim.frozen ? "off" : ""}" data-act="freeze" aria-label="mains power" aria-pressed="${!sim.frozen}"><span class="io">i·o</span></button>
-					<span class="lbl" style="color:#8f8d87;">mains</span>
+		<div class="panel ambient amb-surface amb-chamfer amb-elevation-1 rearp">
+			<div class="u-head">
+				<span class="name">infrastructure</span>
+				<span class="subname">power distribution · the cloud provider</span>
+				<div class="cl" style="margin-left:16px;">
+					${rocker(!sim.frozen, "freeze", "i", "o", "mains power")}
+					<span class="lbl">mains</span>
 				</div>
-				<div class="hg" style="gap:10px;margin-left:auto;">${outlets}</div>
+				<div class="hg" style="gap:12px;margin-left:auto;">${outlets}</div>
 			</div>
 		</div>
 	</div>`;
@@ -724,14 +795,14 @@ function frontCables(): Cable[] {
 	const apiEps = sim.services.has("api-svc") ? sim.endpointsOf("api-svc") : [];
 	webEps.slice(0, 4).forEach((ep, i) => {
 		if (!ep.ready || !ep.podName) return;
-		cables.push({ key: `ep:${ep.podName}`, from: `s-in${i + 1}`, to: `pj-${ep.podName}`, color: "#e8641f", hi: "#ffa96e", width: 7 });
+		cables.push({ key: `ep:${ep.podName}`, from: `s-in${i + 1}`, to: `pj-${ep.podName}`, color: "#8a877e", width: 2.4 });
 	});
 	apiEps.slice(0, 3).forEach((ep, i) => {
 		if (!ep.ready || !ep.podName) return;
-		cables.push({ key: `ep:${ep.podName}`, from: `s-in${i + 5}`, to: `pj-${ep.podName}`, color: "#3d7bd9", hi: "#8fb9ee", width: 7 });
+		cables.push({ key: `ep:${ep.podName}`, from: `s-in${i + 5}`, to: `pj-${ep.podName}`, color: "#8a877e", width: 2.4 });
 	});
 	if (sim.services.has("web-svc")) {
-		cables.push({ key: "traffic", from: "t-out", to: "s-master", color: "#3fbf6f", hi: "#8fe5ae", width: 7 });
+		cables.push({ key: "traffic", from: "t-out", to: "s-master", color: "#d5601f", width: 2.8 });
 	}
 	return cables;
 }
@@ -741,13 +812,13 @@ function backCables(): Cable[] {
 	const nodeNames = [...sim.nodes.keys()].sort();
 	nodeNames.forEach((n, i) => {
 		if (sim.isPowered(n)) {
-			cables.push({ key: `watch:${n}`, from: `bk-${n}`, to: `bw-${i + 1}`, color: "#d8d5ce", hi: "#faf8f2", width: 4 });
+			cables.push({ key: `watch:${n}`, from: `bk-${n}`, to: `bw-${i + 1}`, color: "#8a877e", width: 1.8 });
 		}
-		cables.push({ key: `pwr:${n}`, from: `bp-${n}`, to: `bo-${i + 1}`, color: "#3a3a38", hi: "#6d6b64", width: 8 });
+		cables.push({ key: `pwr:${n}`, from: `bp-${n}`, to: `bo-${i + 1}`, color: "#5f5b53", width: 3.2 });
 	});
-	cables.push({ key: "watch:proxy", from: "b-svc-api", to: "bw-4", color: "#d8d5ce", hi: "#faf8f2", width: 4 });
-	cables.push({ key: "etcd", from: "b-etcd", to: "b-etcd-in", color: "#d8d5ce", hi: "#faf8f2", width: 4 });
-	cables.push({ key: "pwr:cp", from: "bp-cp", to: "bo-4", color: "#3a3a38", hi: "#6d6b64", width: 8 });
+	cables.push({ key: "watch:proxy", from: "b-svc-api", to: "bw-4", color: "#8a877e", width: 1.8 });
+	cables.push({ key: "etcd", from: "b-etcd", to: "b-etcd-in", color: "#8a877e", width: 1.8 });
+	cables.push({ key: "pwr:cp", from: "bp-cp", to: "bo-4", color: "#5f5b53", width: 3.2 });
 	return cables;
 }
 
@@ -775,23 +846,20 @@ function drawCables(): void {
 		const y1 = ra.top - faceRect.top + ra.height / 2;
 		const x2 = rb.left - faceRect.left + rb.width / 2;
 		const y2 = rb.top - faceRect.top + rb.height / 2;
-		const drop = 60 + Math.abs(x1 - x2) * 0.1 + Math.abs(y1 - y2) * 0.2 + (geo.length % 5) * 9;
+		const drop = 46 + Math.abs(x1 - x2) * 0.08 + Math.abs(y1 - y2) * 0.14 + (geo.length % 4) * 7;
 		const d = `M${x1} ${y1} C ${x1} ${y1 + drop}, ${x2} ${y2 + drop}, ${x2} ${y2}`;
 		geo.push({ cable, d, x1, y1, x2, y2 });
 	}
+	// a single faint offset shadow gives the "cable sits in front" depth, thin.
 	for (const g of geo) {
 		frag.push(
-			`<path d="${g.d}" fill="none" stroke="rgba(50,42,30,.3)" stroke-width="${g.cable.width + 2.5}" stroke-linecap="round" transform="translate(3,5)"/>`,
+			`<path d="${g.d}" fill="none" stroke="rgba(20,16,10,.16)" stroke-width="${g.cable.width + 1.4}" stroke-linecap="round" transform="translate(1.5,2.5)"/>`,
 		);
 	}
 	for (const g of geo) {
 		frag.push(`<path data-cable="${g.cable.key}" d="${g.d}" fill="none" stroke="${g.cable.color}" stroke-width="${g.cable.width}" stroke-linecap="round"/>`);
-		frag.push(
-			`<path d="${g.d}" fill="none" stroke="${g.cable.hi}" stroke-width="${(g.cable.width * 0.32).toFixed(1)}" stroke-linecap="round" transform="translate(-1,-1.5)" opacity=".9"/>`,
-		);
 		for (const [x, y] of [[g.x1, g.y1], [g.x2, g.y2]] as const) {
-			frag.push(`<circle cx="${x}" cy="${y}" r="${(g.cable.width * 0.95).toFixed(1)}" fill="#4a4a48" stroke="rgba(0,0,0,.4)" stroke-width="1.2"/>`);
-			frag.push(`<circle cx="${x}" cy="${y}" r="${(g.cable.width * 0.5).toFixed(1)}" fill="${g.cable.color}"/>`);
+			frag.push(`<circle cx="${x}" cy="${y}" r="${(g.cable.width * 0.95).toFixed(1)}" fill="${g.cable.color}"/>`);
 		}
 	}
 	svg.innerHTML = frag.join("");
@@ -812,7 +880,7 @@ function spawnPulse(key: string, reverse: boolean, delayMs: number, color = "#ff
 	window.setTimeout(() => {
 		if (!svg.isConnected || !el.isConnected) return;
 		const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-		dot.setAttribute("r", "4");
+		dot.setAttribute("r", "3.5");
 		dot.setAttribute("fill", color);
 		dot.setAttribute("class", "pulsedot");
 		svg.appendChild(dot);
@@ -842,10 +910,14 @@ function onPulse(info: PulseInfo): void {
 		}
 		spawnPulse("traffic", true, 740, info.ok ? "#ffffff" : "#ffb3a0");
 	} else {
-		const led = document.getElementById("stor-act");
-		if (led && info.ok) {
-			led.classList.add("g");
-			window.setTimeout(() => led.classList.remove("g"), 160);
+		const dot = document.getElementById("stor-act");
+		if (dot && info.ok) {
+			dot.classList.remove("amb-led-off");
+			dot.style.setProperty("--amb-led-color", "var(--ok)");
+			window.setTimeout(() => {
+				dot.classList.add("amb-led-off");
+				dot.style.removeProperty("--amb-led-color");
+			}, 160);
 		}
 	}
 }
@@ -916,9 +988,6 @@ function flip(): void {
 	$("face-front").style.display = flipped ? "none" : "block";
 	$("face-back").style.display = flipped ? "block" : "none";
 	$("fliplabel").textContent = flipped ? "flip to front" : "flip to back";
-	$("viewname").textContent = flipped
-		? "view: back · internals (control plane)"
-		: "view: front · interface (data plane)";
 	render();
 }
 
