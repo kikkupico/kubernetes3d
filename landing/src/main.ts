@@ -1,3 +1,5 @@
+import "@ambientcss/css/ambient.css";
+import "@ambientcss/components/styles.css";
 import "./style.css";
 import { Sim } from "./sim";
 import { initUi } from "./ui";

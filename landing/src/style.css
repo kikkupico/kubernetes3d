@@ -1,0 +1,338 @@
+/* ==========================================================================
+   cluster rack — "if Braun built it" (Rams direction · proto 07 · ambientcss v2)
+
+   The metaphor is unchanged: Kubernetes IS a synth rack, pods ARE cassette
+   decks, every wire is a network connection. What changed is the industrial
+   design. One matte light-grey aluminium material, one bold accent (Braun
+   orange) + one muted secondary (steel), honest lit readouts, smooth knobs,
+   legible engraved labels, a strict grid — and none of the faux ornament
+   (scattered screws, rotated stickers, punch-card kitsch, LCD glass gloss).
+   Built ON ambientcss: the surfaces/knobs/switches/lamps are physically lit.
+   ========================================================================== */
+
+:root{
+  /* ---- ambientcss lighting: soft, dim, matte, near-neutral warm (charcoal) ---- */
+  --amb-light-hue:34; --amb-light-saturation:4%;
+  --amb-key-light-intensity:.52; --amb-fill-light-intensity:.34;
+  --amb-highlight-color:#e0611f; --amb-lume-hue:26;
+
+  --accent:#e0611f; --accent-ink:#faf6ef;
+  --steel:#7089a0;                      /* muted api secondary — never shouts */
+  --ok:#66a878; --warn:#d29a3d; --crit:#cc5539;
+
+  --ground:#161410;
+  --ink:#e8e4db; --ink-dim:#a8a49b; --ink-line:#cbc7be; --ink-mute:#7d796f;
+  --hair:rgba(255,255,255,.10);
+
+  --screen-bg:#161410; --screen-ink:#d0ac63; --screen-dim:#8a7a52;
+
+  --panel-s:#2b2926; --panel-sd:#211f1c; --panel-sl:#322f2b; --panel-groove:#1e1c19;
+
+  --machine-w:1600px;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --sans:"Helvetica Neue",Helvetica,Arial,sans-serif;
+}
+
+*{margin:0;padding:0;box-sizing:border-box;}
+html{background:var(--ground);}
+body{
+  background:radial-gradient(130% 90% at 50% -8%, #221e18 0%, var(--ground) 62%);
+  color:var(--ink); font-family:var(--sans); line-height:1.45;
+  -webkit-font-smoothing:antialiased;
+}
+#app{max-width:1680px;margin:0 auto;padding:34px 24px 96px;}
+
+/* ---------- masthead ---------- */
+.apphead{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;
+  max-width:var(--machine-w);margin:0 auto 22px;}
+.apphead .brand{display:flex;align-items:center;gap:15px;}
+.apphead .mark{width:30px;height:34px;object-fit:contain;flex:none;display:block;}
+h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-size:22px;
+  letter-spacing:.14em;text-transform:uppercase;line-height:1;}
+.booting{padding:70px 0;text-align:center;font-family:var(--mono);
+  font-size:12px;letter-spacing:.14em;color:var(--ink-dim);}
+
+/* flip: a clean segmented control (front / back) */
+#flipbtn{appearance:none;border:0;cursor:pointer;border-radius:3px;background:#211f1c;
+  color:var(--ink);font-family:inherit;font-size:10.5px;letter-spacing:.14em;
+  text-transform:uppercase;font-weight:600;padding:10px 16px;}
+#flipbtn .amb-button-cap,#flipbtn .arrow{display:none;}   /* legacy spans hidden */
+
+/* ---------- machine assembly ---------- */
+.rackscroll{overflow-x:auto;margin:0 -24px;padding:4px 24px 0;}
+.assembly{width:var(--machine-w);margin:0 auto;}
+
+/* registry + kubectl: two standalone instruments resting ON TOP of the rack */
+.topshelf{display:flex;gap:14px;align-items:flex-end;margin-bottom:16px;}
+
+/* registry column: the view/tagline note sits in the space above the registry */
+.regcol{display:flex;flex-direction:column;gap:8px;width:360px;}
+.topnote{display:flex;flex-direction:column;gap:3px;
+  font-family:var(--mono);font-size:10px;letter-spacing:.06em;color:var(--ink-mute);}
+
+#flipper{width:var(--machine-w);margin:0 auto;}
+.face{position:relative;width:var(--machine-w);border-radius:9px;padding:12px;
+  background:#161410;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06), 0 20px 44px rgba(0,0,0,.5);}
+.face .cablelayer{position:absolute;left:0;top:0;pointer-events:none;z-index:8;overflow:visible;}
+/* thin anodised side cheeks — no screw-hole rails */
+.rails{position:absolute;top:12px;bottom:12px;width:7px;z-index:1;border-radius:3px;
+  background:linear-gradient(90deg,#2e2b27,#242118);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5), inset 0 -1px 0 rgba(0,0,0,.15);}
+.rails.left{left:2px;} .rails.right{right:2px;}
+.units{position:relative;margin:0 12px;z-index:2;min-height:120px;
+  display:flex;flex-direction:column;gap:11px;}
+
+/* ---------- a seated component module ---------- */
+.unit{position:relative;}
+.panel{position:relative;border-radius:7px;padding:14px 20px 16px;}
+.panel.rearp{--amb-light-saturation:3%;}
+.panel.off{filter:brightness(.82) saturate(.7);}
+
+.u-head,.hg{display:flex;align-items:center;gap:13px;}
+.u-name{display:flex;align-items:center;gap:9px;}
+.name{font-size:14px;font-weight:600;letter-spacing:.005em;white-space:nowrap;color:var(--ink);}
+.subname{font-size:11px;color:var(--ink-dim);white-space:nowrap;}
+.hair{height:1px;background:var(--hair);margin:12px 0;}
+.cl{display:flex;flex-direction:column;align-items:center;gap:6px;}
+.lbl{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-mute);
+  font-weight:600;line-height:1.3;text-align:center;}
+.cap{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-mute);font-weight:600;}
+
+/* ---------- honest recessed readout (amber VFD) ---------- */
+.lcd{background:var(--screen-bg);color:var(--screen-ink);border-radius:3px;padding:6px 10px;
+  font-family:var(--mono);font-size:11px;line-height:1.45;letter-spacing:.01em;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.6), inset 0 0 0 1px rgba(0,0,0,.4);
+  font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;}
+.lcd .dim{color:var(--screen-dim);} .lcd .acc{color:#e79a4e;} .lcd .err{color:#e18466;}
+
+/* ---------- LEDs (amb-led component) ---------- */
+.mdot{width:9px;height:9px;flex-shrink:0;}
+.blink{animation:blink 1.15s steps(1,end) infinite;}
+@keyframes blink{0%,50%{opacity:1;}51%,100%{opacity:.28;}}
+
+/* ---------- meters — thin lit segments ---------- */
+.hbar{display:flex;gap:2px;align-items:flex-end;}
+.hseg{width:5px;height:11px;border-radius:1px;flex-shrink:0;background:rgba(255,255,255,.12);}
+.hseg.amb-led{background:var(--amb-led-color);box-shadow:none;}
+.hseg.amb-led-off{background:rgba(30,26,20,.16);}
+.hbar.mini{gap:1.5px;} .hbar.mini .hseg{width:3.5px;height:7px;}
+
+/* ---------- Braun keys (amb-button, rectangular, tuned) ---------- */
+.te-btn{--ambx-grid:2.5px;min-width:0;border-radius:4px;}
+.te-btn .amb-button-cap{border-radius:3px;padding:6px 12px;font-size:10px;letter-spacing:.05em;
+  font-weight:600;text-transform:none;color:var(--ink-line);white-space:nowrap;gap:5px;font-family:var(--sans);}
+.te-btn.te-tiny{--ambx-grid:2.1px;} .te-btn.te-tiny .amb-button-cap{padding:5px 9px;font-size:9px;}
+.te-btn.te-accent .amb-button-cap{background:var(--accent);color:var(--accent-ink);}
+.te-btn.is-on .amb-button-cap{--amb-thickness:.72;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--accent);}
+.te-btn:disabled{opacity:.42;cursor:default;}
+.te-btn .amb-button-cap .ld{width:5px;height:5px;flex-shrink:0;}
+
+/* node power: a square momentary key */
+.pwr{--ambx-grid:2.3px;flex-shrink:0;}
+.pwr .amb-button-cap{min-width:26px;min-height:22px;}
+
+/* ---------- transport keys (run · restart · kill · eject) ---------- */
+.keys{display:flex;gap:3px;}
+.key{flex:1;min-width:0;}
+.key .cap-btn{width:100%;border:none;padding:5px 0;cursor:pointer;font-family:var(--sans);
+  font-size:8.5px;font-weight:600;letter-spacing:.03em;color:var(--ink-line);
+  border-radius:3px;text-align:center;}
+.key .cap-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+.key .cap-btn:disabled{opacity:.4;cursor:default;}
+.key .cap-btn:not(:disabled):active,.key .cap-btn.on{--amb-thickness:.1;}
+.key .cap-btn.play{background:var(--accent);color:var(--accent-ink);}
+.key .klbl{display:none;}
+
+/* ---------- Braun smooth knob (no knurl) ---------- */
+.knob{position:relative;display:grid;place-items:center;cursor:ns-resize;}
+.knob.mid{width:48px;height:48px;} .knob.sml{width:38px;height:38px;}
+.knob .amb-knob-body{position:absolute;inset:3px;border-radius:50%;}
+.knob .amb-knob-face{position:absolute;inset:3px;border-radius:50%;background-image:none;}
+.knob .amb-knob-indicator-line{background:var(--ink-line);height:38%;width:2px;top:9%;border-radius:1px;}
+.knob:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:50%;}
+
+/* ---------- Braun slide switch ---------- */
+.te-rocker .amb-switch-pill{background-color:#34312d;}
+.te-rocker .io{display:none;}
+
+/* ---------- patch jack (real metal ring) ---------- */
+.jack{position:relative;width:22px;height:22px;border-radius:50%;flex-shrink:0;--amb-light-saturation:0%;}
+.jack::after{content:"";position:absolute;inset:5px;border-radius:50%;
+  background:radial-gradient(circle at 42% 38%,#2a2824,#080807 72%);
+  box-shadow:inset 0 1px 2px #000, 0 1px 0 rgba(255,255,255,.5);}
+.jack.s{width:17px;height:17px;} .jack.s::after{inset:3.5px;}
+
+/* ---------- services mixer ---------- */
+.strip{border-radius:5px;padding:8px;display:flex;flex-direction:column;align-items:center;gap:8px;width:66px;}
+.strip .ch{font-size:8.5px;font-weight:700;letter-spacing:.1em;color:var(--ink-mute);text-transform:uppercase;}
+.strip.web .ch{color:var(--accent);} .strip.api .ch{color:var(--steel);}
+.strip.idle{opacity:.45;}
+.strip .epname{font-size:8px;color:var(--ink-dim);font-family:var(--mono);
+  max-width:58px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+/* ---------- pod slots (cassette decks) ---------- */
+.slots{display:flex;gap:8px;align-items:stretch;}
+.deck{flex:1;min-width:0;border-radius:6px;padding:8px;position:relative;
+  display:flex;flex-direction:column;gap:8px;}
+.deck .dhead{display:flex;align-items:baseline;gap:6px;}
+.deck .did{font-size:8.5px;font-weight:700;letter-spacing:.1em;color:var(--ink-mute);text-transform:uppercase;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.deck .dstate{margin-left:auto;font-size:8.5px;font-weight:600;letter-spacing:.06em;color:var(--ink-dim);text-transform:uppercase;}
+.deck.crash .dstate{color:var(--crit);}
+
+/* the transport window — a recessed dark bay holding the cassette */
+.dwin{position:relative;height:92px;border-radius:5px;background:#1a1815;
+  box-shadow:inset 0 2px 5px rgba(0,0,0,.7), 0 1px 0 rgba(255,255,255,.5);
+  display:flex;align-items:center;justify-content:center;overflow:hidden;}
+.dwin .glass{display:none;}
+.deck.cachedonly .dwin{filter:saturate(.5) brightness(.78);}
+.deck.loading .dwin .cass{transform:scale(.94) translateY(-3px);}
+
+/* cassette (a container image) — minimal: shell, label strip, two hubs, thin tape */
+.cass{width:88%;height:74px;border-radius:4px;position:relative;flex-shrink:0;
+  background:linear-gradient(180deg,#3a3833,#2c2a26);
+  box-shadow:0 2px 4px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.08);}
+.cass .cstripe{display:none;}
+.cass .clabel{position:absolute;left:6px;right:6px;top:6px;height:20px;border-radius:2px;
+  background:#ddd8cd;display:flex;align-items:center;gap:6px;padding:0 7px;
+  font-family:var(--mono);font-size:9px;color:#2a2824;}
+.cass .clabel::before{content:"";width:3px;height:12px;border-radius:2px;background:var(--accent);flex:none;}
+.cass.api .clabel::before{background:var(--steel);}
+.cass .clabel span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cass .clabel .sz{margin-left:auto;color:#78746c;flex:none;}
+.cass .cwin{position:absolute;left:16px;right:16px;bottom:9px;height:26px;border-radius:3px;
+  background:#100f0d;box-shadow:inset 0 1px 2px #000;
+  display:flex;align-items:center;justify-content:space-between;padding:0 9px;}
+.cass .reel{width:17px;height:17px;border-radius:50%;flex-shrink:0;position:relative;
+  background:#2a2824;box-shadow:inset 0 0 0 2px #4a4843, 0 0 0 1px #000;}
+.cass .reel::after{content:"";position:absolute;inset:5px;border-radius:50%;border:1.5px solid #6f6c64;}
+.cass .tape{flex:1;height:2px;margin:0 5px;background:#5b4a33;}
+@keyframes reelspin{to{transform:rotate(360deg);}}
+.rolling .reel::after{animation:reelspin 2.4s linear infinite;}
+
+/* empty well — two spindle pins */
+.deck.empty .dwin{background:#1c1a17;flex-direction:column;gap:11px;}
+.pins{display:flex;gap:30px;align-items:center;}
+.pin{width:15px;height:15px;border-radius:50%;position:relative;flex-shrink:0;
+  background:radial-gradient(circle at 36% 32%,#c9c5bc,#7d796f 55%,#4a4843);
+  box-shadow:0 0 0 4px #0c0b0a, 0 1px 2px #000;}
+.pin::after{content:"";position:absolute;inset:4px;border-radius:50%;border:1.5px solid #55534e;}
+.deck.empty .dwin .lbl{color:#635f57;font-family:var(--mono);letter-spacing:.04em;text-transform:none;}
+
+.pull{position:absolute;left:8px;right:8px;bottom:6px;height:3px;border-radius:2px;
+  background:rgba(255,255,255,.14);overflow:hidden;z-index:2;}
+.pull i{display:block;height:100%;background:var(--accent);}
+
+.deck .dstat{display:flex;align-items:center;gap:6px;min-height:18px;}
+.deck .clcd{flex:1;min-width:0;font-size:8.5px;padding:3px 7px;}
+.deck.empty .clcd,.deck.cachedonly .clcd{color:var(--screen-dim);}
+
+/* counter (restarts) — plain engraved digits, no LCD ornament */
+.counter{display:flex;gap:1px;margin-left:auto;flex-shrink:0;font-family:var(--mono);
+  font-size:9px;font-variant-numeric:tabular-nums;color:var(--ink-mute);letter-spacing:.06em;}
+.counter i{font-style:normal;}
+
+/* ---------- top instruments: registry ---------- */
+.caserack{position:relative;width:360px;flex-shrink:0;}
+.caserack .rlabel{display:flex;justify-content:space-between;gap:10px;padding:8px 2px 0;
+  font-family:var(--mono);font-size:8.5px;letter-spacing:.04em;color:var(--ink-mute);text-transform:none;}
+.magazine{display:flex;flex-direction:column;gap:6px;}
+.magcols{display:flex;gap:8px;}
+.shelf{display:flex;flex-direction:column;gap:6px;flex:1;min-width:0;}
+.spine{display:flex;align-items:center;gap:9px;border-radius:4px;padding:7px 10px;
+  font-family:var(--mono);font-size:11px;color:var(--ink);}
+.spine .cap{width:3px;height:13px;border-radius:2px;background:var(--ink-mute);flex:none;padding:0;}
+.spine.api .cap{background:var(--steel);} .spine:not(.api):not(.vacant) .cap{background:var(--accent);}
+.spine .sz{margin-left:auto;color:var(--ink-mute);font-size:9.5px;}
+.spine.vacant{color:var(--ink-mute);justify-content:center;opacity:.55;}
+.spine.vacant .cap{display:none;}
+
+/* ---------- top instruments: kubectl console ---------- */
+.console{position:relative;flex:1;min-width:0;}
+.crow{display:flex;align-items:center;gap:13px;}
+.crow + .crow{margin-top:13px;align-items:stretch;}
+.cgroup{border-radius:6px;padding:11px 13px;display:flex;flex-direction:column;gap:9px;}
+.cgroup .gt{font-size:9px;font-weight:700;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-mute);}
+.cardslot{display:none;}
+.cardstack{display:flex;flex-direction:column;gap:6px;flex:1;min-width:0;}
+.mcard{border-radius:4px;padding:9px 11px;text-align:left;cursor:pointer;font-family:inherit;
+  border:1px solid transparent;font-size:9.5px;line-height:1.5;color:var(--ink-dim);font-family:var(--mono);}
+.mcard:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+.mcard.active{box-shadow:inset 0 0 0 1.5px var(--accent);}
+.mcard .mh{font-family:var(--sans);font-weight:600;font-size:11px;color:var(--ink);
+  display:flex;align-items:center;gap:7px;margin-bottom:2px;}
+.mcard .mh i{width:7px;height:7px;border-radius:50%;background:var(--accent);flex-shrink:0;}
+.mcard.api .mh i{background:var(--steel);}
+.mcard .punch{display:none;}
+.sticker{display:none;}
+.biglcd{flex:1;min-width:0;padding:10px 13px;min-height:104px;
+  background:var(--screen-bg);color:var(--screen-ink);border-radius:3px;
+  box-shadow:inset 0 1px 3px rgba(0,0,0,.6);
+  font-family:var(--mono);font-size:10px;line-height:1.62;font-variant-numeric:tabular-nums;
+  overflow:hidden;white-space:pre;}
+.biglcd .dim{color:var(--screen-dim);} .biglcd .err{color:#e18466;}
+
+/* ---------- rear blocks ---------- */
+.rblock{border-radius:5px;padding:10px 12px;position:relative;display:flex;flex-direction:column;gap:9px;}
+.rblock .rt{font-size:9.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-mute);}
+.veths{display:flex;gap:12px;flex-wrap:wrap;}
+.rblock.storage{flex-direction:row;align-items:center;gap:11px;}
+
+/* rear connectors: honest recessed inlets / outlets (no faux 3-prong sockets) */
+.inlet,.outlet{position:relative;width:22px;height:22px;border-radius:5px;flex-shrink:0;
+  background:#1c1a17;box-shadow:inset 0 1px 3px #000, 0 1px 0 rgba(255,255,255,.4);}
+.inlet::after,.outlet::after{content:"";position:absolute;inset:6px;border-radius:2px;
+  border:1px solid #4a4843;}
+
+/* a calm fan — clean disc behind a fine grille, slow */
+.fanwrap{position:relative;width:48px;height:48px;flex-shrink:0;border-radius:50%;
+  background:#242220;box-shadow:inset 0 1px 3px rgba(0,0,0,.6), 0 1px 0 rgba(255,255,255,.4);
+  display:grid;place-items:center;overflow:hidden;}
+.fan{width:40px;height:40px;border-radius:50%;
+  background:conic-gradient(from 0deg,#3a3833 0 25%,#2c2a26 0 50%,#3a3833 0 75%,#2c2a26 0);
+  box-shadow:inset 0 0 0 3px #201e1b;animation:reelspin 3.2s linear infinite;}
+.fan.still{animation:none;}
+.vent-r{height:24px;flex:1;border-radius:3px;
+  background:repeating-linear-gradient(90deg,rgba(0,0,0,.2) 0 2px,transparent 2px 6px);
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.3);}
+
+/* storage platter — a clean still disc with a fine i/o pulse lamp */
+.platter{position:relative;width:38px;height:38px;border-radius:50%;flex-shrink:0;
+  background:radial-gradient(circle at 40% 36%,#4a4843,#26241f 70%);
+  box-shadow:inset 0 0 0 2px #55534e, 0 1px 0 rgba(255,255,255,.4);}
+.platter::after{content:"";position:absolute;inset:12px;border-radius:50%;background:#1a1815;}
+.platter.spin{animation:reelspin 2.4s linear infinite;}
+
+/* ---------- cables (pulses) ---------- */
+.pulsedot{filter:drop-shadow(0 0 3px rgba(255,255,255,.85));}
+
+/* ---------- freeze overlay ---------- */
+.face.frozen::after{content:"time frozen";position:absolute;inset:0;z-index:20;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(210,205,196,.42);backdrop-filter:saturate(.7);
+  font-family:var(--mono);font-size:12px;letter-spacing:.32em;
+  color:var(--ink-dim);text-transform:uppercase;pointer-events:none;}
+
+/* ==========================================================================
+   Charcoal Atelier — the Braun material.
+   ambientcss surfaces can't reach charcoal by dimming the lights alone
+   (their lightness floors near 44%), so the surface classes are given
+   explicit graphite backgrounds while the ambient chamfer/shadow lighting
+   is kept — a dark object lit softly, not an inverted light one.
+   ========================================================================== */
+
+/* re-skin the ambientcss surface classes to graphite (specificity beats the lib) */
+.amb-surface,
+.amb-knob-face{background-color:var(--panel-s);}
+.amb-surface-darker{background-color:var(--panel-sd);}
+.amb-surface-lighter,
+.amb-surface-lightest{background-color:var(--panel-sl);}
+.amb-surface-convex{background:var(--panel-sl);}
+.amb-groove{background-color:var(--panel-groove);}
+
+.apphead .headctl{display:flex;align-items:center;gap:10px;}
+
+@media (prefers-reduced-motion:reduce){
+  .blink,.fan,.platter.spin,.rolling .reel::after{animation:none !important;}
+}
