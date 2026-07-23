@@ -47,9 +47,8 @@ body{
   max-width:var(--machine-w);margin:0 auto 22px;}
 .apphead .brand{display:flex;align-items:center;gap:15px;}
 .apphead .mark{width:30px;height:34px;object-fit:contain;flex:none;display:block;}
-.eyebrow{font-family:var(--sans);font-size:10px;letter-spacing:.30em;text-transform:uppercase;
-  color:var(--ink-dim);margin-bottom:5px;}
-h1{font-weight:600;font-size:24px;letter-spacing:-.012em;line-height:1;}
+h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-size:22px;
+  letter-spacing:.14em;text-transform:uppercase;line-height:1;}
 .booting{padding:70px 0;text-align:center;font-family:var(--mono);
   font-size:12px;letter-spacing:.14em;color:var(--ink-dim);}
 
