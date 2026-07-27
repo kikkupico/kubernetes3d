@@ -304,6 +304,129 @@ h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-si
 .platter::after{content:"";position:absolute;inset:12px;border-radius:50%;background:#1a1815;}
 .platter.spin{animation:reelspin 2.4s linear infinite;}
 
+/* ==========================================================================
+   side elevation — the rack with its cheek off
+
+   A service-manual figure, not a photograph: cut metal is hatched, detail
+   beyond the section plane is dashed, live parts are the only ones that
+   carry the accent. Front panel left, rear panel right, looms down the post.
+   ========================================================================== */
+
+.sideface{padding:14px 16px 18px;}
+.sdefs{position:absolute;width:0;height:0;}
+.sidenote{display:flex;justify-content:space-between;gap:20px;padding:0 2px 12px;
+  font-family:var(--mono);font-size:10px;letter-spacing:.06em;color:var(--ink-mute);}
+
+.siderack{position:relative;display:flex;align-items:stretch;gap:12px;}
+/* the front rack post the ears bolt to, with its U pitch */
+.rackpost{width:16px;flex:none;border-radius:3px;
+  background:linear-gradient(90deg,#302d29,#232019);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14), inset -1px 0 0 rgba(0,0,0,.5);
+  background-image:repeating-linear-gradient(180deg,rgba(0,0,0,.42) 0 2px,transparent 2px 22px);}
+.sidestack{flex:1;min-width:0;display:flex;flex-direction:column;gap:7px;}
+
+/* the two vertical runs dressed down the rear post */
+.loomrun{position:relative;width:92px;flex:none;display:flex;gap:18px;
+  justify-content:center;padding-top:6px;}
+.loom{position:relative;width:9px;border-radius:5px;}
+.loom span{position:absolute;top:-2px;left:50%;transform:rotate(90deg);transform-origin:0 0;
+  white-space:nowrap;font-size:9px;font-weight:600;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-mute);padding-left:10px;}
+.loom.api{background:linear-gradient(90deg,#4c4941,#6f6b62 40%,#3a3730);}
+.loom.pdu{width:13px;background:linear-gradient(90deg,#3a3630,#57534b 40%,#2a2722);}
+/* tie wraps — a dressed loom, not a loose bundle */
+.loom::after{content:"";position:absolute;inset:0;border-radius:5px;
+  background:repeating-linear-gradient(180deg,rgba(0,0,0,.55) 0 3px,transparent 3px 78px);}
+
+/* ---------- one unit in section ---------- */
+.sunit{position:relative;}
+.shead{display:flex;align-items:baseline;gap:12px;padding:0 0 3px 2px;}
+.shead .sname{font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--ink);}
+.shead .scap{font-family:var(--mono);font-size:9.5px;color:var(--ink-dim);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.shead .scap .dim{color:var(--ink-mute);} .shead .scap .warn{color:var(--warn);}
+.smech{position:relative;}
+.smech .mech{display:block;width:100%;height:auto;}
+
+/* taps: invisible anchors the cable layer measures against */
+.stap{position:absolute;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;
+  background:#6f6b62;box-shadow:0 0 0 1px rgba(0,0,0,.6);}
+
+/* ---------- the drawing vocabulary ---------- */
+.mech .shell{fill:#1e1c19;stroke:#3f3c37;stroke-width:1;}
+.mech .cut{fill:url(#hatch);stroke:#8c887f;stroke-width:1.2;}
+.mech .vent{stroke:rgba(0,0,0,.5);stroke-width:2;stroke-linecap:round;}
+.mech .ear{fill:none;stroke:#8c887f;stroke-width:1.6;}
+.mech .bolt{fill:#57534b;stroke:#8c887f;stroke-width:1;}
+.mech .part{fill:#34312d;stroke:#78746b;stroke-width:1.3;}
+.mech .hub{fill:#57534b;stroke:#8c887f;stroke-width:1;}
+.mech .chip{fill:#413e39;stroke:#6b675f;stroke-width:.9;}
+.mech .dark{fill:#100f0d;stroke:#3f3c37;stroke-width:1;}
+.mech .thin{fill:none;stroke:#6b675f;stroke-width:1;}
+.mech .ghost{fill:none;stroke:#5a564f;stroke-width:1;stroke-dasharray:5 4;}
+.mech .coil,.mech .scale,.mech .arm{fill:none;stroke:#8c887f;stroke-width:1.2;}
+.mech .coilturn{fill:none;stroke:#8c887f;stroke-width:1.2;}
+.mech .tick{stroke:#8c887f;stroke-width:1.4;}
+.mech .sig{fill:none;stroke:#8a877e;stroke-width:1.6;}
+.mech .jackbody{fill:#232019;stroke:#78746b;stroke-width:1.2;}
+.mech .knobp{fill:#413e39;stroke:#9a968d;stroke-width:1.3;}
+.mech .blade{fill:#2c2a26;}
+.mech .ml{font-family:var(--sans);font-size:9px;font-weight:600;letter-spacing:.11em;
+  text-transform:uppercase;fill:var(--ink-mute);}
+.mech .mv{font-family:var(--mono);font-size:10.5px;fill:var(--screen-ink);}
+.mech .mldr{fill:none;stroke:rgba(255,255,255,.14);stroke-width:1;}
+
+/* the parts that are alive carry the accent, and nothing else does */
+.mech .lamp{fill:#2a2824;stroke:#6b675f;stroke-width:1;}
+.mech .lamp.ok{fill:var(--ok);stroke:none;}
+.mech .lamp.warn{fill:var(--warn);stroke:none;}
+.mech .needle{stroke:var(--accent);stroke-width:2.2;stroke-linecap:round;}
+.mech .needle.null{stroke:var(--ok);}
+.mech .rechead{fill:#4a3a2c;stroke:var(--accent);}
+.mech .contact{fill:#2a2824;stroke:#8c887f;stroke-width:1.3;}
+.mech .contact.sel{fill:var(--accent);stroke:var(--accent);}
+.mech .contact.blocked{fill:#241f1c;stroke:#5a564f;}
+.mech .ilock{stroke:var(--crit);stroke-width:2.4;fill:none;stroke-linecap:round;}
+.mech .wiper{stroke:var(--ink-line);stroke-width:2.6;stroke-linecap:round;}
+.mech .wiper.held{stroke:#5a564f;stroke-dasharray:4 3;}
+.mech .armature{stroke:#9a968d;stroke-width:2.6;stroke-linecap:round;}
+.mech .armature.closed{stroke:var(--accent);}
+.mech .scoretrack{fill:#232019;stroke:#4a4843;stroke-width:1;}
+.mech .score{fill:#4e4a43;}
+.mech .score.win{fill:var(--accent);}
+.mech .score.out{fill:#332c28;}
+.mech .busbar{fill:#2a2824;stroke:#6b675f;stroke-width:1.4;}
+.mech .busbar.live{fill:#3a2f22;stroke:var(--accent);}
+.mech .wave{fill:none;stroke:var(--accent);stroke-width:1.8;}
+.mech .rail{stroke:#5a564f;stroke-width:3.4;stroke-linecap:round;}
+.mech .rail.hot{stroke:#7d7264;}
+.mech .platterp{fill:#413e39;stroke:#9a968d;stroke-width:1;}
+.mech .tapepack{fill:#5b4a33;stroke:#3a2f22;stroke-width:1;}
+.mech .flywheel{fill:#3d3a35;}
+.mech .part.retracted{opacity:.55;}
+.mech .part.engaged{fill:#4a453e;}
+
+/* motion: only the runs that are actually running */
+.mech .band{fill:none;stroke:#5b4a33;stroke-width:2.6;stroke-linecap:round;stroke-dasharray:11 7;}
+.mech .air{fill:none;stroke:#5a564f;stroke-width:1.4;stroke-dasharray:6 8;}
+.mech.run .band{animation:bandrun 1.05s linear infinite;}
+.mech.run .air{animation:bandrun 1.9s linear infinite;}
+.mech.run .arm.seek{animation:seek 2.6s ease-in-out infinite;transform-origin:690px 92px;}
+.mech.run .part.chatter{animation:chatter .34s steps(2,end) infinite;}
+@keyframes bandrun{to{stroke-dashoffset:-36;}}
+@keyframes seek{0%,100%{transform:rotate(0deg);}50%{transform:rotate(-5deg);}}
+@keyframes chatter{0%{transform:translateX(0);}100%{transform:translateX(5px);}}
+.mech.dead{filter:brightness(.62) saturate(.35);}
+.sideface.mainsoff .sidestack{filter:brightness(.6) saturate(.3);}
+.sideface.mainsoff .loom{filter:brightness(.6);}
+
+/* the front panel marks the plane the side view is cut on */
+.deck.sectioned{box-shadow:inset 0 0 0 1px rgba(224,97,31,.28);}
+.deck.sectioned::before,.deck.sectioned::after{content:"a";position:absolute;left:50%;
+  transform:translateX(-50%);font-family:var(--mono);font-size:8px;letter-spacing:.1em;
+  color:var(--accent);opacity:.75;}
+.deck.sectioned::before{top:-11px;} .deck.sectioned::after{bottom:-11px;}
+
 /* ---------- cables (pulses) ---------- */
 .pulsedot{filter:drop-shadow(0 0 3px rgba(255,255,255,.85));}
 
@@ -334,5 +457,6 @@ h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-si
 .apphead .headctl{display:flex;align-items:center;gap:10px;}
 
 @media (prefers-reduced-motion:reduce){
-  .blink,.fan,.platter.spin,.rolling .reel::after{animation:none !important;}
+  .blink,.fan,.platter.spin,.rolling .reel::after,
+  .mech.run .band,.mech.run .air,.mech.run .arm.seek,.mech.run .part.chatter{animation:none !important;}
 }
