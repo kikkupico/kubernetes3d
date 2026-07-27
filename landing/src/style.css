@@ -52,11 +52,15 @@ h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-si
 .booting{padding:70px 0;text-align:center;font-family:var(--mono);
   font-size:12px;letter-spacing:.14em;color:var(--ink-dim);}
 
-/* flip: a clean segmented control (front / back) */
-#flipbtn{appearance:none;border:0;cursor:pointer;border-radius:3px;background:#211f1c;
-  color:var(--ink);font-family:inherit;font-size:10.5px;letter-spacing:.14em;
-  text-transform:uppercase;font-weight:600;padding:10px 16px;}
-#flipbtn .amb-button-cap,#flipbtn .arrow{display:none;}   /* legacy spans hidden */
+/* view: a clean segmented control (front / back / cutaway) */
+.viewsel{display:flex;gap:2px;background:#211f1c;border-radius:4px;padding:2px;}
+.viewsel button{appearance:none;border:0;cursor:pointer;border-radius:3px;background:transparent;
+  color:var(--ink-mute);font-family:inherit;font-size:10.5px;letter-spacing:.14em;
+  text-transform:uppercase;font-weight:600;padding:8px 15px;}
+.viewsel button:hover{color:var(--ink-dim);}
+.viewsel button[aria-pressed="true"]{background:var(--panel-sl);color:var(--ink);
+  box-shadow:inset 0 0 0 1.5px var(--accent);}
+.viewsel button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
 
 /* ---------- machine assembly ---------- */
 .rackscroll{overflow-x:auto;margin:0 -24px;padding:4px 24px 0;}
@@ -304,6 +308,124 @@ h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-si
 .platter::after{content:"";position:absolute;inset:12px;border-radius:50%;background:#1a1815;}
 .platter.spin{animation:reelspin 2.4s linear infinite;}
 
+/* ==========================================================================
+   cutaway — covers off. The interior is the same material seen from inside:
+   no cover highlight along the top lip, empty threaded bosses where the screws
+   were, and every mechanism sat on the chassis floor in signal order.
+   ========================================================================== */
+
+.panel.cutp{--amb-light-saturation:3%;}
+.panel.cutp::before{content:"";position:absolute;inset:0;border-radius:7px;pointer-events:none;
+  box-shadow:inset 0 0 0 1.5px rgba(0,0,0,.42), inset 0 4px 12px rgba(0,0,0,.4);}
+.boss{position:absolute;width:9px;height:9px;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle at 40% 36%,#191713,#0c0b09 70%);
+  box-shadow:inset 0 1px 2px #000, 0 1px 0 rgba(255,255,255,.28);}
+.boss.tl{left:7px;top:7px;} .boss.tr{right:7px;top:7px;}
+.boss.bl{left:7px;bottom:7px;} .boss.br{right:7px;bottom:7px;}
+
+.mechrow{display:flex;align-items:stretch;gap:8px;}
+.rblock.mech{gap:8px;}
+.rblock.mech .lbl{color:var(--ink-mute);}
+.mechnote{margin-top:11px;font-family:var(--mono);font-size:9.5px;line-height:1.65;
+  letter-spacing:.02em;color:var(--ink-mute);}
+.mechnote b{color:var(--ink-dim);font-weight:400;}
+.cutnote{display:flex;justify-content:space-between;gap:24px;padding:0 2px 2px;
+  font-family:var(--mono);font-size:10px;letter-spacing:.06em;color:var(--ink-mute);}
+
+/* signal-flow chevron between mechanism blocks */
+.flow{align-self:center;width:8px;height:8px;flex:none;
+  border-top:1.5px solid rgba(255,255,255,.18);border-right:1.5px solid rgba(255,255,255,.18);
+  transform:rotate(45deg);}
+.flow.back{transform:rotate(-135deg);}
+
+/* reference oscillator — a crystal can on two legs */
+.xtal{position:relative;width:52px;height:22px;border-radius:10px;margin:2px 0 4px 3px;
+  background:linear-gradient(180deg,#514e48,#2f2d29);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22), 0 1px 2px rgba(0,0,0,.5);}
+.xtal::after{content:"";position:absolute;left:9px;right:9px;top:9px;height:1px;
+  background:rgba(255,255,255,.14);}
+.xtal i{position:absolute;bottom:-5px;width:2px;height:6px;background:#6c6961;border-radius:0 0 1px 1px;}
+.xtal i:first-child{left:12px;} .xtal i:last-child{right:12px;}
+.xtal.api{background:linear-gradient(180deg,#4a4e54,#2b2e31);}
+
+/* centre-zero moving-coil meter */
+.meter{width:100%;max-width:170px;height:auto;align-self:center;}
+.meter .scale{fill:none;stroke:rgba(255,255,255,.16);stroke-width:1.2;}
+.meter .lockband{fill:none;stroke:var(--ok);stroke-width:3;opacity:.55;}
+.meter .ticks line{stroke:var(--ink-mute);}
+.meter .mlab{fill:var(--ink-mute);font-family:var(--mono);font-size:8px;letter-spacing:.06em;}
+.meter .mlab.mid{text-anchor:middle;} .meter .mlab.end{text-anchor:end;}
+.meter .needle line{stroke:var(--accent);stroke-width:2;stroke-linecap:round;}
+.meter .needle{animation:nsettle .55s cubic-bezier(.24,1.32,.5,1);}
+.meter .pivot{fill:#57554f;stroke:#100f0d;stroke-width:1;}
+@keyframes nsettle{from{transform:rotate(var(--from));}}
+
+/* capstan flywheel with an optical tach ring */
+.fly,.tach{position:relative;flex:none;border-radius:50%;
+  background:radial-gradient(circle at 38% 34%,#4c4a45,#26241f 72%);
+  box-shadow:inset 0 0 0 2px #57554f, 0 1px 0 rgba(255,255,255,.34);}
+.fly{width:58px;height:58px;} .tach{width:46px;height:46px;}
+.fly i,.tach i{position:absolute;inset:6px;border-radius:50%;
+  background:repeating-conic-gradient(#15130f 0 7deg, transparent 7deg 30deg);
+  animation:reelspin 2.6s linear infinite;}
+.tach i{inset:5px;animation-duration:3.2s;}
+.fly::after,.tach::after{content:"";position:absolute;inset:34%;border-radius:50%;
+  background:radial-gradient(circle at 40% 36%,#605d56,#332f2a);
+  box-shadow:0 1px 2px rgba(0,0,0,.6);}
+.fly.still i,.tach.still i{animation:none;opacity:.5;}
+.fly.hunt{box-shadow:inset 0 0 0 2px var(--warn), 0 1px 0 rgba(255,255,255,.34);}
+
+/* crosspoint matrix — rows are pods, columns are nodes, the dot is the relay */
+.matrix{display:grid;gap:4px 5px;align-items:center;}
+.xhead{font-size:9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--ink-dim);display:flex;align-items:baseline;gap:6px;justify-content:center;
+  padding-bottom:3px;white-space:nowrap;}
+.xhead.corner{justify-content:flex-start;color:var(--ink-mute);}
+.xhead.lock{color:var(--ink-mute);}
+.xhead .err{color:var(--crit);font-size:8px;letter-spacing:.08em;}
+.xhead .pref{color:var(--accent);font-size:8px;letter-spacing:.08em;}
+.xlab{display:flex;flex-direction:column;gap:1px;min-width:0;padding-right:8px;}
+.xlab .pn{font-family:var(--mono);font-size:10px;color:var(--ink);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.xlab .pi{font-size:8.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-mute);font-weight:600;}
+.xlab.foot{padding-top:8px;}
+.xpt{position:relative;height:28px;border-radius:3px;display:grid;place-items:center;}
+.xpt::before{content:"";position:absolute;left:-3px;right:-3px;top:50%;height:1px;
+  background:rgba(255,255,255,.07);}
+.xpt::after{content:"";position:absolute;top:-2px;bottom:-2px;left:50%;width:1px;
+  background:rgba(255,255,255,.07);}
+.xpt .contact{position:relative;z-index:1;width:10px;height:10px;border-radius:50%;
+  background:#100f0d;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.16);}
+.xpt.closed{background:rgba(224,97,31,.09);box-shadow:inset 0 0 0 1.5px var(--accent);}
+.xpt.closed .contact{background:var(--accent);box-shadow:0 0 6px rgba(224,97,31,.7);}
+.xpt.lock{background-image:repeating-linear-gradient(45deg,rgba(204,85,57,.16) 0 3px,transparent 3px 8px);}
+.xpt.lock .contact{background:#100f0d;box-shadow:inset 0 0 0 1.5px rgba(204,85,57,.55);}
+.xpt.lock::after{background:rgba(204,85,57,.22);}
+.xfoot{display:flex;flex-direction:column;align-items:center;gap:5px;padding-top:8px;}
+.xfoot .sc{font-family:var(--mono);font-size:10px;color:var(--ink-dim);font-variant-numeric:tabular-nums;}
+.xfoot .why{font-size:8.5px;letter-spacing:.06em;color:var(--ink-mute);font-weight:600;
+  text-transform:uppercase;white-space:nowrap;}
+.rblock.man .matrix{opacity:.62;}
+.xempty{font-family:var(--mono);font-size:9.5px;color:var(--ink-mute);letter-spacing:.04em;}
+
+/* priority fader */
+.fader{position:relative;width:15px;height:54px;border-radius:3px;background:#151310;
+  box-shadow:inset 0 1px 3px #000;}
+.fader::before{content:"";position:absolute;left:50%;top:5px;bottom:5px;width:1px;
+  background:rgba(255,255,255,.10);}
+.fader i{position:absolute;left:1.5px;right:1.5px;height:8px;border-radius:2px;
+  background:linear-gradient(180deg,#8f8b82,#5d5a53);box-shadow:0 1px 2px rgba(0,0,0,.6);}
+.fader.dead i{background:#3a3833;}
+
+/* slot contacts — one closed contact per occupied slot */
+.contacts{display:flex;gap:4px;}
+.contacts i{width:11px;height:18px;border-radius:2px;flex:none;background:#171512;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);}
+.contacts i.on{background:var(--ok);box-shadow:inset 0 0 0 1px rgba(0,0,0,.3);}
+.contacts i.cached{background:#3f3c36;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);}
+
+.inlet.lock{box-shadow:inset 0 1px 3px #000, 0 1px 0 rgba(255,255,255,.4), inset 0 0 0 1.5px rgba(204,85,57,.45);}
+
 /* ---------- cables (pulses) ---------- */
 .pulsedot{filter:drop-shadow(0 0 3px rgba(255,255,255,.85));}
 
@@ -334,5 +456,6 @@ h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-si
 .apphead .headctl{display:flex;align-items:center;gap:10px;}
 
 @media (prefers-reduced-motion:reduce){
-  .blink,.fan,.platter.spin,.rolling .reel::after{animation:none !important;}
+  .blink,.fan,.platter.spin,.rolling .reel::after,
+  .fly i,.tach i,.meter .needle{animation:none !important;}
 }

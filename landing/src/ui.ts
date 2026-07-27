@@ -11,6 +11,12 @@ interface Cable {
 
 type SlotEntry = { kind: "pod"; ref: string } | { kind: "cache"; ref: string };
 
+/** front = interface · back = patchbay · cut = covers off, the mechanisms. */
+type View = "front" | "back" | "cut";
+
+const FACE_ID: Record<View, string> = { front: "face-front", back: "face-back", cut: "face-cut" };
+const CABLE_ID: Record<View, string> = { front: "cables-f", back: "cables-b", cut: "cables-c" };
+
 const SLOTS_PER_NODE = 8;
 const IMAGE_SIZES: Record<string, string> = {
 	"web:1.27": "84mb",
@@ -19,7 +25,7 @@ const IMAGE_SIZES: Record<string, string> = {
 };
 
 let sim: Sim;
-let flipped = false;
+let view: View = "front";
 let lastHitPod = "—";
 let selDeploy = "web";
 let selNode = "";
@@ -30,6 +36,12 @@ let lastRender = 0;
 const slotMaps = new Map<string, Array<SlotEntry | null>>();
 /** First time we saw a pod, for the fake pull-progress percentage. */
 const podFirstSeen = new Map<string, number>();
+/** Last needle angle per meter, so a re-render animates from where it was. */
+const needleAngles = new Map<string, number>();
+/** node a pod is bound to, to notice the moment the scheduler closes a crosspoint. */
+const podNodeSeen = new Map<string, string>();
+/** Recent bindings, newest first — the crossbar latches its last routes. */
+const bindLog: Array<{ pod: string; node: string; image: string; at: number }> = [];
 
 const $ = (id: string) => document.getElementById(id)!;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -787,6 +799,485 @@ function backInfra(): string {
 	</div>`;
 }
 
+// ============================================================ cutaway units
+//
+// Covers off. Two mechanisms get the full treatment, because they are the two
+// people never see and therefore always mis-model:
+//
+//   1. the reconcile loop as a capstan servo — a reference oscillator, a tach
+//      pickup on the flywheel, a comparator, a loop filter, a drive amp. A tape
+//      machine really is a closed-loop servo: it compares tach pulses against a
+//      reference and drives the error to zero, forever, whether or not anything
+//      asked it to. So is a controller. Same machine, same failure modes.
+//   2. the scheduler as an auto-patch crossbar — hard predicates mechanically
+//      lock out a column, priorities rank the survivors on faders, exactly one
+//      crosspoint relay closes.
+//
+// They are wired to each other and back again: drive out → scheduler queue →
+// node bind in → tach out → comparator. The control loop is drawn as a loop.
+
+/** Empty threaded bosses at the corners: the cover is off, the screws are out. */
+function bosses(): string {
+	return `<span class="boss tl"></span><span class="boss tr"></span><span class="boss bl"></span><span class="boss br"></span>`;
+}
+
+function segs(on: number, total: number, level: "g" | "a" | "r" = "g"): string {
+	return Array.from({ length: total }, (_, i) => seg(i < on, level)).join("");
+}
+
+/** Continuous rotation across re-renders: phase the animation off wall-clock. */
+function spinPhase(durationMs: number): string {
+	return `animation-delay:${-(Date.now() % durationMs)}ms;`;
+}
+
+/**
+ * A centre-zero moving-coil meter. Left of zero the drive is removing pods,
+ * right of zero it is creating them; dead centre is servo lock. The needle
+ * animates from wherever it was last render, with a little overshoot — meter
+ * ballistics, not a bar graph.
+ */
+function errMeter(key: string, value: number, max: number): string {
+	const clamped = Math.max(-max, Math.min(max, value));
+	const angle = (clamped / max) * 46;
+	const from = needleAngles.get(key) ?? 0;
+	needleAngles.set(key, angle);
+	const cx = 68;
+	const cy = 66;
+	const r = 50;
+	const pt = (deg: number, rad: number): [number, number] => {
+		const t = (deg * Math.PI) / 180;
+		return [cx + rad * Math.sin(t), cy - rad * Math.cos(t)];
+	};
+	const arcTo = (a: number, b: number, rad: number) => {
+		const [x1, y1] = pt(a, rad);
+		const [x2, y2] = pt(b, rad);
+		return `M${x1.toFixed(1)} ${y1.toFixed(1)} A ${rad} ${rad} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+	};
+	const ticks = [-4, -3, -2, -1, 0, 1, 2, 3, 4]
+		.map((i) => {
+			const a = (i / 4) * 46;
+			const major = i % 2 === 0;
+			const [x1, y1] = pt(a, r - (major ? 9 : 5));
+			const [x2, y2] = pt(a, r);
+			return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke-width="${major ? 1.4 : 1}" opacity="${major ? 0.8 : 0.4}"/>`;
+		})
+		.join("");
+	const [nx, ny] = pt(0, r - 7);
+	return `
+	<svg class="meter" viewBox="0 0 136 82" role="img" aria-label="reconcile error ${clamped}">
+		<path class="scale" d="${arcTo(-46, 46, r)}"/>
+		<path class="lockband" d="${arcTo(-5.5, 5.5, r)}"/>
+		<g class="ticks">${ticks}</g>
+		<text class="mlab" x="12" y="72">− del</text>
+		<text class="mlab mid" x="68" y="26">0</text>
+		<text class="mlab end" x="124" y="72">cre +</text>
+		<g class="needle" style="--from:${from.toFixed(2)}deg;transform:rotate(${angle.toFixed(2)}deg);transform-origin:${cx}px ${cy}px;">
+			<line x1="${cx}" y1="${cy}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}"/>
+		</g>
+		<circle class="pivot" cx="${cx}" cy="${cy}" r="4"/>
+	</svg>`;
+}
+
+/** web before api, matching the console — the rack order should never shuffle. */
+const DEP_ORDER = ["web", "api"];
+function depNames(): string[] {
+	const rank = (n: string) => (DEP_ORDER.indexOf(n) < 0 ? 99 : DEP_ORDER.indexOf(n));
+	return [...sim.deployments.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+}
+
+function podsOfApp(app: string) {
+	return [...sim.pods.values()].filter((p) => p.metadata?.labels?.["app"] === app);
+}
+
+function readyOfAppOnNode(nodeName: string, app: string): number {
+	return sim
+		.podsOnNode(nodeName)
+		.filter((p) => p.metadata?.labels?.["app"] === app && sim.podUiState(p) === "ready").length;
+}
+
+function servoState(depName: string) {
+	const dep = sim.deployments.get(depName);
+	const desired = dep?.spec?.replicas ?? 0;
+	const pods = podsOfApp(depName);
+	const by = (s: PodUiState) => pods.filter((p) => sim.podUiState(p) === s).length;
+	const ready = by("ready");
+	const image = dep?.spec?.template?.spec?.containers?.[0]?.image ?? "";
+	const stale = pods.filter((p) => (p.spec?.containers?.[0]?.image ?? "") !== image).length;
+	const rolling = dep?.spec?.strategy?.rollingUpdate;
+	return {
+		dep,
+		desired,
+		pods,
+		ready,
+		creating: by("creating"),
+		crash: by("crashloop"),
+		terminating: by("terminating"),
+		image,
+		stale,
+		/** error = reference − actual, the servo convention: + means drive up. */
+		error: desired - ready,
+		surge: String(rolling?.maxSurge ?? 1),
+		unavail: String(rolling?.maxUnavailable ?? 1),
+	};
+}
+
+/**
+ * One tach input per node, not one summed input: each kubelet reports its own
+ * pods, and separate jacks keep the return cables fanned out instead of stacked.
+ */
+function tachInlets(depName: string): string {
+	const feeding = [...sim.nodes.keys()].sort().filter((n) => readyOfAppOnNode(n, depName) > 0);
+	if (feeding.length === 0) return `<span class="lbl" style="text-align:left;">tach in · no pulses</span>`;
+	return feeding
+		.map(
+			(n) => `
+		<div class="cl" style="gap:5px;">
+			<div class="jack s amb-mat-shiny amb-surface" id="svo-tach-${esc(depName)}-${esc(n)}"></div>
+			<span class="lbl">${esc(n.replace("node-", "n"))}</span>
+		</div>`,
+		)
+		.join("");
+}
+
+function cutServo(depName: string): string {
+	const s = servoState(depName);
+	const api = isApiImage(s.image) || depName === "api";
+	const locked = s.error === 0 && s.stale === 0 && s.terminating === 0 && s.desired > 0;
+	const hunting = !locked;
+	const spinning = s.ready > 0 && !sim.frozen;
+	const driveLevel = Math.min(6, Math.abs(s.error) * 2 + (s.stale > 0 ? 2 : 0));
+	const driveDir = s.error > 0 ? "+ create" : s.error < 0 ? "− delete" : "hold";
+	const saturated = s.crash > 0 && s.stale > 0;
+	const statusLcd = locked
+		? `locked <span class="dim">·</span> ${s.ready}/${s.desired} <span class="dim">· ${esc(s.image)}</span>`
+		: s.stale > 0
+			? `<span class="acc">varispeed</span> <span class="dim">·</span> rolling to ${esc(s.image)} <span class="dim">· ${s.stale} old</span>`
+			: `hunting <span class="dim">·</span> ${s.ready}/${s.desired} ready`;
+	const rsLine = saturated
+		? `<span class="err">drive saturated · rollout blocked</span><br><span class="dim">maxUnavailable ${s.unavail} reached · ${s.crash} in backoff</span>`
+		: `replicaset <span class="dim">·</span> ${s.pods.length} pods owned<br><span class="dim">creating ${s.creating} · terminating ${s.terminating} · backoff ${s.crash}</span>`;
+	return `
+	<div class="unit">
+		<div class="panel ambient amb-surface amb-chamfer amb-elevation-1 cutp">
+			${bosses()}
+			<div class="u-head">
+				<div class="u-name">${mdot(locked ? "var(--ok)" : "var(--warn)")}<span class="name">control loop · ${esc(depName)}</span></div>
+				<span class="subname">cover off · capstan servo · deployment controller</span>
+				<div class="hg" style="margin-left:auto;gap:16px;">
+					<div class="cl">${led(locked ? "g" : "a blink")}<span class="lbl">servo lock</span></div>
+					<div class="lcd" style="width:300px;">${statusLcd}</div>
+				</div>
+			</div>
+			<div class="hair"></div>
+			<div class="mechrow">
+				<div class="rblock mech amb-surface-darker amb-groove" style="width:158px;">
+					<span class="rt">reference</span>
+					<div class="xtal ${api ? "api" : ""}"><i></i><i></i></div>
+					<div class="lcd">spec.replicas <span class="acc">${s.desired}</span></div>
+					<span class="lbl">what you asked for</span>
+				</div>
+				<span class="flow" aria-hidden="true"></span>
+				<div class="rblock mech amb-surface-darker amb-groove" style="width:206px;">
+					<span class="rt">comparator</span>
+					${errMeter(`servo:${depName}`, s.error, 4)}
+					<div class="lcd">error ${s.error > 0 ? "+" : ""}${s.error} <span class="dim">·</span> ${driveDir}</div>
+				</div>
+				<span class="flow" aria-hidden="true"></span>
+				<div class="rblock mech amb-surface-darker amb-groove" style="width:214px;">
+					<span class="rt">loop filter</span>
+					<div class="lcd">slew <span class="dim">·</span> −${s.unavail} <span class="dim">unavail</span> +${s.surge} <span class="dim">surge</span></div>
+					<div class="hg" style="gap:8px;"><span class="lbl" style="width:44px;text-align:right;">queue</span><div class="hbar">${segs(Math.min(6, s.creating + s.terminating + sim.pendingPodCount()), 6, "a")}</div></div>
+					<span class="lbl" style="text-align:left;text-transform:none;letter-spacing:.04em;font-weight:400;">rate-limited workqueue · exponential backoff is the damping</span>
+				</div>
+				<span class="flow" aria-hidden="true"></span>
+				<div class="rblock mech amb-surface-darker amb-groove" style="flex:1;min-width:0;">
+					<span class="rt">drive amp · replicaset</span>
+					<div class="hg" style="gap:8px;">
+						<span class="lbl" style="width:38px;text-align:right;">drive</span>
+						<div class="hbar">${segs(driveLevel, 6, saturated ? "r" : "g")}</div>
+						<span class="lbl" style="letter-spacing:.06em;">${driveDir}</span>
+					</div>
+					<div class="lcd">${rsLine}</div>
+					<div class="hg" style="gap:7px;">
+						<div class="jack amb-mat-shiny amb-surface" id="svo-out-${esc(depName)}"></div>
+						<span class="lbl" style="text-transform:none;letter-spacing:.04em;font-weight:400;">drive out → scheduler queue</span>
+					</div>
+				</div>
+				<span class="flow back" aria-hidden="true"></span>
+				<div class="rblock mech amb-surface-darker amb-groove" style="width:262px;">
+					<span class="rt">capstan · tach</span>
+					<div class="hg" style="gap:12px;">
+						<div class="fly ${spinning ? "" : "still"} ${hunting ? "hunt" : ""}" style="${spinning ? spinPhase(2600) : ""}"><i></i></div>
+						<div class="cl" style="align-items:stretch;gap:8px;flex:1;min-width:0;">
+							<div class="lcd">tach <span class="acc">${s.ready}</span> ready</div>
+							<div class="hg" style="gap:10px;">
+								${tachInlets(depName)}
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+			<div class="mechnote">the loop runs every pass whether or not there is error — it reads the tach, never the command that caused the change. <b>that is why killing a pod heals:</b> nothing remembers the kill, the needle simply deflects and the drive corrects it. the same pass handles a scale, a rollout and a node failure, because all three are just error.</div>
+		</div>
+	</div>`;
+}
+
+/** No deployment applied: the servo is there, powered, with nothing to hold to. */
+function cutServoIdle(): string {
+	return `
+	<div class="unit">
+		<div class="panel ambient amb-surface amb-chamfer amb-elevation-1 cutp">
+			${bosses()}
+			<div class="u-head">
+				<div class="u-name">${mdot("off")}<span class="name">control loop</span></div>
+				<span class="subname">cover off · capstan servo · deployment controller</span>
+				<div class="lcd" style="margin-left:auto;width:300px;"><span class="dim">no reference · apply a card on the front</span></div>
+			</div>
+			<div class="hair"></div>
+			<div class="mechrow">
+				<div class="rblock mech amb-surface-darker amb-groove" style="width:158px;">
+					<span class="rt">reference</span>
+					<div class="xtal"><i></i><i></i></div>
+					<div class="lcd"><span class="dim">spec.replicas —</span></div>
+					<span class="lbl">nothing asked for</span>
+				</div>
+				<span class="flow" aria-hidden="true"></span>
+				<div class="rblock mech amb-surface-darker amb-groove" style="width:206px;">
+					<span class="rt">comparator</span>
+					${errMeter("servo:idle", 0, 4)}
+					<div class="lcd"><span class="dim">error 0 · nothing to hold</span></div>
+				</div>
+				<div class="rblock mech amb-surface-darker amb-groove" style="flex:1;min-width:0;justify-content:center;">
+					<span class="lbl" style="text-align:left;text-transform:none;letter-spacing:.04em;font-weight:400;">the servo is running — it always is. with no reference there is simply nothing for it to hold, so the drive stays at zero.</span>
+				</div>
+			</div>
+		</div>
+	</div>`;
+}
+
+function nodeFit(nodeName: string, image: string) {
+	const powered = sim.isPowered(nodeName);
+	const cordoned = sim.isCordoned(nodeName);
+	const pods = sim.podsOnNode(nodeName);
+	const free = Math.max(0, SLOTS_PER_NODE - pods.length);
+	const cached =
+		image !== "" &&
+		(sim.cachedImages(nodeName).includes(image) ||
+			pods.some((p) => (p.spec?.containers?.[0]?.image ?? "") === image));
+	if (!powered) return { ok: false, reason: "node not ready", detail: "no power", score: 0, free, cached };
+	if (cordoned) return { ok: false, reason: "unschedulable", detail: "cordoned", score: 0, free, cached };
+	if (free === 0) return { ok: false, reason: "insufficient slots", detail: "0 free", score: 0, free, cached };
+	return {
+		ok: true,
+		reason: "",
+		detail: "",
+		score: Math.round((free / SLOTS_PER_NODE) * 70) + (cached ? 30 : 0),
+		free,
+		cached,
+	};
+}
+
+function cutScheduler(): string {
+	const nodeNames = [...sim.nodes.keys()].sort();
+	const deps = depNames();
+	const pendingPods = sim.pendingPods();
+
+	type Row = { pod: string; image: string; bound?: string; ageMs?: number };
+	const rows: Row[] = pendingPods.slice(0, 4).map((p) => ({
+		pod: p.metadata?.name ?? "",
+		image: p.spec?.containers?.[0]?.image ?? "",
+	}));
+	for (const b of bindLog) {
+		if (rows.length >= 5) break;
+		if (rows.some((r) => r.pod === b.pod)) continue;
+		rows.push({ pod: b.pod, image: b.image, bound: b.node, ageMs: Date.now() - b.at });
+	}
+
+	// Priorities are ranked for the head of the queue — the pod being placed now.
+	const headImage = rows[0]?.image ?? "";
+	const fits = new Map(nodeNames.map((n) => [n, nodeFit(n, headImage)]));
+	const passed = nodeNames.filter((n) => fits.get(n)!.ok);
+	const best = pendingPods.length > 0 ? [...passed].sort((a, b) => fits.get(b)!.score - fits.get(a)!.score)[0] : "";
+
+	const cols = `160px repeat(${nodeNames.length}, minmax(0,1fr))`;
+	const headCells = nodeNames
+		.map((n) => {
+			const f = fits.get(n)!;
+			const mark = !f.ok ? `<span class="err">lockout</span>` : n === best ? `<span class="pref">preferred</span>` : "";
+			return `<div class="xhead ${f.ok ? "" : "lock"}"><span>${esc(n.replace("node-", "node "))}</span>${mark}</div>`;
+		})
+		.join("");
+
+	const body = rows
+		.map((r) => {
+			const latched = r.bound !== undefined;
+			const age = latched ? `${Math.max(0, Math.round((r.ageMs ?? 0) / 1000))}s` : "";
+			const label = `
+			<div class="xlab">
+				<span class="pn" title="${esc(r.pod)}">${esc(short(r.pod))}</span>
+				<span class="pi">${latched ? `latched ${age}` : "pending · queued"}</span>
+			</div>`;
+			const cells = nodeNames
+				.map((n) => {
+					const f = fits.get(n)!;
+					if (r.bound === n) {
+						return `<div class="xpt closed" title="bound to ${esc(n)}"><i class="contact"></i></div>`;
+					}
+					if (!f.ok) {
+						return `<div class="xpt lock" title="${esc(f.reason)} · ${esc(f.detail)}"><i class="contact"></i></div>`;
+					}
+					return `<div class="xpt" title="contact open"><i class="contact"></i></div>`;
+				})
+				.join("");
+			return label + cells;
+		})
+		.join("");
+
+	const foot = nodeNames
+		.map((n) => {
+			const f = fits.get(n)!;
+			return `
+		<div class="xfoot">
+			<div class="fader ${f.ok ? "" : "dead"}"><i style="bottom:${(((f.ok ? f.score : 0) / 100) * 46).toFixed(0)}px;"></i></div>
+			<span class="sc">${f.ok ? f.score : "—"}</span>
+			<span class="why">${f.ok ? `${f.free} free${f.cached ? " · cached" : ""}` : esc(f.detail)}</span>
+			<div class="jack s amb-mat-shiny amb-surface" id="xb-out-${esc(n)}"></div>
+			<span class="lbl">bind</span>
+		</div>`;
+		})
+		.join("");
+
+	const inlets =
+		deps.length > 0
+			? deps
+					.map(
+						(d) => `
+		<div class="hg" style="gap:7px;">
+			<div class="jack s amb-mat-shiny amb-surface" id="xb-in-${esc(d)}"></div>
+			<span class="lbl" style="text-transform:none;letter-spacing:.04em;font-weight:400;">${esc(d)} drive in</span>
+		</div>`,
+					)
+					.join("")
+			: `<span class="lbl">no controller driving</span>`;
+
+	const head = pendingPods[0];
+	const queueLcd = head
+		? `head <span class="dim">·</span> ${esc(short(head.metadata?.name ?? ""))}<br><span class="dim">${esc(head.spec?.containers?.[0]?.image ?? "")}</span>`
+		: `<span class="dim">head · queue empty</span><br><span class="dim">every contact open</span>`;
+	const filterLcd =
+		passed.length === 0
+			? `<span class="err">filters 0/${nodeNames.length} passed</span>${head ? `<br><span class="err">no crosspoint available · stays Pending</span>` : `<br><span class="dim">nothing to place</span>`}`
+			: `filters <span class="acc">${passed.length}</span>/${nodeNames.length} passed<br><span class="dim">${nodeNames.length - passed.length} locked out</span>`;
+
+	const empty = rows.length === 0 ? `<div class="xempty">matrix idle · every contact open · nothing to place</div>` : "";
+
+	return `
+	<div class="unit">
+		<div class="panel ambient amb-surface amb-chamfer amb-elevation-1 cutp">
+			${bosses()}
+			<div class="u-head">
+				<div class="u-name">${mdot(sim.schedAuto ? "var(--ok)" : "var(--warn)")}<span class="name">scheduler</span></div>
+				<span class="subname">cover off · auto-patch crossbar · filter → score → bind</span>
+				<div class="hg" style="margin-left:auto;gap:14px;">
+					<div class="cl">${led(sim.schedAuto ? "g blink" : "a")}<span class="lbl">${sim.schedAuto ? "auto patch" : "manual"}</span></div>
+					<div class="lcd" style="width:230px;">queue ${sim.pendingPodCount()} pending${sim.schedAuto ? "" : ` <span class="err">· patch by hand</span>`}</div>
+				</div>
+			</div>
+			<div class="hair"></div>
+			<div class="hg" style="align-items:stretch;gap:8px;">
+				<div class="rblock mech amb-surface-darker amb-groove" style="width:236px;">
+					<span class="rt">queue · sources</span>
+					${inlets}
+					<span class="lbl" style="text-align:left;text-transform:none;letter-spacing:.04em;font-weight:400;">a pod arrives with no <b>nodeName</b> — an unrouted source waiting for a crosspoint</span>
+					<div class="lcd">${queueLcd}</div>
+					<div class="lcd">${filterLcd}</div>
+				</div>
+				<div class="rblock mech amb-surface-darker amb-groove ${sim.schedAuto ? "" : "man"}" style="flex:1;min-width:0;">
+					<span class="rt">crosspoint matrix</span>
+					<div class="matrix" style="grid-template-columns:${cols};">
+						<div class="xhead corner"><span>pod</span></div>
+						${headCells}
+						${body}
+						<div class="xlab foot"><span class="pn">priority score</span><span class="pi">least-allocated + image locality</span></div>
+						${foot}
+					</div>
+					${empty}
+				</div>
+			</div>
+			<div class="mechnote"><b>filter first:</b> a cordoned or powered-off node has its whole column mechanically locked out — no score can rescue it. then the survivors are ranked on the faders and exactly one crosspoint closes. closing it writes <b>one field</b>: pod.spec.nodeName. nothing has started yet — the kubelet on that node has not even heard.</div>
+		</div>
+	</div>`;
+}
+
+function cutNode(nodeName: string): string {
+	const powered = sim.isPowered(nodeName);
+	const cordoned = sim.isCordoned(nodeName);
+	const pods = sim.podsOnNode(nodeName);
+	const ready = pods.filter((p) => sim.podUiState(p) === "ready").length;
+	const entries = slotEntries(nodeName);
+	const fit = nodeFit(nodeName, "");
+	const contacts = entries
+		.map((e) => {
+			const cls = e === null ? "" : e.kind === "cache" ? "cached" : "on";
+			return `<i class="${cls}"></i>`;
+		})
+		.join("");
+	const tachJacks = depNames()
+		.filter((d) => readyOfAppOnNode(nodeName, d) > 0)
+		.map(
+			(d) => `
+		<div class="hg" style="gap:6px;">
+			<div class="jack s amb-mat-shiny amb-surface" id="cn-tach-${esc(nodeName)}-${esc(d)}"></div>
+			<span class="lbl" style="text-transform:none;letter-spacing:.04em;font-weight:400;">tach · ${esc(d)} ×${readyOfAppOnNode(nodeName, d)}</span>
+		</div>`,
+		)
+		.join("");
+	return `
+	<div class="unit">
+		<div class="panel ambient amb-surface amb-chamfer amb-elevation-2 cutp ${powered ? "" : "off"}">
+			${bosses()}
+			<div class="u-head">
+				<div class="u-name">${mdot(powered && !cordoned ? "var(--ok)" : "var(--ink-mute)")}<span class="name">${esc(nodeName.replace("node-", "node "))}</span></div>
+				<span class="subname">cover off · bind receiver · tach generator</span>
+				<div class="lcd" style="margin-left:auto;width:220px;">slots ${pods.length}/${SLOTS_PER_NODE} <span class="dim">·</span> ready ${ready}</div>
+			</div>
+			<div class="hair"></div>
+			<div class="hg" style="align-items:stretch;gap:8px;">
+				<div class="rblock mech amb-surface-darker amb-groove" style="width:236px;">
+					<span class="rt">bind receiver</span>
+					<div class="hg" style="gap:9px;">
+						<div class="inlet ${fit.ok ? "" : "lock"}" id="cn-in-${esc(nodeName)}"></div>
+						<div class="lcd" style="flex:1;min-width:0;">${fit.ok ? `accepting <span class="dim">· ${fit.free} free</span>` : `<span class="err">${esc(fit.reason)}</span> <span class="dim">· ${esc(fit.detail)}</span>`}</div>
+					</div>
+					<span class="lbl" style="text-align:left;text-transform:none;letter-spacing:.04em;font-weight:400;">the interlock is upstream — this end just takes what the matrix routed</span>
+				</div>
+				<div class="rblock mech amb-surface-darker amb-groove" style="flex:1;min-width:0;">
+					<span class="rt">slot contacts · kubelet</span>
+					<div class="contacts">${contacts}</div>
+					<div class="lcd">${ready} running <span class="dim">·</span> ${pods.length - ready} in transit <span class="dim">·</span> ${entries.filter((e) => e?.kind === "cache").length} image cached</div>
+				</div>
+				<div class="rblock mech amb-surface-darker amb-groove" style="width:250px;">
+					<span class="rt">tach generator</span>
+					<div class="hg" style="gap:12px;">
+						<div class="tach ${ready > 0 && powered && !sim.frozen ? "" : "still"}" style="${ready > 0 && powered ? spinPhase(3200) : ""}"><i></i></div>
+						<div class="cl" style="align-items:stretch;gap:6px;flex:1;min-width:0;">
+							${tachJacks || `<span class="lbl" style="text-align:left;">no pulses · nothing ready</span>`}
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>`;
+}
+
+function cutBanner(): string {
+	return `
+	<div class="cutnote">
+		<span>view: cutaway · covers off · the two mechanisms behind the panels</span>
+		<span>drive → queue → bind → tach → comparator: the control loop is drawn as a loop</span>
+	</div>`;
+}
+
 // ============================================================ cables
 
 function frontCables(): Cable[] {
@@ -822,12 +1313,34 @@ function backCables(): Cable[] {
 	return cables;
 }
 
+/**
+ * The cutaway's wiring IS the control loop: command path down (orange), bind
+ * links across (grey), tach feedback back up (sage). A cable exists only where
+ * the real path exists — a node with no ready pods generates no tach.
+ */
+function cutCables(): Cable[] {
+	const cables: Cable[] = [];
+	const nodeNames = [...sim.nodes.keys()].sort();
+	const deps = depNames();
+	for (const d of deps) {
+		cables.push({ key: `drive:${d}`, from: `svo-out-${d}`, to: `xb-in-${d}`, color: "#d5601f", width: 2.6 });
+	}
+	for (const n of nodeNames) {
+		const live = sim.isPowered(n) && !sim.isCordoned(n);
+		cables.push({ key: `bind:${n}`, from: `xb-out-${n}`, to: `cn-in-${n}`, color: live ? "#8a877e" : "#4d4943", width: 2.2 });
+		for (const d of deps) {
+			if (readyOfAppOnNode(n, d) === 0) continue;
+			cables.push({ key: `tach:${n}:${d}`, from: `cn-tach-${n}-${d}`, to: `svo-tach-${d}-${n}`, color: "#6f8a74", width: 1.7 });
+		}
+	}
+	return cables;
+}
+
 function drawCables(): void {
 	pathByKey.clear();
-	const faceId = flipped ? "face-back" : "face-front";
-	const svg = $(flipped ? "cables-b" : "cables-f") as unknown as SVGSVGElement;
-	const face = $(faceId);
-	const cables = flipped ? backCables() : frontCables();
+	const svg = $(CABLE_ID[view]) as unknown as SVGSVGElement;
+	const face = $(FACE_ID[view]);
+	const cables = view === "back" ? backCables() : view === "cut" ? cutCables() : frontCables();
 	const w = face.scrollWidth;
 	const h = face.scrollHeight;
 	svg.setAttribute("width", String(w));
@@ -899,9 +1412,35 @@ function spawnPulse(key: string, reverse: boolean, delayMs: number, color = "#ff
 	}, delayMs);
 }
 
+/**
+ * The cutaway animates off the mechanism, not off traffic: tach pulses stream
+ * back from every node that has something running, and the drive cable only
+ * carries pulses while there is error to correct.
+ */
+function cutTick(): void {
+	if (reduceMotion) return;
+	const deps = depNames();
+	for (const d of deps) {
+		const s = servoState(d);
+		if (s.error > 0 || s.stale > 0) spawnPulse(`drive:${d}`, false, 0, "#f0a06a");
+	}
+	const now = Date.now();
+	for (const b of bindLog) {
+		if (now - b.at < 900) spawnPulse(`bind:${b.node}`, false, 60, "#ffffff");
+	}
+	let i = 0;
+	for (const n of [...sim.nodes.keys()].sort()) {
+		if (!sim.isPowered(n) || sim.frozen) continue;
+		for (const d of deps) {
+			if (readyOfAppOnNode(n, d) === 0) continue;
+			spawnPulse(`tach:${n}:${d}`, false, (i++ % 4) * 85, "#a7d0b0");
+		}
+	}
+}
+
 function onPulse(info: PulseInfo): void {
 	if (info.podName) lastHitPod = info.podName;
-	if (!flipped) {
+	if (view === "front") {
 		// request: traffic → services, then services → pod; response comes back
 		spawnPulse("traffic", false, 0);
 		if (info.podName) {
@@ -909,7 +1448,7 @@ function onPulse(info: PulseInfo): void {
 			spawnPulse(`ep:${info.podName}`, true, 500, info.ok ? "#ffffff" : "#ffb3a0");
 		}
 		spawnPulse("traffic", true, 740, info.ok ? "#ffffff" : "#ffb3a0");
-	} else {
+	} else if (view === "back") {
 		const dot = document.getElementById("stor-act");
 		if (dot && info.ok) {
 			dot.classList.remove("amb-led-off");
@@ -924,23 +1463,44 @@ function onPulse(info: PulseInfo): void {
 
 // ============================================================ render loop
 
+/** Notice the moment a pod acquires a nodeName: the crossbar just latched. */
+function trackBindings(): void {
+	for (const [name, pod] of sim.pods) {
+		const node = pod.spec?.nodeName;
+		if (!node || podNodeSeen.get(name) === node) continue;
+		podNodeSeen.set(name, node);
+		bindLog.unshift({ pod: name, node, image: pod.spec?.containers?.[0]?.image ?? "", at: Date.now() });
+		bindLog.length = Math.min(bindLog.length, 8);
+	}
+	for (const name of podNodeSeen.keys()) {
+		if (!sim.pods.has(name)) podNodeSeen.delete(name);
+	}
+}
+
 function render(): void {
 	const nodeNames = [...sim.nodes.keys()].sort();
 	if (nodeNames.length === 0) return;
+	trackBindings();
 	$("topshelf").innerHTML = topRegistry() + topConsole();
-	$("topshelf").style.display = flipped ? "none" : "flex";
-	if (!flipped) {
+	$("topshelf").style.display = view === "front" ? "flex" : "none";
+	if (view === "front") {
 		$("units-front").innerHTML =
 			unitControlPlane() + unitScheduler() + unitServices() + unitTraffic() +
 			nodeNames.map((n, i) => unitNode(n, i)).join("");
-	} else {
+	} else if (view === "back") {
 		$("units-back").innerHTML =
 			backControlPlane() + backServices() + backTraffic() +
 			nodeNames.map((n, i) => backNode(n, i)).join("") +
 			backStorage() + backInfra();
+	} else {
+		const deps = depNames();
+		const servos = deps.length > 0 ? deps.map(cutServo).join("") : cutServoIdle();
+		$("units-cut").innerHTML =
+			cutBanner() + servos + cutScheduler() + nodeNames.map(cutNode).join("");
 	}
-	$("face-front").classList.toggle("frozen", sim.frozen && !flipped);
-	$("face-back").classList.toggle("frozen", sim.frozen && flipped);
+	for (const v of ["front", "back", "cut"] as View[]) {
+		$(FACE_ID[v]).classList.toggle("frozen", sim.frozen && view === v);
+	}
 	requestAnimationFrame(drawCables);
 }
 
@@ -983,11 +1543,15 @@ function handleAction(act: string): void {
 	}
 }
 
-function flip(): void {
-	flipped = !flipped;
-	$("face-front").style.display = flipped ? "none" : "block";
-	$("face-back").style.display = flipped ? "block" : "none";
-	$("fliplabel").textContent = flipped ? "flip to front" : "flip to back";
+function setView(next: View): void {
+	if (next === view) return;
+	view = next;
+	for (const v of ["front", "back", "cut"] as View[]) {
+		$(FACE_ID[v]).style.display = v === view ? "block" : "none";
+	}
+	$("viewsel")
+		.querySelectorAll<HTMLButtonElement>("button[data-view]")
+		.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
 	render();
 }
 
@@ -1030,7 +1594,10 @@ export function initUi(simulator: Sim): void {
 	sim = simulator;
 	sim.onChange(scheduleRender);
 	sim.onPulse(onPulse);
-	$("flipbtn").addEventListener("click", flip);
+	$("viewsel").addEventListener("click", (e) => {
+		const b = (e.target as HTMLElement).closest<HTMLElement>("button[data-view]");
+		if (b?.dataset.view) setView(b.dataset.view as View);
+	});
 	document.addEventListener("click", (e) => {
 		const el = (e.target as HTMLElement).closest<HTMLElement>("[data-act]");
 		if (el?.dataset.act) handleAction(el.dataset.act);
@@ -1045,6 +1612,11 @@ export function initUi(simulator: Sim): void {
 			}
 		}
 		const anyCreating = [...sim.pods.values()].some((p) => sim.podUiState(p) === "creating");
-		if (anyCreating && !flipped) scheduleRender();
+		if (anyCreating && view === "front") scheduleRender();
+		if (view === "cut") {
+			cutTick();
+			// latched crosspoints age visibly, so the matrix has to keep ticking
+			if (bindLog.some((b) => Date.now() - b.at < 9000)) scheduleRender();
+		}
 	}, 400);
 }
