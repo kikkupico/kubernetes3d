@@ -1,4 +1,5 @@
 import type { Sim, PulseInfo, PodUiState } from "./sim";
+import type { V1Pod } from "@ngrok/webernetes";
 import { presets } from "./manifests";
 
 interface Cable {
@@ -18,11 +19,14 @@ const IMAGE_SIZES: Record<string, string> = {
 	"go-api:2.4": "112mb",
 };
 
+type View = "front" | "back" | "cutout";
+
 let sim: Sim;
-let flipped = false;
+let view: View = "front";
 let lastHitPod = "—";
 let selDeploy = "web";
 let selNode = "";
+let lastEtcdRev = -1;
 const pathByKey = new Map<string, { el: SVGPathElement; svg: SVGSVGElement }>();
 let renderQueued = false;
 let lastRender = 0;
@@ -787,6 +791,179 @@ function backInfra(): string {
 	</div>`;
 }
 
+// ============================================================ cutaway units
+//
+// The third view: case removed, internals exposed. Each unit borrows a real
+// audio-equipment mechanism as the diagram idiom — a capstan speed servo for
+// the reconcile loop, a word-clock generator for raft, a changer's carousel
+// indexer for scheduling, a multi-track tape head cutaway for cgroups/
+// namespaces. All values are read live off `sim` on every render.
+
+function podsForDeploy(depName: string): V1Pod[] {
+	return [...sim.pods.values()].filter((p) => (p.metadata?.name ?? "").startsWith(`${depName}-`));
+}
+
+function cutoutControlPlane(): string {
+	const dep = sim.deployments.get(selDeploy);
+	const desired = dep?.spec?.replicas ?? 0;
+	const actual = dep ? podsForDeploy(selDeploy).filter((p) => sim.podUiState(p) === "ready").length : 0;
+	const diff = desired - actual;
+	const servoState = !dep ? "" : diff === 0 ? "settled" : "correcting";
+	const errLabel = !dep ? "no deploy" : diff === 0 ? "0 · locked" : diff > 0 ? `+${diff} · spin up` : `${diff} · spin down`;
+	const driveLabel = !dep ? "idle" : diff === 0 ? "hold" : diff > 0 ? "create" : "delete";
+	const justSynced = sim.etcdRev !== lastEtcdRev;
+	lastEtcdRev = sim.etcdRev;
+	const depBtns = `${btn("web", { act: "seldep|web", on: selDeploy === "web", tiny: true })}${btn("api", { act: "seldep|api", on: selDeploy === "api", tiny: true })}`;
+
+	return `
+	<div class="unit">
+		<div class="panel cutp ambient amb-surface amb-chamfer amb-elevation-1">
+			<div class="u-head">
+				<div class="u-name">${mdot("var(--accent)")}<span class="name">control plane</span></div>
+				<span class="subname">cutaway · capstan servo &amp; word clock</span>
+			</div>
+			<div class="hair"></div>
+			<div class="hg" style="align-items:baseline;gap:10px;margin-bottom:8px;">
+				<span class="sect">word clock</span>
+				<span class="subname">etcd raft · master clock generator syncs the control-plane replicas</span>
+			</div>
+			<div class="wclock amb-surface-darker amb-groove" style="border-radius:6px;padding:10px;">
+				<div class="wcnode">
+					<span class="wcn">cp-0 · master</span>
+					${led("g blink")}
+					<div class="lcd" style="width:130px;">term 7 · sample ${sim.etcdRev}</div>
+				</div>
+				<div class="wcnode${justSynced ? " sync-flash" : ""}">
+					<span class="wcn">cp-1 · slave</span>
+					${led("g")}
+					<div class="lcd" style="width:92px;">locked</div>
+				</div>
+				<div class="wcnode${justSynced ? " sync-flash" : ""}">
+					<span class="wcn">cp-2 · slave</span>
+					${led("g")}
+					<div class="lcd" style="width:92px;">locked</div>
+				</div>
+			</div>
+			<div class="hair"></div>
+			<div class="hg" style="align-items:baseline;gap:10px;margin-bottom:8px;">
+				<span class="sect">servo loop</span>
+				<span class="subname">controller-manager · reconcile is a speed servo, correcting toward spec</span>
+				<div style="margin-left:auto;">${depBtns}</div>
+			</div>
+			<div class="servo ${servoState}">
+				<div class="sv amb-surface-darker amb-groove"><span class="st">reference</span><span class="sv-val">${desired}</span><span class="lbl">spec.replicas</span></div>
+				<span class="arrow">→</span>
+				<div class="sv amb-surface-darker amb-groove"><span class="st">error amp</span><span class="sv-val">${errLabel}</span><span class="lbl">Δ = ref − sense</span></div>
+				<span class="arrow">→</span>
+				<div class="sv amb-surface-darker amb-groove">${led(!dep ? "" : diff === 0 ? "g" : "a blink")}<span class="st">drive out</span><span class="sv-val">${driveLabel}</span></div>
+				<span class="arrow">→</span>
+				<div class="sv amb-surface-darker amb-groove"><span class="st">sense</span><span class="sv-val">${actual}</span><span class="lbl">ready pods</span></div>
+				<svg class="fbpath" viewBox="0 0 100 22" preserveAspectRatio="none"><path d="M96 2 L96 18 L4 18 L4 2"/></svg>
+			</div>
+		</div>
+	</div>`;
+}
+
+function cutoutScheduler(): string {
+	const pending = sim.pendingPods();
+	const nodeNames = [...sim.nodes.keys()].sort();
+	const target = pending[0];
+	const cands = nodeNames.map((n) => {
+		const cordoned = sim.isCordoned(n);
+		const powered = sim.isPowered(n);
+		const pass = !cordoned && powered;
+		const free = SLOTS_PER_NODE - sim.podsOnNode(n).length;
+		return { name: n, pass, reason: !powered ? "powered off" : cordoned ? "cordoned" : "ok", score: pass ? free : -1 };
+	});
+	let winner = "";
+	if (target) {
+		const passing = cands.filter((c) => c.pass);
+		if (passing.length > 0) winner = passing.reduce((a, b) => (b.score > a.score ? b : a)).name;
+	}
+	const bays = cands
+		.map(
+			(c) => `
+		<div class="bay ${c.pass ? "pass" : "reject"} ${c.name === winner ? "win" : ""} amb-surface-darker amb-groove">
+			${c.name === winner ? `<span class="pointer">▾ indexed</span>` : ""}
+			<span class="lbl">${esc(c.name.replace("node-", "node "))}</span>
+			${led(c.pass ? "g" : "")}
+			<span class="score">${c.pass ? `free ${c.score}` : c.reason}</span>
+		</div>`,
+		)
+		.join("");
+	const queueLcd = target
+		? `next in queue <span class="dim">·</span> ${esc(short(target.metadata?.name ?? ""))}${pending.length > 1 ? ` <span class="dim">+${pending.length - 1}</span>` : ""}`
+		: `<span class="dim">queue empty · indexer parked</span>`;
+
+	return `
+	<div class="unit">
+		<div class="panel cutp ambient amb-surface amb-chamfer amb-elevation-1">
+			<div class="u-head">
+				<div class="u-name">${mdot("var(--accent)")}<span class="name">scheduler</span></div>
+				<span class="subname">cutaway · carousel indexer, like an auto-changer's slot select</span>
+				<div class="lcd" style="margin-left:auto;width:240px;">${queueLcd}</div>
+			</div>
+			<div class="hair"></div>
+			<div class="indexer">${bays}</div>
+			<div class="lbl" style="text-align:left;margin-top:8px;letter-spacing:.05em;text-transform:none;font-weight:400;">filter rejects a jammed bay (cordoned/powered-off) · score indexes to the bay with the most free slots</div>
+		</div>
+	</div>`;
+}
+
+function cutoutNode(nodeName: string): string {
+	const powered = sim.isPowered(nodeName);
+	const pods = sim.podsOnNode(nodeName).filter((p) => sim.podUiState(p) !== "terminating");
+	const tracks =
+		pods.length > 0
+			? pods
+					.map((p) => {
+						const name = p.metadata?.name ?? "";
+						const st = sim.podUiState(p);
+						const level = st === "crashloop" ? 0 : st === "ready" ? 2 + (hashOf(name) % 3) : 1;
+						return `
+			<div class="track amb-surface-darker amb-groove">
+				<span class="tn" title="${esc(name)}">${esc(short(name))}</span>
+				<span class="tns">netns · pidns · cgroup</span>
+				<div class="hbar mini">${Array.from({ length: 5 }, (_, i) => seg(i < level, st === "crashloop" ? "r" : "g")).join("")}</div>
+				<span class="lbl">track trim</span>
+			</div>`;
+					})
+					.join("")
+			: `<div class="lbl" style="padding:16px 4px;">no tracks threaded · no pods on this node</div>`;
+
+	const images = [...new Set(pods.map((p) => p.spec?.containers?.[0]?.image ?? "").filter(Boolean))];
+	const firstImage = images[0];
+	const splice = firstImage
+		? `
+		<div class="splice">
+			<div class="seg base">base fs</div>
+			<div class="seg rt">runtime</div>
+			<div class="seg app">${esc(firstImage.split(":")[0])}</div>
+		</div>
+		<div class="lbl" style="text-align:left;margin-top:5px;letter-spacing:.05em;text-transform:none;font-weight:400;">a cassette's tape is spliced from cached segments — a re-pull only needs the segments this node hasn't seated yet</div>`
+		: `<div class="lbl" style="padding:6px 0;">no cassette threaded on this node</div>`;
+
+	return `
+	<div class="unit">
+		<div class="panel cutp ambient amb-surface amb-chamfer amb-elevation-2 ${powered ? "" : "off"}">
+			<div class="u-head">
+				<div class="u-name">${mdot(powered ? "var(--ok)" : "var(--ink-mute)")}<span class="name">${nodeName.replace("node-", "node ")}</span></div>
+				<span class="subname">cutaway · one shared transport, isolated tracks</span>
+			</div>
+			<div class="hair"></div>
+			<div class="hg" style="align-items:stretch;gap:10px;">
+				<div class="cl capstan-shared">
+					<div class="fanwrap"><div class="fan ${powered ? "" : "still"}"></div></div>
+					<span class="lbl">shared capstan<br>kernel scheduler</span>
+				</div>
+				<div class="headrow">${tracks}</div>
+			</div>
+			<div class="hair"></div>
+			${splice}
+		</div>
+	</div>`;
+}
+
 // ============================================================ cables
 
 function frontCables(): Cable[] {
@@ -823,11 +1000,18 @@ function backCables(): Cable[] {
 }
 
 function drawCables(): void {
+	if (view === "cutout") {
+		// The cutaway diagrams are hand-drawn schematics, not jack-to-jack
+		// wiring — nothing to compute here.
+		const svg = document.getElementById("cables-c");
+		if (svg) svg.innerHTML = "";
+		return;
+	}
 	pathByKey.clear();
-	const faceId = flipped ? "face-back" : "face-front";
-	const svg = $(flipped ? "cables-b" : "cables-f") as unknown as SVGSVGElement;
+	const faceId = view === "back" ? "face-back" : "face-front";
+	const svg = $(view === "back" ? "cables-b" : "cables-f") as unknown as SVGSVGElement;
 	const face = $(faceId);
-	const cables = flipped ? backCables() : frontCables();
+	const cables = view === "back" ? backCables() : frontCables();
 	const w = face.scrollWidth;
 	const h = face.scrollHeight;
 	svg.setAttribute("width", String(w));
@@ -901,7 +1085,7 @@ function spawnPulse(key: string, reverse: boolean, delayMs: number, color = "#ff
 
 function onPulse(info: PulseInfo): void {
 	if (info.podName) lastHitPod = info.podName;
-	if (!flipped) {
+	if (view === "front") {
 		// request: traffic → services, then services → pod; response comes back
 		spawnPulse("traffic", false, 0);
 		if (info.podName) {
@@ -909,7 +1093,7 @@ function onPulse(info: PulseInfo): void {
 			spawnPulse(`ep:${info.podName}`, true, 500, info.ok ? "#ffffff" : "#ffb3a0");
 		}
 		spawnPulse("traffic", true, 740, info.ok ? "#ffffff" : "#ffb3a0");
-	} else {
+	} else if (view === "back") {
 		const dot = document.getElementById("stor-act");
 		if (dot && info.ok) {
 			dot.classList.remove("amb-led-off");
@@ -922,25 +1106,63 @@ function onPulse(info: PulseInfo): void {
 	}
 }
 
+// ============================================================ view select
+
+const VIEW_POSITIONS: Array<{ v: View; label: string; angle: number }> = [
+	{ v: "front", label: "front", angle: -52 },
+	{ v: "back", label: "back", angle: 0 },
+	{ v: "cutout", label: "cutaway", angle: 52 },
+];
+
+function viewSwitchHtml(): string {
+	const active = VIEW_POSITIONS.find((p) => p.v === view)!;
+	const ticks = VIEW_POSITIONS.map(
+		(p) => `<button class="rot3-tick ${p.v === view ? "on" : ""}" type="button" data-act="view|${p.v}">${p.label}</button>`,
+	).join("");
+	return `
+	<div class="rot3">
+		<button class="amb-knob knob sml rot3knob" type="button" data-act="viewcycle" aria-label="view selector — click to cycle, currently ${active.label}">
+			<span class="amb-knob-body ambient amb-thickness-2 amb-surface"></span>
+			<div class="amb-knob-face amb-mat-shiny" style="transform:rotate(${active.angle}deg);">
+				<span class="amb-knob-indicator-line"></span>
+			</div>
+		</button>
+		<div class="rot3-ticks">${ticks}</div>
+	</div>`;
+}
+
+function applyView(): void {
+	$("face-front").style.display = view === "front" ? "block" : "none";
+	$("face-back").style.display = view === "back" ? "block" : "none";
+	$("face-cutout").style.display = view === "cutout" ? "block" : "none";
+	render();
+}
+
 // ============================================================ render loop
 
 function render(): void {
 	const nodeNames = [...sim.nodes.keys()].sort();
 	if (nodeNames.length === 0) return;
+	$("viewswitch").innerHTML = viewSwitchHtml();
 	$("topshelf").innerHTML = topRegistry() + topConsole();
-	$("topshelf").style.display = flipped ? "none" : "flex";
-	if (!flipped) {
+	$("topshelf").style.display = view === "front" ? "flex" : "none";
+	if (view === "front") {
 		$("units-front").innerHTML =
 			unitControlPlane() + unitScheduler() + unitServices() + unitTraffic() +
 			nodeNames.map((n, i) => unitNode(n, i)).join("");
-	} else {
+	} else if (view === "back") {
 		$("units-back").innerHTML =
 			backControlPlane() + backServices() + backTraffic() +
 			nodeNames.map((n, i) => backNode(n, i)).join("") +
 			backStorage() + backInfra();
+	} else {
+		$("units-cutout").innerHTML =
+			cutoutControlPlane() + cutoutScheduler() +
+			nodeNames.map((n) => cutoutNode(n)).join("");
 	}
-	$("face-front").classList.toggle("frozen", sim.frozen && !flipped);
-	$("face-back").classList.toggle("frozen", sim.frozen && flipped);
+	$("face-front").classList.toggle("frozen", sim.frozen && view === "front");
+	$("face-back").classList.toggle("frozen", sim.frozen && view === "back");
+	$("face-cutout").classList.toggle("frozen", sim.frozen && view === "cutout");
 	requestAnimationFrame(drawCables);
 }
 
@@ -980,15 +1202,14 @@ function handleAction(act: string): void {
 		case "drain": void sim.drainNode(a); break;
 		case "power": void sim.setNodePower(a, !sim.isPowered(a)); break;
 		case "burst": sim.burst(); break;
+		case "view": view = a as View; applyView(); break;
+		case "viewcycle": {
+			const order: View[] = ["front", "back", "cutout"];
+			view = order[(order.indexOf(view) + 1) % order.length];
+			applyView();
+			break;
+		}
 	}
-}
-
-function flip(): void {
-	flipped = !flipped;
-	$("face-front").style.display = flipped ? "none" : "block";
-	$("face-back").style.display = flipped ? "block" : "none";
-	$("fliplabel").textContent = flipped ? "flip to front" : "flip to back";
-	render();
 }
 
 function setupKnobs(): void {
@@ -1030,7 +1251,6 @@ export function initUi(simulator: Sim): void {
 	sim = simulator;
 	sim.onChange(scheduleRender);
 	sim.onPulse(onPulse);
-	$("flipbtn").addEventListener("click", flip);
 	document.addEventListener("click", (e) => {
 		const el = (e.target as HTMLElement).closest<HTMLElement>("[data-act]");
 		if (el?.dataset.act) handleAction(el.dataset.act);
@@ -1045,6 +1265,6 @@ export function initUi(simulator: Sim): void {
 			}
 		}
 		const anyCreating = [...sim.pods.values()].some((p) => sim.podUiState(p) === "creating");
-		if (anyCreating && !flipped) scheduleRender();
+		if (anyCreating && view === "front") scheduleRender();
 	}, 400);
 }

@@ -52,11 +52,14 @@ h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-si
 .booting{padding:70px 0;text-align:center;font-family:var(--mono);
   font-size:12px;letter-spacing:.14em;color:var(--ink-dim);}
 
-/* flip: a clean segmented control (front / back) */
-#flipbtn{appearance:none;border:0;cursor:pointer;border-radius:3px;background:#211f1c;
-  color:var(--ink);font-family:inherit;font-size:10.5px;letter-spacing:.14em;
-  text-transform:uppercase;font-weight:600;padding:10px 16px;}
-#flipbtn .amb-button-cap,#flipbtn .arrow{display:none;}   /* legacy spans hidden */
+/* view select: a real 3-position rotary (front / back / cutaway), like a tape-speed knob */
+.rot3{display:flex;align-items:center;gap:11px;}
+.rot3 .knob.rot3knob{appearance:none;border:0;background:transparent;padding:0;cursor:pointer;}
+.rot3-ticks{display:flex;flex-direction:column;gap:3px;}
+.rot3-tick{appearance:none;border:0;cursor:pointer;background:transparent;
+  color:var(--ink-mute);font-family:inherit;font-size:9.5px;letter-spacing:.1em;
+  text-transform:uppercase;font-weight:600;padding:1px 0;text-align:left;}
+.rot3-tick.on{color:var(--accent);}
 
 /* ---------- machine assembly ---------- */
 .rackscroll{overflow-x:auto;margin:0 -24px;padding:4px 24px 0;}
@@ -333,6 +336,69 @@ h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-si
 
 .apphead .headctl{display:flex;align-items:center;gap:10px;}
 
+/* ==========================================================================
+   cutaway view — case removed, internals exposed. Diagonal edge hatching is
+   the ISO technical-drawing convention for a cut section; it marks every
+   cutaway panel the same way a service-manual cutaway would.
+   ========================================================================== */
+.panel.cutp{padding-left:28px;}
+.panel.cutp::before{content:"";position:absolute;left:0;top:0;bottom:0;width:14px;
+  border-radius:7px 0 0 7px;
+  background:repeating-linear-gradient(45deg, rgba(224,97,31,.32) 0 3px, rgba(224,97,31,.07) 3px 7px);}
+.sect{font-size:9.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-mute);}
+
+/* ---- word clock (etcd/raft as a master/slave sync generator) ---- */
+.wclock{display:flex;gap:10px;align-items:stretch;}
+.wcnode{border-radius:5px;padding:9px 12px;display:flex;flex-direction:column;align-items:center;gap:7px;}
+.wcnode .wcn{font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-mute);font-weight:700;}
+@keyframes syncpulse{0%{box-shadow:0 0 0 0 rgba(224,97,31,.55);}100%{box-shadow:0 0 0 9px rgba(224,97,31,0);}}
+.wcnode.sync-flash{animation:syncpulse .5s ease-out;}
+
+/* ---- servo loop (controller-manager reconcile as a capstan speed servo) ---- */
+.servo{position:relative;display:flex;gap:9px;align-items:center;flex-wrap:wrap;padding-bottom:24px;}
+.servo .sv{flex:1;min-width:96px;border-radius:5px;padding:9px 11px;
+  display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;}
+.servo .sv .st{font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-mute);font-weight:700;}
+.servo .sv .sv-val{font-family:var(--mono);font-size:13px;color:var(--ink);font-variant-numeric:tabular-nums;}
+.servo .arrow{color:var(--ink-mute);font-size:13px;flex-shrink:0;}
+.servo .fbpath{position:absolute;left:0;right:0;bottom:0;width:100%;height:22px;pointer-events:none;}
+.servo .fbpath path{fill:none;stroke:var(--ink-mute);stroke-width:1.5;stroke-dasharray:5 5;opacity:.5;}
+.servo.correcting .fbpath path{stroke:var(--warn);opacity:1;animation:dashflow .6s linear infinite;}
+.servo.settled .fbpath path{stroke:var(--ok);opacity:.85;}
+@keyframes dashflow{to{stroke-dashoffset:-20;}}
+
+/* ---- scheduler cutaway: a changer-style carousel indexer ---- */
+.indexer{display:flex;gap:8px;flex-wrap:wrap;}
+.bay{position:relative;border-radius:5px;padding:9px 11px 8px;min-width:78px;
+  display:flex;flex-direction:column;align-items:center;gap:6px;}
+.bay.reject{opacity:.5;}
+.bay.win{box-shadow:inset 0 0 0 1.5px var(--accent);}
+.bay .pointer{position:absolute;top:-13px;font-size:9px;letter-spacing:.06em;
+  text-transform:uppercase;color:var(--accent);font-weight:700;white-space:nowrap;}
+.bay .score{font-family:var(--mono);font-size:9.5px;color:var(--ink-dim);}
+
+/* ---- node cutaway: shared capstan + isolated tape tracks (cgroups/namespaces) ---- */
+.headrow{flex:1;display:flex;gap:8px;flex-wrap:wrap;align-items:stretch;}
+.track{border-radius:5px;padding:8px 10px;min-width:88px;
+  display:flex;flex-direction:column;gap:5px;border:1px dashed var(--ink-mute);}
+.track .tn{font-family:var(--mono);font-size:9.5px;color:var(--ink);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100px;}
+.track .tns{font-size:7.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-mute);}
+.capstan-shared{flex-shrink:0;justify-content:center;}
+
+/* spliced tape: an image's layers, joined like an edited master tape */
+.splice{display:flex;height:30px;border-radius:4px;overflow:hidden;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.5);}
+.splice .seg{flex:1;display:flex;align-items:center;justify-content:center;
+  font-family:var(--mono);font-size:8px;letter-spacing:.02em;position:relative;}
+.splice .seg + .seg::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;
+  background:repeating-linear-gradient(180deg,#000 0 3px, transparent 3px 6px);opacity:.5;}
+.splice .seg.base{background:#6f6c64;color:#e8e4db;}
+.splice .seg.rt{background:#4a4843;color:#cbc7be;}
+.splice .seg.app{background:var(--accent);color:var(--accent-ink);}
+
 @media (prefers-reduced-motion:reduce){
   .blink,.fan,.platter.spin,.rolling .reel::after{animation:none !important;}
+  .servo.correcting .fbpath path{animation:none !important;}
+  .wcnode.sync-flash{animation:none !important;}
 }
