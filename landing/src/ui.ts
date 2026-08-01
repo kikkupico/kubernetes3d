@@ -1,6 +1,7 @@
 import type { Sim, PulseInfo, PodUiState } from "./sim";
 import { presets } from "./manifests";
 import { btn, esc, knobHtml, led, mdot, rocker, seg } from "./widgets";
+import { ic, pad, screws, silk, trace, val } from "./schematic";
 
 interface Cable {
 	key: string;
@@ -40,6 +41,10 @@ let lastRender = 0;
 const slotMaps = new Map<string, Array<SlotEntry | null>>();
 /** First time we saw a pod, for the fake pull-progress percentage. */
 const podFirstSeen = new Map<string, number>();
+/** The one bay whose plate is currently off, as "node|slot". One at a time. */
+let openBay: string | null = null;
+/** Whether the services unit is pulled forward on its runners. */
+let svcOut = false;
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -160,28 +165,219 @@ function edgeHtml(n: number): string {
 	return `<div class="edgecon">${Array.from({ length: n }, () => "<i></i>").join("")}</div>`;
 }
 
+// ============================================================ behind the plate
+//
+// The front of the machine is a metaphor, because operating something needs
+// one. Behind a plate there is no metaphor at all: what is back there is the
+// Kubernetes object itself, with the names it has in the API.
+
+/** The pod's address, if it has got one yet. */
+function podIp(podName: string): string {
+	for (const svc of ["web-svc", "api-svc"]) {
+		if (!sim.services.has(svc)) continue;
+		const ep = sim.endpointsOf(svc).find((e) => e.podName === podName);
+		if (ep?.ip) return ep.ip;
+	}
+	return "—";
+}
+
+/**
+ * A pod, opened: the sandbox holding the network namespace, the container and
+ * the layers its rootfs is stacked from, the cgroup the node clamps around it,
+ * the volumes mounted in from outside, the veth that is the only reason it has
+ * an address, and the probe whose failures wind up the backoff timer.
+ */
+function podInternals(entry: SlotEntry | null): string {
+	const frame = (body: string) => `
+	<svg class="brd" viewBox="0 0 420 300" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+		<rect class="sub" x="0" y="0" width="420" height="300" rx="2"/>
+		${body}
+	</svg>`;
+
+	if (entry === null || entry.kind === "cache") {
+		const cached = entry?.kind === "cache" ? entry.ref : "";
+		return frame(`
+		<rect class="dash" x="96" y="44" width="300" height="168" rx="3"/>
+		${silk(210, 126, "no sandbox · nothing scheduled here", "middle")}
+		${cached ? val(210, 148, `${cached} pulled, unused`, "middle") : ""}
+		${ic(24, 236, 170, 30, "kubelet pod worker")}
+		${val(212, 258, "0 containers")}`);
+	}
+
+	const pod = sim.pods.get(entry.ref);
+	if (!pod) return frame("");
+	const name = pod.metadata?.name ?? "";
+	const st = sim.podUiState(pod);
+	const c = pod.spec?.containers?.[0];
+	const image = c?.image ?? "—";
+	const restarts = pod.status?.containerStatuses?.[0]?.restartCount ?? 0;
+	const running = st === "ready";
+	const crash = st === "crashloop";
+	const probe = c?.readinessProbe;
+	const period = probe?.periodSeconds ?? 10;
+	const port = c?.ports?.[0]?.containerPort ?? 8080;
+	// nothing in the manifests sets resources, and that is worth saying out loud:
+	// a container with no requests and no limits is BestEffort, and the clamp is open
+	const limits = c?.resources?.limits as Record<string, string> | undefined;
+	const cpuLimit = limits?.cpu;
+	const draw = running ? 40 + (hashOf(name) % 60) : crash ? 8 : 4;
+
+	return frame(`
+	${silk(24, 30, "pod · one sandbox, one container")}
+
+	<!-- the sandbox: the pause container, and the namespaces it holds open -->
+	<rect class="sandbox" x="96" y="44" width="300" height="168" rx="3"/>
+	${silk(106, 62, "sandbox · pause · netns")}
+
+	<!-- volumes are mounted in from the node, so they come from outside it -->
+	<rect class="part" x="24" y="90" width="28" height="22" rx="1.5"/>
+	${trace("M52 101 H116", true)}
+	${silk(24, 84, "sa token")}
+	<rect class="part" x="24" y="130" width="28" height="22" rx="1.5"/>
+	${trace("M52 141 H116", true)}
+	${silk(24, 124, "emptydir")}
+
+	<!-- the container, and the layers its rootfs is stacked from -->
+	<rect class="part ${running ? "on" : ""}" x="116" y="76" width="150" height="94" rx="2"/>
+	${silk(126, 96, crash ? "container · exit 1" : "container")}
+	${val(126, 114, image)}
+	${[126, 134, 142].map((y) => `<rect class="layer" x="126" y="${y}" width="130" height="5" rx="1"/>`).join("")}
+	${silk(126, 162, "rootfs · overlayfs")}
+
+	<!-- the cgroup the node clamps around it, and what it is drawing -->
+	<path class="clamp" d="M108 76 h-8 v94 h8"/>
+	<path class="clamp" d="M274 76 h8 v94 h-8"/>
+	${silk(116, 186, cpuLimit ? `cgroup · cpu ${cpuLimit}` : "cgroup · besteffort")}
+	<rect class="track" x="116" y="192" width="150" height="6" rx="1"/>
+	<rect class="fill" x="116" y="192" width="${Math.round(draw * 1.5)}" height="6" rx="1"/>
+
+	<!-- the veth pair: the only reason the pod has an address at all -->
+	${trace("M266 100 H330", running)}
+	${pad(330, 100, running)}
+	${trace("M330 100 H396", running)}
+	${silk(276, 90, "veth0 → cni0")}
+	${val(276, 118, podIp(name))}
+
+	<!-- the probe, and the backoff timer its failures wind up -->
+	<rect class="part" x="276" y="140" width="30" height="28" rx="1.5"/>
+	${trace("M306 154 H336", crash)}
+	<rect class="part ${crash ? "on" : ""}" x="336" y="138" width="44" height="32" rx="1.5"/>
+	${silk(276, 186, `readiness :${port}/${period}s`)}
+	${val(276, 204, crash ? `backoff · ${restarts}` : running ? "passing" : "waiting")}
+
+	<!-- the pod worker that owns all of it, one goroutine per pod -->
+	${ic(24, 236, 170, 30, "kubelet pod worker", true)}
+	${trace("M110 236 V212", true)}
+	${val(212, 258, `sync 10s · ready ${running ? "1/1" : "0/1"}`)}`);
+}
+
+/**
+ * The routing table, in plan. iptables is a crossbar: services down the side,
+ * endpoints across the top, and a contact at every crossing that is closed only
+ * when that endpoint is ready. Unreadable in elevation, obvious from above.
+ */
+function crossbarHtml(): string {
+	const webEps = sim.services.has("web-svc") ? sim.endpointsOf("web-svc") : [];
+	const apiEps = sim.services.has("api-svc") ? sim.endpointsOf("api-svc") : [];
+	const cols = [
+		...[0, 1, 2, 3].map((i) => ({ dev: 8 + i, svc: "web", ep: webEps[i] })),
+		...[0, 1, 2].map((i) => ({ dev: 12 + i, svc: "api", ep: apiEps[i] })),
+	];
+	const rows = [
+		{ name: "web-svc :80", svc: "web", y: 96, on: sim.services.has("web-svc") },
+		{ name: "api-svc :8080", svc: "api", y: 156, on: sim.services.has("api-svc") },
+	];
+	const x0 = 300;
+	const dx = 90;
+	const colX = (i: number) => x0 + dx * i;
+
+	const bars = rows
+		.map((r) => `${trace(`M266 ${r.y} H880`, r.on, 3)}${silk(266, r.y - 12, r.name)}`)
+		.join("");
+	const columns = cols
+		.map((c, i) => {
+			const x = colX(i);
+			const ready = c.ep?.ready === true;
+			return `
+		${trace(`M${x} 56 V194`, ready)}
+		${silk(x, 42, `dev ${c.dev}`, "middle")}
+		${silk(x, 216, c.ep ? (ready ? "ready" : "not ready") : "—", "middle")}
+		${pad(x, 194, ready)}`;
+		})
+		.join("");
+	const contacts = rows
+		.flatMap((r) =>
+			cols.map((c, i) => {
+				const x = colX(i);
+					// no endpoint at all means no rule at all — an open contact would be
+				// claiming a rule exists that kube-proxy never programmed
+				if (c.svc !== r.svc || !c.ep) return `<circle class="xopen" cx="${x}" cy="${r.y}" r="4"/>`;
+				const closed = c.ep?.ready === true && r.on;
+				return `<g>${pad(x, r.y, closed, 7)}${closed ? "" : `<path class="brk" d="M${x - 8} ${r.y - 8} L${x + 8} ${r.y + 8}"/>`}</g>`;
+			}),
+		)
+		.join("");
+
+	return `
+	<div class="planfig">
+		<span class="figcap">fig. 2 · services board, plan · kube-proxy nat table</span>
+		<svg class="brd" viewBox="0 0 940 250" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+			<rect class="sub" x="0" y="0" width="940" height="250" rx="2"/>
+			${bars}
+			${columns}
+			${contacts}
+			${ic(30, 82, 130, 32, "rr stepper", true)}
+			${trace("M160 98 H266", true)}
+			${ic(30, 140, 130, 32, "conntrack")}
+			${trace("M160 156 H266", true)}
+			${silk(30, 196, "round robin · one step per request")}
+			${val(30, 216, `last ${lastHitPod === "—" ? "—" : short(lastHitPod)}`)}
+			${silk(910, 240, "closed = an endpoint the bus will answer with", "end")}
+		</svg>
+	</div>
+	<div class="extlines"><i></i><i></i></div>`;
+}
+
+/**
+ * A bay. The plate carries the front — bay number, tape, readout, keys — and it
+ * comes off: two captive screws, and what is behind it is the pod itself. The
+ * plate and the internals occupy exactly the same box, which is the point.
+ */
 function slotHtml(nodeName: string, idx: number, entry: SlotEntry | null): string {
+	const key = `${nodeName}|${idx}`;
+	const open = openBay === key;
+	const hatch = `<button class="hatch" type="button" data-act="hatch|${nodeName}|${idx}"
+		title="${open ? "refit the plate" : "undo two screws — see the pod behind the plate"}">${screws}</button>`;
+	const plate = (cls: string, inner: string) => `
+	<div class="deck ${cls}${open ? " open" : ""}">
+		<div class="stack">
+			<div class="inside">${podInternals(entry)}</div>
+			<div class="plate amb-surface-darker amb-groove">${inner}</div>
+			${hatch}
+		</div>
+	</div>`;
+
 	if (entry === null) {
-		return `
-		<div class="deck empty amb-surface-darker amb-groove">
-			<div class="dhead"><span class="did">bay ${idx + 1}</span><span class="dstate">no tape</span>${counterHtml(0)}</div>
+		return plate(
+			"empty",
+			`<div class="dhead"><span class="did">bay ${idx + 1}</span><span class="dstate">no tape</span>${counterHtml(0)}</div>
 			<div class="dwin">
 				<div class="pins"><span class="pin"></span><span class="pin"></span></div>
 				<span class="lbl">a pod could live here</span>
 			</div>
 			<div class="dstat">${led("")}<div class="lcd clcd off">——</div>${miniBar(0)}${dinHtml(undefined, true)}</div>
-			${keysHtml({ running: false, restartArmed: false })}
-		</div>`;
+			${keysHtml({ running: false, restartArmed: false })}`,
+		);
 	}
 	if (entry.kind === "cache") {
 		const image = entry.ref;
-		return `
-		<div class="deck cachedonly amb-surface-darker amb-groove">
-			<div class="dhead"><span class="did">bay ${idx + 1}</span><span class="dstate">seated</span>${counterHtml(0)}</div>
+		return plate(
+			"cachedonly",
+			`<div class="dhead"><span class="did">bay ${idx + 1}</span><span class="dstate">seated</span>${counterHtml(0)}</div>
 			<div class="dwin">${cassetteHtml(image, false)}</div>
 			<div class="dstat">${led("")}<div class="lcd clcd">not loaded</div>${miniBar(0)}${dinHtml(undefined, true)}</div>
-			${keysHtml({ running: false, restartArmed: false, ejectAct: `eject|${nodeName}|${image}` })}
-		</div>`;
+			${keysHtml({ running: false, restartArmed: false, ejectAct: `eject|${nodeName}|${image}` })}`,
+		);
 	}
 	const pod = sim.pods.get(entry.ref);
 	if (!pod) return slotHtml(nodeName, idx, null);
@@ -201,9 +397,9 @@ function slotHtml(nodeName: string, idx: number, entry: SlotEntry | null): strin
 	const cpuOn = st === "ready" ? 1 + (hashOf(pname) % 4) : 0;
 	const pull = st === "creating" ? `<div class="pull"><i style="width:${pullPct(pname)}%"></i></div>` : "";
 	const deckCls = [st === "creating" ? "loading" : "", st === "crashloop" ? "crash" : ""].filter(Boolean).join(" ");
-	return `
-	<div class="deck ${deckCls} amb-surface-darker amb-groove">
-		<div class="dhead"><span class="did">bay ${idx + 1}</span><span class="dstate">${stateLabel}</span>${counterHtml(restarts)}</div>
+	return plate(
+		deckCls,
+		`<div class="dhead"><span class="did">bay ${idx + 1}</span><span class="dstate">${stateLabel}</span>${counterHtml(restarts)}</div>
 		<div class="dwin">${cassetteHtml(image, st === "ready")}${pull}</div>
 		<div class="dstat">
 			${led(ledState)}
@@ -216,8 +412,8 @@ function slotHtml(nodeName: string, idx: number, entry: SlotEntry | null): strin
 			restartArmed: st === "crashloop",
 			restartAct: st === "terminating" ? undefined : `restart|${pname}`,
 			killAct: st === "terminating" ? undefined : `kill|${pname}`,
-		})}
-	</div>`;
+		})}`,
+	);
 }
 
 function miniBar(on: number): string {
@@ -455,7 +651,7 @@ function unitServices(): string {
 	const webBays = [0, 1, 2, 3].map((i) => deviceBay(i + 8, "web", webEps[i])).join("");
 	const apiBays = [0, 1, 2].map((i) => deviceBay(i + 12, "api", apiEps[i])).join("");
 	return `
-	<div class="unit">
+	<div class="unit ${svcOut ? "pulled" : ""}">
 		<div class="panel ambient amb-surface amb-chamfer amb-elevation-1">
 			<div class="u-head">
 				<div class="u-name">${mdot("var(--ok)")}<span class="name">services</span></div>
@@ -463,9 +659,16 @@ function unitServices(): string {
 				<div class="hg" style="margin-left:auto;gap:14px;">
 					<span class="cap">web-svc :80 · dev 8–11</span>
 					<span class="cap">api-svc :8080 · dev 12–14</span>
+					${btn(svcOut ? "slide back" : "pull forward", {
+						act: "svcout",
+						on: svcOut,
+						tiny: true,
+						title: "pull the unit forward on its runners — the nat table, drawn in plan",
+					})}
 				</div>
 			</div>
 			<div class="hair"></div>
+			${svcOut ? crossbarHtml() : ""}
 			<div class="hg" style="align-items:stretch;gap:8px;">
 				<div class="devrow">${webBays}${apiBays}</div>
 				<div class="svcread" style="flex:1;display:flex;flex-direction:column;gap:7px;justify-content:center;min-width:0;">
@@ -918,6 +1121,14 @@ function handleAction(act: string): void {
 		case "kill": void sim.killPod(a); break;
 		case "restart": void sim.killPod(a); break;
 		case "eject": sim.ejectImage(a, b); break;
+		// two captive screws: the plate comes off one bay at a time
+		case "hatch": {
+			const key = `${a}|${b}`;
+			openBay = openBay === key ? null : key;
+			scheduleRender();
+			break;
+		}
+		case "svcout": svcOut = !svcOut; scheduleRender(); break;
 		case "bind": if (a && b) void sim.bindPod(a, b); break;
 		case "schedmode": sim.setSchedAuto(!sim.schedAuto); break;
 		case "cordon": void sim.setCordon(a, !sim.isCordoned(a)); break;

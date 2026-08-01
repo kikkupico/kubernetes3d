@@ -420,3 +420,86 @@ h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-si
 .assembly{position:relative;}
 .wordmark{position:absolute;right:4px;bottom:-26px;font-family:var(--mono);font-size:8.5px;
   letter-spacing:.28em;text-transform:uppercase;color:var(--ink-mute);opacity:.75;}
+
+/* ==========================================================================
+   panels off — the plate comes off, and what is behind it
+
+   The front is a metaphor because operating something needs one. Behind a
+   plate there is none: what is back there is the Kubernetes object itself,
+   with the names it has in the API. Two gestures are built — the service
+   hatch on a bay, and the slide-out on services.
+   ========================================================================== */
+
+/* ---------- the schematic vocabulary ---------- */
+.brd{display:block;width:100%;height:100%;}
+.brd .sub{fill:#131110;stroke:#332f2b;stroke-width:1;}
+.brd .trace{fill:none;stroke:#5f5b53;stroke-linecap:round;}
+.brd .trace.live{stroke:var(--accent);opacity:.85;}
+.brd .pad{fill:#2a2824;stroke:#7d796f;stroke-width:1.2;}
+.brd .pad.live{fill:#4a3320;stroke:var(--accent);}
+.brd .icbody{fill:#26241f;stroke:#6f6b62;stroke-width:1.1;}
+.brd .icnotch{fill:none;stroke:#6f6b62;stroke-width:1;}
+.brd .leg{fill:#8f8b82;}
+.brd .chip.live .icbody{stroke:#9a968d;}
+.brd .silk{font-family:var(--sans);font-size:9px;font-weight:600;letter-spacing:.12em;
+  text-transform:uppercase;fill:var(--ink-mute);}
+.brd .sval{font-family:var(--mono);font-size:10px;fill:var(--screen-ink);}
+.brd .part{fill:#26241f;stroke:#7d796f;stroke-width:1.3;}
+.brd .part.on{fill:#35312b;stroke:#9a968d;}
+/* the sandbox is drawn as a boundary, because that is all it is */
+.brd .sandbox{fill:rgba(255,255,255,.018);stroke:#6f6b62;stroke-width:1.2;stroke-dasharray:7 5;}
+.brd .dash{fill:none;stroke:#4e4a43;stroke-width:1.2;stroke-dasharray:7 5;}
+.brd .layer{fill:#332f2b;stroke:#5f5b53;stroke-width:.8;}
+.brd .clamp{fill:none;stroke:#9a968d;stroke-width:2;}
+.brd .track{fill:#1d1b18;stroke:#4e4a43;stroke-width:.8;}
+.brd .fill{fill:var(--accent);opacity:.8;}
+.brd .brk{stroke:#5f5b53;stroke-width:1.6;}
+.brd .xopen{fill:#1d1b18;}
+
+/* ---------- captive screws: the affordance, and the reason a plate comes off ---------- */
+.hatch{position:absolute;inset:0;z-index:4;border:0;background:none;cursor:pointer;padding:0;}
+.hatch:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px;}
+.scr{position:absolute;width:9px;height:9px;border-radius:50%;
+  background:radial-gradient(circle at 38% 34%,#9a968d,#4a4843 70%);
+  box-shadow:inset 0 0 0 1px #1a1815, 0 1px 0 rgba(255,255,255,.18);
+  transition:transform .5s, opacity .5s;}
+.scr::after{content:"";position:absolute;left:1.5px;right:1.5px;top:4px;height:1.4px;background:#1a1815;}
+.scr.tl{left:5px;top:5px;} .scr.tr{right:5px;top:5px;}
+.scr.bl{left:5px;bottom:5px;} .scr.br{right:5px;bottom:5px;}
+.hatch:hover .scr{box-shadow:inset 0 0 0 1px #1a1815, 0 0 0 2px rgba(224,97,31,.4);}
+.deck.open .scr{transform:translateY(-3px);opacity:.55;}
+
+/* ---------- a bay: the plate over its internals ---------- */
+/* an open bay is taller than a closed one, so the row stops stretching them all
+   to match: one bay is pulled open, the rest are as they were */
+.slots{align-items:flex-start;}
+.deck{flex:1;min-width:0;transition:flex-basis .45s cubic-bezier(.3,.8,.3,1);}
+/* opening a bay gives the internals the room they need to be legible, the way
+   a service position does; one at a time, so the rack never becomes a bench */
+.deck.open{flex:0 0 470px;}
+.deck .stack{position:relative;height:100%;min-height:196px;}
+.deck.open .stack{min-height:322px;}
+.deck .inside{position:absolute;inset:0;border-radius:2px;overflow:hidden;background:#0e0d0c;
+  box-shadow:inset 0 2px 6px rgba(0,0,0,.7);}
+.deck .plate{position:absolute;inset:0;border-radius:2px;padding:8px;z-index:2;
+  display:flex;flex-direction:column;gap:8px;
+  transition:transform .5s cubic-bezier(.3,.8,.3,1), opacity .5s, box-shadow .5s;}
+.deck.open .plate{transform:translate(-15px,24px) rotate(-1.3deg);opacity:.13;
+  box-shadow:0 16px 28px rgba(0,0,0,.6);}
+.deck.open .stack::after{content:"";position:absolute;inset:0;border-radius:2px;pointer-events:none;
+  box-shadow:inset 0 0 0 1px rgba(224,97,31,.22);}
+.deck .plate .dwin{flex:1;}
+
+/* ---------- services, pulled forward on its runners ---------- */
+.unit.pulled .panel{box-shadow:0 20px 34px rgba(0,0,0,.5);}
+.planfig{margin:0 0 4px;}
+.figcap{display:block;margin-bottom:8px;font-family:var(--mono);font-size:9px;
+  letter-spacing:.12em;text-transform:uppercase;color:var(--ink-mute);}
+.planfig .brd{height:auto;}
+/* extension lines tie the fold-out figure back to the slot it came from */
+.extlines{display:flex;justify-content:space-between;padding:0 80px;height:22px;margin-bottom:10px;}
+.extlines i{width:1px;background:repeating-linear-gradient(180deg,#5f5b53 0 4px,transparent 4px 8px);}
+
+@media (prefers-reduced-motion:reduce){
+  .deck,.deck .plate,.scr{transition:none !important;}
+}

@@ -27,46 +27,9 @@
 import { esc } from "./widgets";
 import { CLUSTER } from "./snapshot";
 
-// ------------------------------------------------------------------ drawing kit
+import { ic, pad, screws, silk, trace, val } from "./schematic";
 
 const S = (x: number): string => x.toFixed(1);
-
-/** Silkscreen: the legend printed on the board itself. */
-function silk(x: number, y: number, s: string, anchor: "start" | "middle" | "end" = "start"): string {
-	return `<text class="silk" x="${x}" y="${y}" text-anchor="${anchor}">${esc(s)}</text>`;
-}
-
-/** A value read off the machine, in the readout face. */
-function val(x: number, y: number, s: string, anchor: "start" | "middle" | "end" = "start"): string {
-	return `<text class="sval" x="${x}" y="${y}" text-anchor="${anchor}">${esc(s)}</text>`;
-}
-
-/** A dual-in-line chip: body, notch, legs down both sides, part number on top. */
-function ic(x: number, y: number, w: number, h: number, name: string, live = false): string {
-	const legs = Math.max(2, Math.round(w / 13));
-	const pitch = w / legs;
-	const pins = Array.from({ length: legs }, (_, i) => {
-		const px = x + pitch * (i + 0.5) - 2;
-		return `<rect class="leg" x="${S(px)}" y="${S(y - 4)}" width="4" height="4"/>
-		        <rect class="leg" x="${S(px)}" y="${S(y + h)}" width="4" height="4"/>`;
-	}).join("");
-	return `
-	<g class="chip ${live ? "live" : ""}">
-		${pins}
-		<rect class="icbody" x="${x}" y="${y}" width="${w}" height="${h}" rx="1.5"/>
-		<circle class="icnotch" cx="${x + 7}" cy="${y + h / 2}" r="2.6"/>
-		${silk(x + 15, y + h / 2 + 3.4, name)}
-	</g>`;
-}
-
-/** A track on the board. Live tracks carry the accent, and nothing else does. */
-function trace(d: string, live = false, w = 2): string {
-	return `<path class="trace ${live ? "live" : ""}" d="${d}" stroke-width="${w}"/>`;
-}
-
-function pad(x: number, y: number, live = false): string {
-	return `<circle class="pad ${live ? "live" : ""}" cx="${x}" cy="${y}" r="3.4"/>`;
-}
 
 /**
  * A leader from a control on the front plate to the part that answers for it.
@@ -81,9 +44,6 @@ function leader(x1: number, y1: number, x2: number, y2: number): string {
 		<circle class="ldrring" cx="${S(x2)}" cy="${S(y2)}" r="6"/>
 	</g>`;
 }
-
-/** The two captive screws that hold a plate on — and the affordance to undo them. */
-const screws = `<i class="scr tl"></i><i class="scr tr"></i><i class="scr bl"></i><i class="scr br"></i>`;
 
 // ==========================================================================
 // a · service hatch — one bay, plate off
