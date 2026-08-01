@@ -42,7 +42,7 @@ grey. Colour reports **state**, never category — a device number is a number, 
 lamp beside it carries what is happening. The accent is spent on three things only:
 the `play` key of a running bay, the primary key of a group, and the leads. The single
 element allowed a colour of its own is the screen, because it is the only part of the
-machine that emits light.
+machine that emits light — and what it emits is amber.
 
 ## Things to try
 
