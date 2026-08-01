@@ -27,14 +27,23 @@ pnpm deploy
 ```
 
 ## Design Options
-`/concepts.html` (`landing/concepts.html`) holds four studies of the cluster as a **retro
-computer system** rather than audio gear — a machine room of tape units, a minicomputer
-front panel, a process-control desk, and a desk micro. All four draw the same cluster
-snapshot so they can be compared; none is wired to the simulator yet.
+`/concepts.html` (`landing/concepts.html`) explores the cluster as a **retro computer
+system** rather than audio gear. Two families of study, both drawing the same fixed
+cluster snapshot (`src/snapshot.ts`); neither is wired to the simulator yet.
+
+- **same rack, no audio** — the existing rack layout, cables and cassettes kept exactly
+  as they are, with only the audio parts replaced by the parts of a tape-driven home
+  micro (serial bus devices, DIN sockets, datasette keys, a paddle, a blue screen).
+  Three skins over one identical layout: `system 64` (words and parts only), `two-tone`
+  (dark case, C64 screens and keycaps) and `breadbin` (the full putty case).
+- **four machines that start over** — a machine room of tape units, a minicomputer front
+  panel, a process-control desk, and a desk micro.
 
 ## Project Structure
 - `landing/` — Landing page application (Vite + TypeScript + Webernetes + AmbientCSS)
   - `src/widgets.ts` — the shared Braun parts (keys, knobs, switches, lamps, meters)
-  - `src/concepts.ts` · `src/concepts.css` — the design-option studies
+  - `src/snapshot.ts` — the fixed cluster state every study draws
+  - `src/norack.ts` · `src/norack.css` — the same rack, re-parted, in three skins
+  - `src/concepts.ts` · `src/concepts.css` — the four start-over studies
 - `wrangler.toml` — Cloudflare Pages deployment configuration
 - `pnpm-workspace.yaml` — Workspace package configuration
