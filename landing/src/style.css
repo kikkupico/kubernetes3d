@@ -455,6 +455,9 @@ h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-si
 .amb-groove{background-color:var(--panel-groove);}
 
 .apphead .headctl{display:flex;align-items:center;gap:10px;}
+.apphead .headlink{font-family:var(--mono);font-size:10px;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--ink-mute);text-decoration:none;padding:10px 4px;}
+.apphead .headlink:hover{color:var(--accent);}
 
 @media (prefers-reduced-motion:reduce){
   .blink,.fan,.platter.spin,.rolling .reel::after,

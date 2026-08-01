@@ -26,7 +26,15 @@ pnpm deploy
 # or: npm run deploy
 ```
 
+## Design Options
+`/concepts.html` (`landing/concepts.html`) holds four studies of the cluster as a **retro
+computer system** rather than audio gear — a machine room of tape units, a minicomputer
+front panel, a process-control desk, and a desk micro. All four draw the same cluster
+snapshot so they can be compared; none is wired to the simulator yet.
+
 ## Project Structure
 - `landing/` — Landing page application (Vite + TypeScript + Webernetes + AmbientCSS)
+  - `src/widgets.ts` — the shared Braun parts (keys, knobs, switches, lamps, meters)
+  - `src/concepts.ts` · `src/concepts.css` — the design-option studies
 - `wrangler.toml` — Cloudflare Pages deployment configuration
 - `pnpm-workspace.yaml` — Workspace package configuration

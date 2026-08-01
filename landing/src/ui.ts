@@ -1,5 +1,6 @@
 import type { Sim, PulseInfo, PodUiState } from "./sim";
 import { presets } from "./manifests";
+import { btn, esc, knobHtml, led, mdot, rocker, seg } from "./widgets";
 
 interface Cable {
 	key: string;
@@ -48,7 +49,6 @@ const slotMaps = new Map<string, Array<SlotEntry | null>>();
 const podFirstSeen = new Map<string, number>();
 
 const $ = (id: string) => document.getElementById(id)!;
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 /** "web-657f695b77-xk2p9" → "web·xk2p9" — the RS hash is noise, the suffix is the pod's identity. */
 function short(name: string): string {
@@ -69,109 +69,6 @@ function hashOf(s: string): number {
 	let h = 0;
 	for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
 	return Math.abs(h);
-}
-
-// ============================================================ Braun widgets
-//
-// Thin builders over @ambientcss/css + @ambientcss/components. The physical
-// lighting is the library's; the industrial design (matte aluminium, one
-// accent, smooth knobs, honest readouts, no faux ornament) is ours.
-
-const LED_COLOR: Record<string, string> = { g: "var(--ok)", a: "var(--warn)", r: "var(--crit)" };
-const SEG_COLOR: Record<string, string> = { g: "var(--ink-dim)", a: "var(--warn)", r: "var(--crit)" };
-
-/** `.amb-led`, coloured via --amb-led-color; state string like "g" / "a blink" / "". */
-function led(state: string): string {
-	const parts = state.trim().split(/\s+/).filter(Boolean);
-	const colorKey = parts.find((p) => p in LED_COLOR);
-	const blink = parts.includes("blink");
-	const style = colorKey ? ` style="--amb-led-color:${LED_COLOR[colorKey]}"` : "";
-	const cls = ["amb-led", colorKey ? "" : "amb-led-off", blink ? "blink" : ""].filter(Boolean).join(" ");
-	return `<span class="${cls}"${style}></span>`;
-}
-
-/** A named status dot for a unit header. Pass a colour token, or "off". */
-function mdot(colorVar: string, extraStyle = ""): string {
-	if (colorVar === "off") return `<span class="mdot amb-led amb-led-off" style="${extraStyle}"></span>`;
-	return `<span class="mdot amb-led" style="--amb-led-color:${colorVar};${extraStyle}"></span>`;
-}
-
-/** One meter segment. */
-function seg(on: boolean, level: "g" | "a" | "r" = "g"): string {
-	return on
-		? `<span class="hseg amb-led" style="--amb-led-color:${SEG_COLOR[level]}"></span>`
-		: `<span class="hseg amb-led-off"></span>`;
-}
-
-interface BtnOpts {
-	act?: string;
-	disabled?: boolean;
-	accent?: boolean;
-	on?: boolean;
-	tiny?: boolean;
-	title?: string;
-	ariaLabel?: string;
-	ariaPressed?: boolean;
-	style?: string;
-	extraCls?: string;
-}
-
-/** `.amb-button`: a chamfered key cap seated in a shallow well (Braun key). */
-function btn(inner: string, opts: BtnOpts = {}): string {
-	const cls = [
-		"amb-button",
-		"amb-groove",
-		"te-btn",
-		opts.tiny && "te-tiny",
-		opts.accent && "te-accent",
-		opts.on && "is-on",
-		opts.extraCls,
-	]
-		.filter(Boolean)
-		.join(" ");
-	const attrs = [
-		opts.act ? `data-act="${esc(opts.act)}"` : "",
-		opts.disabled ? "disabled" : "",
-		opts.title ? `title="${esc(opts.title)}"` : "",
-		opts.ariaLabel ? `aria-label="${esc(opts.ariaLabel)}"` : "",
-		opts.ariaPressed !== undefined ? `aria-pressed="${opts.ariaPressed}"` : "",
-		opts.style ? `style="${opts.style}"` : "",
-	]
-		.filter(Boolean)
-		.join(" ");
-	return `<button class="${cls}" type="button" ${attrs}><span class="amb-button-cap ambient amb-chamfer amb-surface">${inner}</span></button>`;
-}
-
-/** `.amb-switch`: a Braun slide switch (pill glides in a recessed track). */
-function rocker(on: boolean, act: string, labelOn: string, labelOff: string, ariaLabel: string): string {
-	const cls = ["amb-switch", "te-rocker", "ambx-switch-sm", on && "amb-switch-on"].filter(Boolean).join(" ");
-	return `
-	<button class="${cls}" type="button" role="switch" aria-checked="${on}" aria-label="${esc(ariaLabel)}" data-act="${esc(act)}">
-		<span class="amb-switch-track amb-groove"><span class="amb-switch-pill ambient amb-fillet amb-surface-convex"></span></span>
-		<span class="io">${on ? labelOn : labelOff}</span>
-	</button>`;
-}
-
-interface KnobOpts {
-	value: number;
-	min: number;
-	max: number;
-	act: string;
-	ariaLabel: string;
-	size: "mid" | "sml";
-}
-
-/** `.amb-knob` reduced to a smooth machined disc with one fine indicator line. */
-function knobHtml(opts: KnobOpts): string {
-	const rotation = ((opts.value - opts.min) / (opts.max - opts.min || 1)) * 270 - 135;
-	const size = opts.size === "mid" ? "mid" : "sml";
-	return `
-	<div class="amb-knob knob ${size} drag" data-knob="${esc(opts.act)}" role="slider" aria-label="${esc(opts.ariaLabel)}" aria-valuemin="${opts.min}" aria-valuemax="${opts.max}" aria-valuenow="${opts.value}" tabindex="0">
-		<span class="amb-knob-body ambient amb-thickness-2 amb-surface"></span>
-		<div class="amb-knob-face amb-mat-shiny" style="transform:rotate(${rotation}deg);">
-			<span class="amb-knob-indicator-line"></span>
-		</div>
-	</div>`;
 }
 
 // ============================================================ pod slots
