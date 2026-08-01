@@ -29,10 +29,10 @@
   --hair:rgba(255,255,255,.10);
 
   /* The screen is the only part of the machine that emits light, so it is the
-     only part allowed a colour of its own: the tape-micro blue, pulled to the
-     chroma of the charcoal it sits in. */
-  --screen-bg:#2b2a52; --screen-ink:#8e88cf; --screen-dim:#5d5896;
-  --screen-acc:#c5bd85; --screen-err:#cf8f7e; --screen-border:#4a447c;
+     only part allowed a colour of its own — and what it emits is amber, on a
+     well nearly as dark as the case. */
+  --screen-bg:#161410; --screen-ink:#d0ac63; --screen-dim:#8a7a52;
+  --screen-acc:#e79a4e; --screen-err:#e18466;
 
   --panel-s:#2b2926; --panel-sd:#211f1c; --panel-sl:#322f2b; --panel-groove:#1e1c19;
 
@@ -307,7 +307,7 @@ h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-si
   box-shadow:inset 0 1px 3px rgba(0,0,0,.6);
   font-family:var(--mono);font-size:10px;line-height:1.62;font-variant-numeric:tabular-nums;
   overflow:hidden;white-space:pre;}
-.biglcd .dim{color:var(--screen-dim);} .biglcd .err{color:#e18466;}
+.biglcd .dim{color:var(--screen-dim);} .biglcd .err{color:var(--screen-err);}
 
 /* ---------- rear blocks ---------- */
 .rblock{border-radius:5px;padding:10px 12px;position:relative;display:flex;flex-direction:column;gap:9px;}
@@ -408,8 +408,8 @@ h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-si
 .slots + .lbl{font-size:9.5px;letter-spacing:.05em;text-transform:none;font-weight:400;}
 
 /* ---------- honest: a screen with nothing on it is not lit ---------- */
-.lcd.off,.deck.empty .clcd{background:#161410;color:var(--ink-mute);
-  box-shadow:inset 0 1px 2px rgba(0,0,0,.6);}
+.lcd.off,.deck.empty .clcd{background:#121110;color:#4e4a43;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.5);}
 
 /* ---------- honest: colour reports state, never category ----------
    the bay caption says what the transport is doing; only a fault is coloured */
