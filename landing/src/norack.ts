@@ -14,7 +14,7 @@
 // port, a blue screen — and the same furniture reads as a home computer
 // system instead of a studio rack.
 //
-// Three skins, one layout. The skins differ only in material, so switching
+// Four skins, one layout. The skins differ only in material, so switching
 // between them is the argument: the metaphor is carried by the parts and the
 // words, not by the grid.
 // ==========================================================================
@@ -78,7 +78,26 @@ const SKINS: Skin[] = [
 			"Beige plastic is a joke that can wear out, and it fights the rest of the site.",
 		],
 	},
+	{
+		id: "atelier",
+		name: "d · atelier",
+		line: "the breadbin's commitment, Rams's rules, charcoal palette",
+		note:
+			"The breadbin's idea — one material, the whole object committed to it — held to the Braun rules and moved back into the charcoal atelier. The case, the bays, the keycaps and the cassette shells are all the same graphite, differing only in how they are lit. Colour-coding goes: the device numbers are numbers, not a legend. The rainbow badge goes, for an engraved wordmark. Every radius is 2px, every legend is one size in one grey. The accent appears on exactly three things — the play key of a running bay, the load key, and the leads. The one element allowed a colour of its own is the screen, because it is the only part that emits light.",
+		keeps: [
+			"Everything the beige version got right — one machine, one material, dark bays cut into a light-lit case — with none of the costume.",
+			"It belongs to the rest of the site instead of visiting it, so it can ship without a second palette.",
+			"Quiet enough that the lit parts mean something: an orange key is a running pod and nothing else is orange.",
+		],
+		risks: [
+			"Restraint reads as “unfinished” until you look twice; the machine no longer announces itself.",
+			"It is the least funny of the four, and the tape-micro reading now rests entirely on the parts and the screen.",
+		],
+	},
 ];
+
+/** The skin the section opens on. */
+const DEFAULT_SKIN = SKINS[3];
 
 // ------------------------------------------------------------------ parts
 
@@ -153,7 +172,7 @@ function tapeLibrary(): string {
 	<div class="nr-lib">
 		<div class="panel ambient amb-surface amb-chamfer amb-elevation-1">
 			<div class="u-head">
-				<div class="u-name">${mdot("var(--accent)")}<span class="name">tape library</span></div>
+				<div class="u-name">${mdot("var(--ink-mute)")}<span class="name">tape library</span></div>
 				<span class="subname">registry</span>
 			</div>
 			<div class="hair"></div>
@@ -202,7 +221,7 @@ function consoleUnit(): string {
 	<div class="nr-con">
 		<div class="panel ambient amb-surface amb-chamfer amb-elevation-1">
 			<div class="u-head">
-				<div class="u-name">${mdot("var(--accent)")}<span class="name">console</span></div>
+				<div class="u-name">${mdot("var(--ink-mute)")}<span class="name">console</span></div>
 				<span class="subname">keyboard &amp; screen · not part of the cluster</span>
 				<div class="hg" style="margin-left:auto;gap:8px;">
 					${btn("freeze clock", { tiny: true })}
@@ -310,13 +329,13 @@ function unitServices(): string {
 		.join("");
 	const head = `
 		<div class="hg" style="margin-left:auto;gap:14px;">
-			<span class="cap" style="color:var(--accent);">web-svc :80 · dev 8–11</span>
-			<span class="cap" style="color:var(--steel);">api-svc :8080 · dev 12–14</span>
+			<span class="cap capweb">web-svc :80 · dev 8–11</span>
+			<span class="cap capapi">api-svc :8080 · dev 12–14</span>
 		</div>`;
 	const body = `
 		<div class="hg" style="align-items:stretch;gap:8px;">
 			<div class="devrow">${bays}</div>
-			<div style="flex:1;display:flex;flex-direction:column;gap:7px;justify-content:center;min-width:0;">
+			<div class="svcread" style="flex:1;display:flex;flex-direction:column;gap:7px;justify-content:center;min-width:0;">
 				<div class="scr">last answered <span class="dim">·</span> ${esc(short(web[0].name))}</div>
 				<div class="scr"><span class="dim">clusterip</span> 10.96.0.1</div>
 			</div>
@@ -327,7 +346,7 @@ function unitServices(): string {
 			</div>
 		</div>`;
 	return unitShell({
-		dot: "var(--accent)",
+		dot: "var(--ok)",
 		name: "services",
 		sub: "serial bus · every endpoint is a device number",
 		head,
@@ -372,7 +391,7 @@ function bayHtml(node: Node, idx: number, pod: Pod | undefined, cached: string |
 		<div class="bay seated amb-surface-darker amb-groove">
 			<div class="bhead"><span class="bno">bay ${idx + 1}</span><span class="bst">seated</span>${counter(0)}</div>
 			<div class="bwin">${cassette(cached, false)}</div>
-			<div class="brow">${led("")}<div class="scr bscr">seated · not loaded</div>${miniBar(0)}${din(`nr-pod-cache-${node.name}-${idx}`, "s")}</div>
+			<div class="brow">${led("")}<div class="scr bscr">not loaded</div>${miniBar(0)}${din(`nr-pod-cache-${node.name}-${idx}`, "s")}</div>
 			${tapeKeys(false, true)}
 		</div>`;
 	}
@@ -508,8 +527,8 @@ const MAPPING: Array<[string, string]> = [
 
 export function noAudioSection(): string {
 	const picker = SKINS.map(
-		(s, i) =>
-			`<button class="skinbtn ${i === 1 ? "on" : ""}" type="button" data-skin="${s.id}"><span class="sn">${esc(s.name)}</span><span class="sl">${esc(s.line)}</span></button>`,
+		(s) =>
+			`<button class="skinbtn ${s.id === DEFAULT_SKIN.id ? "on" : ""}" type="button" data-skin="${s.id}"><span class="sn">${esc(s.name)}</span><span class="sl">${esc(s.line)}</span></button>`,
 	).join("");
 	const rows = MAPPING.map(
 		([k, v]) => `<div class="mrow"><span class="mk">${esc(k)}</span><span class="mv">${esc(v)}</span></div>`,
@@ -524,7 +543,7 @@ export function noAudioSection(): string {
 				<p class="famline">
 					The layout, the cables and the tapes are kept exactly as they are. Only the parts that
 					made it read as studio gear are replaced — with the parts of a tape-driven home micro.
-					Three materials over one identical layout; switch between them.
+					Four materials over one identical layout; switch between them.
 				</p>
 			</div>
 			<div class="famnote" id="skinnote"></div>
@@ -533,8 +552,9 @@ export function noAudioSection(): string {
 		<div class="skinpick" id="skinpick">${picker}</div>
 
 		<div class="optstage">
-			<div class="norack skin-twotone" id="norack">
+			<div class="norack skin-${DEFAULT_SKIN.id}" id="norack">
 				<div class="nr-badge"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+				<span class="nr-wordmark">kubernetes3d 64</span>
 				<div class="nr-shelf">${tapeLibrary()}${consoleUnit()}</div>
 				<div class="nr-face" id="nr-face">
 					<div class="rails left"></div><div class="rails right"></div>
@@ -563,7 +583,7 @@ export function noAudioSection(): string {
 
 function applySkin(id: string): void {
 	const root = document.getElementById("norack");
-	const skin = SKINS.find((s) => s.id === id) ?? SKINS[1];
+	const skin = SKINS.find((s) => s.id === id) ?? DEFAULT_SKIN;
 	if (root) root.className = `norack skin-${skin.id}`;
 	for (const b of document.querySelectorAll<HTMLElement>(".skinbtn")) {
 		b.classList.toggle("on", b.dataset.skin === skin.id);
@@ -581,7 +601,7 @@ function applySkin(id: string): void {
 }
 
 export function mountNoAudioRack(): void {
-	applySkin("twotone");
+	applySkin(DEFAULT_SKIN.id);
 	document.getElementById("skinpick")?.addEventListener("click", (e) => {
 		const b = (e.target as HTMLElement).closest<HTMLElement>(".skinbtn");
 		if (b?.dataset.skin) applySkin(b.dataset.skin);
