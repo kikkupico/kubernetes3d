@@ -422,3 +422,11 @@
   .reel3.spin::after,.drum::before,.drive.fault .headstack,
   .ann.lit.crit,.crtline .curs,.disc.busy .shutter{animation:none !important;}
 }
+
+/* ---------- the divider between the two families of study ---------- */
+.familysplit{max-width:var(--machine-w);margin:0 auto 44px;display:flex;align-items:center;gap:18px;}
+.familysplit::before,.familysplit::after{content:"";flex:1;height:1px;background:var(--hair);}
+.familysplit span{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-mute);white-space:nowrap;}
+.jump.lead .jn{color:var(--ink-mute);}
+.jump.lead{box-shadow:inset 0 0 0 1.5px rgba(224,97,31,.4);}
