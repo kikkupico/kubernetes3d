@@ -28,6 +28,16 @@ pnpm dev
 - **Every wire is a network connection.** Ready pods are cabled from their device
   socket on the bus down to the bay they live in — orange for web, steel for api —
   and requests travel those leads as pulses of light. Unready pods hang unwired.
+- **The plates come off.** Two captive screws on a bay: undo them and the plate
+  lifts away in place, the bay widens to make room, and behind it is the pod —
+  the sandbox holding the network namespace, the container and its rootfs
+  layers, the cgroup clamped around it, volumes mounted in from outside, the
+  veth that gives it an address, and the readiness probe wired to the backoff
+  timer. One bay at a time, so the rack never turns into a workshop bench. The
+  services unit pulls forward on its runners instead, and folds its board out
+  above as a plan: kube-proxy's nat table drawn as the crossbar it is, with a
+  contact at every service × endpoint crossing, closed only where the endpoint
+  is ready.
 - **Flip the machine** for the back, which is the one place the metaphor is switched
   off: etcd raft heartbeat, kube-apiserver watches, kube-proxy's live nat table,
   per-node kubelet / containerd / CNI blocks with real pod CIDRs, cassette ports,
@@ -79,9 +89,11 @@ machine that emits light — and what it emits is amber.
 - `concepts.html` + `src/concepts.ts` / `src/norack.ts` — the design studies the
   current direction was chosen from. Frozen on purpose: they are a record of the
   options, so they do not follow the app.
-- `src/panels.ts` — the open studies: what a panel reveals when it comes off.
-  Three gestures (service hatch, x-ray, slide-out) over three sets of internals
-  (a pod, the control plane board, the routing table). Not built yet.
+- `src/schematic.ts` — the vocabulary for anything behind a plate: substrate,
+  traces, chips, pads, silkscreen. Shared by the app and the studies.
+- `src/panels.ts` — the studies the two built gestures were chosen from. The
+  third (x-ray, the control plane board) is drawn but deliberately not built:
+  it shows no mechanism, and the control plane has none to show.
 
 Design lineage: four hardware directions → Eurorack hybrid → vertical rack → Braun
 charcoal skin → a tape-driven computer (the audio metaphor dropped, the layout kept).
