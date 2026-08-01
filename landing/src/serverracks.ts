@@ -7,31 +7,345 @@
 // actually one machine, and here it is a whole rack, which promotes a pod from
 // a process to a box you can put your hands on.
 //
-// That single move is what the family is for. If a pod is a server then racking
-// one is scheduling, a rack's free U is allocatable capacity, the top-of-rack
-// switch is the node's network, and the PDU is the thing that kills everything
-// above it when it trips.
+// Two rules make the family carry information rather than merely look like a
+// datacentre:
 //
-// Four concepts, and they are four zoom levels of one datacentre rather than
-// four different ideas. Each level answers a different question:
+//   1. Every server is already in the rack. Hardware does not appear when you
+//      schedule; capacity is bolted in, powered down and waiting. Scheduling a
+//      pod is picking one of those machines and pressing its power button, so
+//      an unscheduled pod is a boot request with no server against its name.
+//      That makes allocatable capacity countable, cordon mean "no more
+//      power-ons in this rack", and drain mean "shut these down".
 //
-//   a · the floor    plan, the whole hall     where should this pod go?
-//   b · the row      front elevation          what is the cluster doing?
-//   c · one rack     elevation, wired         what is a node made of?
-//   d · one server   plan, lid off            what is a pod made of?
+//   2. Every cable is a dependency, and it is drawn. The link to the top-of-
+//      rack switch is the pod network; the lead to the array is a bound volume;
+//      the uplink is the road back to the control plane; the power lead is on
+//      every server whether it is running or not. A machine that is off has
+//      power and no link, which is exactly what "not scheduled" means.
+//
+// Five concepts: four zoom levels of one hall, and the one thing that actually
+// happens in it.
 // ==========================================================================
 
 import { esc } from "./widgets";
 import { CLUSTER, type Node, type Pod, short } from "./snapshot";
 import { ic, pad, silk, trace, val } from "./schematic";
 
-const U_PER_RACK = 8; // pod positions; the switch and the pdu sit outside them
+/** Servers bolted into every rack. Capacity is hardware, present whether used or not. */
+const SERVERS_PER_RACK = 8;
 
 /** Which zone a rack stands in. Two rows, so spread is something you can see. */
 const ZONE: Record<string, string> = { "node-a": "eu-1a", "node-b": "eu-1a", "node-c": "eu-1b" };
 
-const stateCls = (p: Pod): string =>
-	p.state === "ready" ? "up" : p.state === "crashloop" ? "fault" : p.state === "creating" ? "boot" : "wait";
+type SrvState = "up" | "boot" | "fault" | "off";
+
+const srvState = (p: Pod | undefined): SrvState =>
+	!p ? "off" : p.state === "ready" ? "up" : p.state === "crashloop" ? "fault" : "boot";
+
+/** The asset tag on a machine with nothing running on it. It is still a machine. */
+const assetTag = (node: string, u: number): string => `srv-${node.replace("node-", "")}${String(u).padStart(2, "0")}`;
+
+const PV_PORT: Record<string, string> = { "pv-web-logs": "arr-0", "pv-api-cache": "arr-1" };
+
+// ==========================================================================
+// the rack, and the things either end of a row
+// ==========================================================================
+
+/**
+ * One 1U server. It is always here — bezel, drive bays, lamps, and the three
+ * ports every server has on it. What changes is whether it is switched on.
+ */
+function serverHtml(pfx: string, node: string, i: number, p: Pod | undefined): string {
+	const u = SERVERS_PER_RACK - i;
+	const st = srvState(p);
+	const id = `${pfx}-${node}-${i}`;
+	return `
+	<div class="ru">
+		<span class="ulab">${u}</span>
+		<div class="srv ${st}" title="${p ? esc(p.name) : `${assetTag(node, u)} · racked, powered off`}">
+			<i class="ear l"></i>
+			<div class="bays"><i></i><i></i></div>
+			<div class="srvface">
+				<span class="sname">${p ? esc(short(p.name)) : assetTag(node, u)}</span>
+				<span class="simg">${p ? esc(p.image) : "powered off · no pod"}</span>
+			</div>
+			<div class="lamps"><i class="pwr"></i><i class="st"></i></div>
+			<div class="ports3">
+				<i class="pt nic" id="nic-${id}"></i>
+				${p?.pv ? `<i class="pt san" id="san-${id}"></i>` : `<i class="pt none"></i>`}
+				<i class="pt pw" id="pwr-${id}"></i>
+			</div>
+			<i class="ear r"></i>
+		</div>
+	</div>`;
+}
+
+function rackHtml(pfx: string, node: Node, opts: { detail?: boolean } = {}): string {
+	const units = Array.from({ length: SERVERS_PER_RACK }, (_, i) => serverHtml(pfx, node.name, i, node.pods[i])).join("");
+	const ports = Array.from({ length: SERVERS_PER_RACK }, (_, i) => {
+		const st = srvState(node.pods[i]);
+		return `<i class="${st === "up" ? "on" : st === "off" ? "" : "amber"}" id="tor-${pfx}-${node.name}-${i}"></i>`;
+	}).join("");
+	const outlets = Array.from(
+		{ length: SERVERS_PER_RACK },
+		(_, i) => `<i class="${node.pods[i] ? "on" : ""}" id="out-${pfx}-${node.name}-${i}"></i>`,
+	).join("");
+	const on = node.pods.length;
+	// an idle machine still draws; a working one draws a great deal more
+	const draw = (SERVERS_PER_RACK - on) * 12 + on * 190;
+	return `
+	<div class="rack ${opts.detail ? "detail" : ""}" data-node="${esc(node.name)}">
+		<div class="rkhead">
+			<span class="rknm">${esc(node.name)}</span>
+			<span class="rkz">${esc(ZONE[node.name] ?? "—")}</span>
+		</div>
+		<div class="rkbody">
+			<div class="rkpost l"></div>
+			<div class="rkstack">
+				<div class="tor">
+					<span class="torname">tor</span>
+					<div class="ports">${ports}</div>
+					<i class="uplinkport" id="up-${pfx}-${node.name}"></i>
+				</div>
+				${units}
+				<div class="rkpdu">
+					<span class="pdunm">pdu</span>
+					<div class="outlets">${outlets}</div>
+					<span class="pduval">${draw}w</span>
+				</div>
+			</div>
+			<div class="rkpost r"></div>
+			<div class="rkmgr"></div>
+		</div>
+		<div class="rkfoot">
+			<span>${on}/${SERVERS_PER_RACK} powered</span>
+			<span>${SERVERS_PER_RACK - on} idle, ready to boot</span>
+		</div>
+	</div>`;
+}
+
+/** The control plane is a rack like any other, and everything answers to it. */
+function controlRackHtml(): string {
+	const units = ["cp-0", "cp-1", "cp-2"]
+		.map(
+			(n, i) => `
+		<div class="ru">
+			<span class="ulab">${3 - i}</span>
+			<div class="srv up" title="${esc(n)} · apiserver + etcd">
+				<i class="ear l"></i>
+				<div class="bays"><i></i><i></i></div>
+				<div class="srvface"><span class="sname">${esc(n)}</span><span class="simg">apiserver · etcd</span></div>
+				<div class="lamps"><i class="pwr"></i><i class="st"></i></div>
+				<div class="ports3"><i class="pt nic"></i><i class="pt none"></i><i class="pt pw"></i></div>
+				<i class="ear r"></i>
+			</div>
+		</div>`,
+		)
+		.join("");
+	return `
+	<div class="rack cprack">
+		<div class="rkhead"><span class="rknm">control</span><span class="rkz">eu-1a</span></div>
+		<div class="rkbody">
+			<div class="rkpost l"></div>
+			<div class="rkstack">
+				<div class="tor"><span class="torname">spine</span><div class="ports"><i class="on" id="spine-row"></i><i class="on"></i><i class="on"></i></div></div>
+				${units}
+				<div class="rkpdu"><span class="pdunm">pdu</span><div class="outlets"><i class="on"></i><i class="on"></i><i class="on"></i></div><span class="pduval">640w</span></div>
+			</div>
+			<div class="rkpost r"></div>
+			<div class="rkmgr"></div>
+		</div>
+		<div class="rkfoot"><span>3/3 powered</span><span>quorum</span></div>
+	</div>`;
+}
+
+/** Storage is not inside a node, and drawing it inside one would be a lie. */
+function storageShelfHtml(): string {
+	return `
+	<div class="shelf">
+		<div class="rkhead"><span class="rknm">array</span><span class="rkz">csi</span></div>
+		<div class="shelfbody">
+			<div class="disks">${Array.from({ length: 12 }, (_, i) => `<i class="${i < 7 ? "on" : ""}"></i>`).join("")}</div>
+			<span class="shelflab">spindles</span>
+			<div class="pvs">
+				<span class="pvrow"><i class="pt san" id="arr-0"></i>pv-web-logs</span>
+				<span class="pvrow"><i class="pt san" id="arr-1"></i>pv-api-cache</span>
+			</div>
+		</div>
+		<div class="rkfoot"><span>2 bound</span><span>rwo</span></div>
+	</div>`;
+}
+
+// ==========================================================================
+// b · the row — everything racked, everything cabled
+// ==========================================================================
+
+function conceptRow(): string {
+	const idle = CLUSTER.nodes.reduce((n, x) => n + (SERVERS_PER_RACK - x.pods.length), 0);
+	return `
+	<div class="pstage">
+		<div class="bootq">
+			<span class="bqlab">boot requests</span>
+			${CLUSTER.pending.map((p) => `<span class="bq"><i></i>${esc(short(p.name))} · ${esc(p.image)}</span>`).join("")}
+			<span class="bqnote">no server assigned yet · ${idle} idle machines could take it</span>
+		</div>
+
+		<div class="dcrow" id="dcrow">
+			${controlRackHtml()}
+			${CLUSTER.nodes.map((n) => rackHtml("row", n)).join("")}
+			${storageShelfHtml()}
+			<svg class="rowcab" id="rowcab" aria-hidden="true"></svg>
+		</div>
+
+		<div class="cablekey">
+			<span><i class="k net"></i>pod network · server ↔ top of rack</span>
+			<span><i class="k san"></i>bound volume · server ↔ array, along the tray</span>
+			<span><i class="k api"></i>uplink · rack ↔ control plane</span>
+			<span><i class="k pw"></i>power · every server, running or not</span>
+		</div>
+
+		<p class="stagenote">
+			Every server is already bolted in. Capacity does not appear when you schedule — it
+			is here, powered down, waiting, which is why an idle rack still costs money and why
+			cordon means “no more power-ons in this one”. Scheduling is choosing a machine and
+			pressing its button, so an unscheduled pod is a boot request with nothing against
+			its name yet. And every cable is a dependency you can follow: the link to the switch
+			is the pod network, the lead out along the tray is a bound volume, the uplink is the
+			road back to the control plane, and the power lead is on every machine — because
+			switched off is not the same as unplugged.
+		</p>
+	</div>`;
+}
+
+// ==========================================================================
+// c · one rack — close enough to follow a single lead
+// ==========================================================================
+
+function conceptRack(): string {
+	const node = CLUSTER.nodes[0];
+	const rows = Array.from({ length: SERVERS_PER_RACK }, (_, i) => {
+		const p = node.pods[i];
+		const u = SERVERS_PER_RACK - i;
+		const st = srvState(p);
+		const label = { up: "running", boot: "booting", fault: "fault", off: "off" }[st];
+		return `
+		<div class="wrow ${st}">
+			<span class="wu">u${u}</span>
+			<span class="wname">${p ? esc(short(p.name)) : assetTag(node.name, u)}</span>
+			<span class="wstate">${label}</span>
+			<span class="wnet">${p ? `tor ${i + 1}` : `<span class="dim">link down</span>`}</span>
+			<span class="wsan">${p?.pv ? esc(p.pv) : `<span class="dim">—</span>`}</span>
+			<span class="wpwr">${p ? "190w" : "12w"}</span>
+		</div>`;
+	}).join("");
+	return `
+	<div class="pstage">
+		<div class="onerack" id="onerack">
+			${rackHtml("rack", node, { detail: true })}
+			<div class="offstage">
+				<i class="pt san" id="arr-out"></i>
+				<span>to the array<br>elsewhere in the hall</span>
+			</div>
+			<div class="wiring">
+				<span class="wtitle">every server in node-a, and what it is connected to</span>
+				<div class="wtable">
+					<div class="whead"><span>u</span><span>server</span><span>state</span><span>network</span><span>storage</span><span>draw</span></div>
+					${rows}
+				</div>
+				<p class="wnote">
+					Three cables leave every server and each one is a different Kubernetes fact.
+					The link to the top-of-rack switch is the pod network, and it is down on the
+					machines that are off — a powered-down server is still racked, still plugged
+					in, still drawing its idle watts, and simply not in the cluster's data path.
+					The lead to the array is a bound volume, and most servers do not have one,
+					which is the honest picture: storage is the exception. The power lead is on
+					every machine, because the PDU does not care whether Kubernetes has scheduled
+					anything.
+				</p>
+			</div>
+			<svg class="rowcab" id="rackcab" aria-hidden="true"></svg>
+		</div>
+	</div>`;
+}
+
+// ==========================================================================
+// d · the boot — scheduling, in the only terms this family has
+// ==========================================================================
+
+function conceptBoot(): string {
+	const steps: Array<{ st: SrvState; cap: string; k8s: string; note: string; name: string; sub: string }> = [
+		{
+			st: "off",
+			cap: "off",
+			k8s: "pending",
+			name: "srv-a06",
+			sub: "powered off",
+			note: "Racked, plugged in, drawing 12W and doing nothing. The scheduler has not picked it.",
+		},
+		{
+			st: "boot",
+			cap: "power on",
+			k8s: "scheduled",
+			name: "srv-a06",
+			sub: "posting",
+			note: "The button is pressed. spec.nodeName is set, and it is this machine's problem now.",
+		},
+		{
+			st: "boot",
+			cap: "link up",
+			k8s: "sandbox",
+			name: "web·xk2p9",
+			sub: "10.244.0.7",
+			note: "The NIC negotiates, the switch port comes up, and the machine has an address.",
+		},
+		{
+			st: "boot",
+			cap: "loading",
+			k8s: "pulling",
+			name: "web·xk2p9",
+			sub: "web:1.27",
+			note: "Reading from disk. The image comes down and the container starts.",
+		},
+		{
+			st: "up",
+			cap: "up",
+			k8s: "ready 1/1",
+			name: "web·xk2p9",
+			sub: "web:1.27",
+			note: "Serving. The switch port is green and the endpoint is in the service.",
+		},
+	];
+	return `
+	<div class="pstage">
+		<div class="bootrow">
+			${steps
+				.map(
+					(s, i) => `
+			<div class="bstep">
+				<div class="bhead"><span class="bnum">${i + 1}</span><span class="bcap">${esc(s.cap)}</span></div>
+				<div class="srv ${s.st} demo">
+					<i class="ear l"></i>
+					<div class="bays"><i></i><i></i></div>
+					<div class="srvface"><span class="sname">${esc(s.name)}</span><span class="simg">${esc(s.sub)}</span></div>
+					<div class="lamps"><i class="pwr"></i><i class="st"></i></div>
+					<i class="ear r"></i>
+				</div>
+				<span class="bk8s">${esc(s.k8s)}</span>
+				<p class="bnote">${esc(s.note)}</p>
+			</div>`,
+				)
+				.join("")}
+		</div>
+		<p class="stagenote">
+			The whole of scheduling, in the only terms this family has. Nothing is installed,
+			nothing is delivered, nothing gets racked: a machine that was already there is
+			switched on. Everything Kubernetes does to a pod between Pending and Ready has a
+			counterpart in the minute after someone presses a power button — and a
+			CrashLoopBackOff is the machine that keeps reaching step four and dropping back
+			to step one.
+		</p>
+	</div>`;
+}
 
 // ==========================================================================
 // a · the floor — the hall in plan
@@ -40,7 +354,6 @@ const stateCls = (p: Pod): string =>
 function floorSvg(): string {
 	const W = 1220;
 	const H = 470;
-	// 600mm floor tiles, which is what sets every dimension in a real hall
 	const tiles = `
 	<pattern id="tile" width="40" height="40" patternUnits="userSpaceOnUse">
 		<path class="tile" d="M40 0 V40 M0 40 H40"/>
@@ -52,240 +365,89 @@ function floorSvg(): string {
 		const w = 120;
 		const h = 88;
 		if (!node) {
-			return `
-			<g>
+			return `<g>
 				<rect class="rkplan empty" x="${x}" y="${y}" width="${w}" height="${h}" rx="2"/>
 				${silk(x + w / 2, y + h / 2 + 4, label, "middle")}
 			</g>`;
 		}
-		const cells = Array.from({ length: U_PER_RACK }, (_, i) => {
-			const p = node.pods[i];
+		// every cell is a machine that exists; the lit ones are the ones switched on
+		const cells = Array.from({ length: SERVERS_PER_RACK }, (_, i) => {
 			const cx = x + 14 + (i % 4) * 24;
 			const cy = y + 34 + Math.floor(i / 4) * 22;
-			return `<rect class="ucell ${p ? stateCls(p) : ""}" x="${cx}" y="${cy}" width="18" height="14" rx="1"/>`;
+			return `<rect class="ucell ${srvState(node.pods[i])}" x="${cx}" y="${cy}" width="18" height="14" rx="1"/>`;
 		}).join("");
-		// the front of the rack faces the cold aisle, which is the whole reason
-		// the rows are laid out in pairs
 		const front = facing === "down" ? `M${x} ${y + h} H${x + w}` : `M${x} ${y} H${x + w}`;
-		return `
-		<g>
+		return `<g>
 			<rect class="rkplan" x="${x}" y="${y}" width="${w}" height="${h}" rx="2"/>
 			<path class="rkfront" d="${front}"/>
 			${silk(x + 10, y + 22, node.name)}
-			${val(x + w - 10, y + 22, `${node.pods.length}/${U_PER_RACK}`, "end")}
+			${val(x + w - 10, y + 22, `${node.pods.length}/${SERVERS_PER_RACK}`, "end")}
 			${cells}
 		</g>`;
 	};
 
-	const rowA = [
-		rackPlan(CLUSTER.nodes[0], 260, 128, "down", ""),
-		rackPlan(CLUSTER.nodes[1], 400, 128, "down", ""),
-		rackPlan(null, 540, 128, "down", "spare"),
-	].join("");
-	const rowB = [
-		rackPlan(CLUSTER.nodes[2], 260, 292, "up", ""),
-		rackPlan(null, 400, 292, "up", "spare"),
-		rackPlan(null, 540, 292, "up", "spare"),
-	].join("");
-
-	// the cold aisle: the racks face it, and the arrows are the only reason the
-	// rows are the way round they are
-	const aisle = `
-	<rect class="aisle" x="248" y="228" width="424" height="56" rx="2"/>
-
-	${[300, 400, 500, 600].map((ax) => `<path class="air" d="M${ax} 268 V240"/><path class="air" d="M${ax} 240 l-4 6 M${ax} 240 l4 6"/>`).join("")}
-	${silk(664, 262, "cold aisle · both rows face it", "end")}`;
-
-	// spine above, one uplink per rack — and the rack in the far row has to be
-	// reached around the outside, which is exactly the cabling a hall really has
-	const spine = `
-	${ic(430, 44, 160, 30, "spine", true)}
-	${trace("M320 74 V128", true)}
-	${trace("M460 74 V128", true)}
-	${trace("M560 74 V100 H222 V336 H260", true)}
-	${silk(600, 66, "one uplink per rack")}`;
-
 	return `
 	<svg class="dcw" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
 		<defs>${tiles}</defs>
-
-		<!-- the two rows are two failure domains, and that is a scheduling input -->
 		<rect class="zone" x="240" y="112" width="440" height="120" rx="3"/>
 		${silk(240, 106, "zone eu-1a")}
 		<rect class="zone" x="240" y="280" width="440" height="120" rx="3"/>
 		${silk(240, 416, "zone eu-1b")}
 
-		${spine}
-		${rowA}
-		${aisle}
-		${rowB}
+		${ic(430, 44, 160, 30, "spine", true)}
+		${trace("M320 74 V128", true)}
+		${trace("M460 74 V128", true)}
+		${trace("M560 74 V100 H222 V336 H260", true)}
+		${silk(600, 66, "one uplink per rack")}
 
-		<!-- plant at the ends of the rows, because a hall is mostly plant -->
+		${rackPlan(CLUSTER.nodes[0], 260, 128, "down", "")}
+		${rackPlan(CLUSTER.nodes[1], 400, 128, "down", "")}
+		${rackPlan(null, 540, 128, "down", "spare")}
+
+		<rect class="aisle" x="248" y="228" width="424" height="56" rx="2"/>
+		${[300, 400, 500, 600].map((ax) => `<path class="air" d="M${ax} 268 V240"/><path class="air" d="M${ax} 240 l-4 6 M${ax} 240 l4 6"/>`).join("")}
+		${silk(664, 262, "cold aisle · both rows face it", "end")}
+
+		${rackPlan(CLUSTER.nodes[2], 260, 292, "up", "")}
+		${rackPlan(null, 400, 292, "up", "spare")}
+		${rackPlan(null, 540, 292, "up", "spare")}
+
 		<rect class="plant" x="120" y="128" width="52" height="252" rx="2"/>
 		${silk(146, 396, "crac", "middle")}
 		<rect class="plant" x="760" y="128" width="52" height="252" rx="2"/>
 		${silk(786, 396, "crac", "middle")}
 
-		<!-- and the pod nobody has found a rack for yet -->
-		<rect class="pallet" x="900" y="240" width="150" height="64" rx="2"/>
-		${silk(910, 262, "unscheduled")}
-		${val(910, 282, short(CLUSTER.pending[0].name))}
-		${silk(900, 322, "waiting for a rack with room")}
+		<!-- the array serves the whole hall, which is why it is not inside a rack -->
+		<rect class="arrplan" x="900" y="170" width="150" height="72" rx="2"/>
+		${silk(910, 192, "storage array")}
+		${val(910, 216, "2 volumes bound")}
+		${trace("M900 206 H856 V204 H812", true)}
+
+		<!-- and the pod nobody has assigned a machine to yet -->
+		<rect class="pallet" x="900" y="296" width="150" height="60" rx="2"/>
+		${silk(910, 318, "boot request")}
+		${val(910, 340, short(CLUSTER.pending[0].name))}
+		${silk(900, 374, "no server assigned")}
 	</svg>`;
 }
 
 // ==========================================================================
-// b · the row — front elevation, the way you meet a datacentre
-// ==========================================================================
-
-/** One 1U server: bezel, drive bays, ID and status lamps, an asset label. */
-function serverHtml(p: Pod | undefined, u: number): string {
-	if (!p) {
-		return `<div class="ru blank"><span class="ulab">${u}</span><i class="bl"></i></div>`;
-	}
-	return `
-	<div class="ru">
-		<span class="ulab">${u}</span>
-		<div class="srv ${stateCls(p)}">
-			<i class="ear l"></i>
-			<div class="bays"><i></i><i></i></div>
-			<div class="srvface">
-				<span class="sname">${esc(short(p.name))}</span>
-				<span class="simg">${esc(p.image)}</span>
-			</div>
-			<div class="lamps"><i class="pwr"></i><i class="st"></i></div>
-			<i class="tag"></i>
-			<i class="ear r"></i>
-		</div>
-	</div>`;
-}
-
-function rackHtml(node: Node, opts: { detail?: boolean } = {}): string {
-	const units = Array.from({ length: U_PER_RACK }, (_, i) => serverHtml(node.pods[i], U_PER_RACK - i)).join("");
-	const ports = Array.from({ length: U_PER_RACK }, (_, i) => {
-		const p = node.pods[i];
-		return `<i class="${p ? (p.state === "ready" ? "on" : "amber") : ""}"></i>`;
-	}).join("");
-	const draw = 120 + node.pods.length * 95;
-	return `
-	<div class="rack ${opts.detail ? "detail" : ""}">
-		<div class="rkhead">
-			<span class="rknm">${esc(node.name)}</span>
-			<span class="rkz">${esc(ZONE[node.name] ?? "—")}</span>
-		</div>
-		<div class="rkbody">
-			<div class="rkpost l"></div>
-			<div class="rkstack">
-				<div class="tor">
-					<span class="torname">tor · leaf</span>
-					<div class="ports">${ports}</div>
-					<span class="uplink">uplink 25g</span>
-				</div>
-				${units}
-				<div class="rkpdu">
-					<span class="pdunm">pdu</span>
-					<div class="outlets">${Array.from({ length: U_PER_RACK }, (_, i) => `<i class="${node.pods[i] ? "on" : ""}"></i>`).join("")}</div>
-					<span class="pduval">${draw}w</span>
-				</div>
-			</div>
-			<div class="rkpost r"></div>
-		</div>
-		<div class="rkfoot">
-			<span>${node.pods.length}/${U_PER_RACK} u used</span>
-			<span>${node.pods.filter((p) => p.state === "ready").length} up</span>
-		</div>
-	</div>`;
-}
-
-function conceptRow(): string {
-	return `
-	<div class="pstage">
-		<div class="dcrow">
-			${CLUSTER.nodes.map((n) => rackHtml(n)).join("")}
-			<div class="trolley">
-				<span class="trolleylab">on the trolley</span>
-				<div class="srv wait small">
-					<div class="srvface"><span class="sname">${esc(short(CLUSTER.pending[0].name))}</span><span class="simg">${esc(CLUSTER.pending[0].image)}</span></div>
-					<div class="lamps"><i class="pwr"></i><i class="st"></i></div>
-				</div>
-				<span class="trolleynote">unscheduled · no rack has taken it</span>
-			</div>
-		</div>
-		<p class="stagenote">
-			The front of a row, which is how anyone actually meets a datacentre. A pod is a
-			1U box with a name on the front, an ID lamp and a status lamp; an empty U is a
-			blanking panel, because a hole in a rack wrecks the airflow and Kubernetes has
-			the same opinion about unallocated capacity. Scheduling is the trolley: a server
-            waits in the aisle until a rack has room for it.
-		</p>
-	</div>`;
-}
-
-// ==========================================================================
-// c · one rack — what a node is made of, wired
-// ==========================================================================
-
-function conceptRack(): string {
-	const node = CLUSTER.nodes[0];
-	const rows = node.pods
-		.map(
-			(p, i) => `
-		<div class="wrow ${stateCls(p)}">
-			<span class="wu">u${U_PER_RACK - i}</span>
-			<span class="wname">${esc(short(p.name))}</span>
-			<span class="wimg">${esc(p.image)}</span>
-			<span class="wbar"><i style="width:${34 + ((i * 23) % 50)}%"></i></span>
-			<span class="wport">port ${i + 1}</span>
-			<span class="wpwr">95w</span>
-		</div>`,
-		)
-		.join("");
-	const free = U_PER_RACK - node.pods.length;
-	return `
-	<div class="pstage">
-		<div class="onerack">
-			${rackHtml(node, { detail: true })}
-			<div class="wiring">
-				<span class="wtitle">what every pod in this rack costs the node</span>
-				<div class="wtable">
-					<div class="whead"><span>u</span><span>pod</span><span>image</span><span>cpu</span><span>tor port</span><span>draw</span></div>
-					${rows}
-					<div class="wrow free"><span class="wu">—</span><span class="wname">${free} u free</span><span class="wimg">allocatable</span><span class="wbar"></span><span class="wport">${free} ports</span><span class="wpwr">—</span></div>
-				</div>
-				<p class="wnote">
-					A node is three things at once and a pod spends all three: a U of space, a
-					port on the top-of-rack switch, and an outlet on the PDU. Cordon the node
-					and you are refusing to rack anything else; drain it and you are unracking
-					what is there. Pull the PDU and every server above it goes at once, which is
-					exactly what losing a node means and exactly what the front panel cannot say.
-				</p>
-			</div>
-		</div>
-	</div>`;
-}
-
-// ==========================================================================
-// d · one server — the lid off, in plan
+// e · one server — the lid off, in plan
 // ==========================================================================
 
 function serverPlanSvg(): string {
-	const W = 940;
-	const H = 300;
 	return `
-	<svg class="dcw" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+	<svg class="dcw" viewBox="0 0 940 300" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
 		<rect class="chassis" x="60" y="30" width="820" height="240" rx="3"/>
-		<!-- the rails it came out on -->
 		<path class="rail" d="M40 60 H60 M40 240 H60"/>
-		${silk(24, 56, "rails")}
+		${silk(24, 50, "rails")}
 
-		<!-- front: drives and fans, in the cold air -->
 		<rect class="part" x="76" y="52" width="60" height="88" rx="2"/>
 		<rect class="part" x="76" y="152" width="60" height="88" rx="2"/>
 		${silk(76, 284, "drives · ephemeral")}
-		${[0, 1, 2, 3, 4].map((i) => `<circle class="fan" cx="${180}" cy="${64 + i * 44}" r="18"/>`).join("")}
+		${[0, 1, 2, 3, 4].map((i) => `<circle class="fan" cx="180" cy="${64 + i * 44}" r="18"/>`).join("")}
 		${silk(180, 262, "fans", "middle")}
 
-		<!-- the sockets: one populated, which is the container that is running -->
 		<rect class="part on" x="270" y="70" width="120" height="90" rx="2"/>
 		${silk(280, 96, "cpu 0")}
 		${val(280, 118, CLUSTER.nodes[0].pods[0].image)}
@@ -294,29 +456,134 @@ function serverPlanSvg(): string {
 		${silk(280, 206, "cpu 1")}
 		${silk(280, 226, "idle")}
 
-		<!-- dimms: how much memory the pod asked for, as slots you can count -->
 		${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `<rect class="dimm ${i < 3 ? "on" : ""}" x="${420 + i * 22}" y="70" width="12" height="120" rx="1"/>`).join("")}
 		${silk(420, 210, "dimms · 3 of 8 populated")}
 		${val(420, 230, "requests.memory 384mi")}
 
-		<!-- the nic the pod's address lives on -->
-		${ic(640, 76, 130, 34, "nic · veth", true)}
-		${trace("M770 93 H880", true)}
-		${pad(880, 93, true)}
-		${val(650, 132, "10.244.0.7")}
-		${silk(650, 152, "one address, one pod")}
+		<!-- the three ports, which are the three cables every other concept draws -->
+		${ic(640, 58, 130, 30, "nic", true)}
+		${trace("M770 73 H880", true)}${pad(880, 73, true)}
+		${silk(650, 104, "pod network")}
+		${ic(640, 126, 130, 30, "hba", true)}
+		${trace("M770 141 H880", true)}${pad(880, 141, true)}
+		${silk(650, 172, "bound volume")}
+		${ic(640, 194, 130, 30, "bmc · kubelet")}
+		${trace("M770 209 H880")}${pad(880, 209)}
+		${silk(650, 240, "out of band")}
 
-		<!-- the bmc: the thing that answers when the operating system will not -->
-		${ic(640, 180, 130, 34, "bmc · kubelet")}
-		${trace("M770 197 H880")}
-		${pad(880, 197)}
-		${silk(650, 236, "out of band")}
-
-		<!-- and the two supplies, because a server has two for a reason -->
-		<rect class="part" x="800" y="60" width="60" height="80" rx="2"/>
-		<rect class="part" x="800" y="160" width="60" height="80" rx="2"/>
-		${silk(800, 262, "psu ×2")}
+		<rect class="part" x="800" y="248" width="60" height="18" rx="2"/>
+		${silk(800, 284, "psu ×2")}
 	</svg>`;
+}
+
+// ==========================================================================
+// cabling — measured off the DOM, because a lead that misses its port is noise
+// ==========================================================================
+
+interface Lead {
+	from: string;
+	to: string;
+	kind: "net" | "san" | "api" | "pw";
+}
+
+function leadsFor(pfx: string, nodes: Node[], withUplink: boolean, sanTarget?: string): Lead[] {
+	const out: Lead[] = [];
+	for (const n of nodes) {
+		for (let i = 0; i < SERVERS_PER_RACK; i++) {
+			const p = n.pods[i];
+			// power is there whether the machine is on or not — that is the point
+			out.push({ from: `pwr-${pfx}-${n.name}-${i}`, to: `out-${pfx}-${n.name}-${i}`, kind: "pw" });
+			if (!p) continue;
+			out.push({ from: `nic-${pfx}-${n.name}-${i}`, to: `tor-${pfx}-${n.name}-${i}`, kind: "net" });
+			const san = sanTarget ?? (p.pv ? PV_PORT[p.pv] : undefined);
+			if (p.pv && san) out.push({ from: `san-${pfx}-${n.name}-${i}`, to: san, kind: "san" });
+		}
+		if (withUplink) out.push({ from: `up-${pfx}-${n.name}`, to: "spine-row", kind: "api" });
+	}
+	return out;
+}
+
+/**
+ * A dressed lead. Cables in a rack do not fly across it — they leave the port,
+ * turn into the vertical manager, run in the channel, and come back in at the
+ * height they are wanted. Leads that leave the rack drop into the tray under
+ * the row (storage) or climb to the ladder above it (uplinks), which is where
+ * those two actually run.
+ */
+function leadPath(
+	a: { x: number; y: number },
+	b: { x: number; y: number },
+	kind: Lead["kind"],
+	mx: number,
+	trayY: number,
+	ladderY: number,
+): string {
+	let d: string;
+	if (kind === "net" || kind === "pw") {
+		// out to the manager, up or down the channel, back in
+		d = `M${a.x.toFixed(1)} ${a.y.toFixed(1)} C ${mx.toFixed(1)} ${a.y.toFixed(1)}, ${mx.toFixed(1)} ${b.y.toFixed(1)}, ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
+	} else if (kind === "san" && Math.abs(b.x - a.x) < 420) {
+		// the array is close enough to reach without going down to the tray
+		d = `M${a.x.toFixed(1)} ${a.y.toFixed(1)} C ${mx.toFixed(1)} ${a.y.toFixed(1)}, ${mx.toFixed(1)} ${b.y.toFixed(1)}, ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
+	} else {
+		// leaves the rack: into the channel, then along the tray or the ladder
+		const run = kind === "san" ? trayY : ladderY;
+		const dir = b.x > a.x ? 1 : -1;
+		const inX = mx;
+		const outX = b.x - dir * 26;
+		d =
+			`M${a.x.toFixed(1)} ${a.y.toFixed(1)} ` +
+			`C ${inX.toFixed(1)} ${a.y.toFixed(1)}, ${inX.toFixed(1)} ${run.toFixed(1)}, ${(inX + dir * 20).toFixed(1)} ${run.toFixed(1)} ` +
+			`L ${outX.toFixed(1)} ${run.toFixed(1)} ` +
+			`C ${b.x.toFixed(1)} ${run.toFixed(1)}, ${b.x.toFixed(1)} ${run.toFixed(1)}, ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
+	}
+	return `<path class="lead ${kind}" d="${d}"/>`;
+}
+
+function drawCables(rootId: string, svgId: string, pfx: string, nodes: Node[], withUplink: boolean, sanTarget?: string): void {
+	const root = document.getElementById(rootId);
+	const svg = document.getElementById(svgId);
+	if (!root || !svg) return;
+	const r = root.getBoundingClientRect();
+	svg.setAttribute("width", String(r.width));
+	svg.setAttribute("height", String(r.height));
+	const rel = (el: Element) => {
+		const b = el.getBoundingClientRect();
+		return { x: b.left - r.left + b.width / 2, y: b.top - r.top + b.height / 2 };
+	};
+	const at = (id: string) => {
+		const el = document.getElementById(id);
+		return el ? rel(el) : null;
+	};
+	/** The vertical manager belonging to whatever rack this port is bolted into. */
+	const mgrOf = (id: string): number | null => {
+		const m = document.getElementById(id)?.closest(".rack")?.querySelector(".rkmgr");
+		return m ? rel(m).x : null;
+	};
+	const trayY = r.height - 26;
+	const ladderY = 16;
+	svg.innerHTML = leadsFor(pfx, nodes, withUplink, sanTarget)
+		.map((l) => {
+			const a = at(l.from);
+			const b = at(l.to);
+			const mx = mgrOf(l.from);
+			return a && b && mx !== null ? leadPath(a, b, l.kind, mx, trayY, ladderY) : "";
+		})
+		.join("");
+}
+
+function redraw(): void {
+	drawCables("dcrow", "rowcab", "row", CLUSTER.nodes, true);
+	drawCables("onerack", "rackcab", "rack", [CLUSTER.nodes[0]], false, "arr-out");
+}
+
+export function mountServerRacks(): void {
+	if (!document.getElementById("server-racks")) return;
+	redraw();
+	window.addEventListener("resize", redraw);
+	if (document.fonts) void document.fonts.ready.then(redraw);
+	// the stages scroll horizontally, and a lead measured before the scroll is wrong
+	for (const s of document.querySelectorAll("#server-racks .pstage")) s.addEventListener("scroll", redraw);
 }
 
 // ==========================================================================
@@ -341,75 +608,94 @@ const CONCEPTS = (): Concept[] => [
 		name: "the floor",
 		line: "the hall in plan · two rows, two zones, one cold aisle",
 		thesis:
-			"At this zoom a pod is a decision, not a thing: the only question the drawing can answer is which rack it should go in.",
+			"At this zoom a pod is a decision, not a thing: the only question the drawing can answer is which machine should be switched on.",
 		body: `<div class="pstage">${floorSvg()}<p class="stagenote">
 			Racks are footprints on a 600mm floor grid, laid out in the pairs a cold aisle
 			forces, and the two rows are two zones — which is the point, because a zone is a
-			failure domain and a failure domain is a scheduling input. Spread, anti-affinity
-			and topology constraints stop being YAML here and become the shape of the room.
+			failure domain and a failure domain is a scheduling input. Every cell is a machine
+			that exists; the lit ones are switched on, so a half-dark rack is capacity you are
+			already paying for and not using.
 		</p></div>`,
 		sees: [
 			"Zones as rooms rather than labels: two rows, and a deployment that put everything in one of them is visibly wrong.",
-			"Spare racks — capacity you could schedule onto but haven't, which no per-node view ever shows.",
-			"The unscheduled pod, on the floor by the door, waiting for a rack with room.",
+			"Idle capacity, because a dark cell is a real machine that is bolted in and drawing power.",
+			"The array standing outside the racks, which is the correct place for storage and the wrong place for everything else.",
 		],
 		costs: [
 			"Individual pods are eight small squares; nothing about a workload is legible.",
-			"A hall is mostly plant, and drawing the CRACs and the spine honestly means most of the picture is not Kubernetes at all.",
+			"A hall is mostly plant, and drawing the CRACs and the spine honestly means much of the picture is not Kubernetes at all.",
 		],
 	},
 	{
 		id: "dc-row",
 		letter: "b",
 		name: "the row",
-		line: "front elevation · the way you actually meet a datacentre",
-		thesis: "A pod is a 1U box with a name on the front, and racking one is what scheduling looks like.",
+		line: "front elevation · every server racked, every cable drawn",
+		thesis:
+			"Capacity is bolted in and waiting. Scheduling is not installing a machine, it is switching one on — and every cable leaving it is a dependency you can follow.",
 		body: conceptRow(),
 		sees: [
-			"That a pod is a whole machine's worth of thing — which is the scale lie this family tells on purpose, and the reason it lands.",
-			"Blanking panels: an empty U is not nothing, it is unallocated capacity that still has to be managed.",
-			"A fault as an amber lamp on one box in a row of green, which is the most legible failure state of any option so far.",
+			"That allocatable capacity is physical: eight machines a rack, most of them dark, all of them costing something.",
+			"Which pods have volumes, because only those have a lead running out along the tray to the array.",
+			"That a switched-off server has power and no link — the difference between “not scheduled” and “unplugged”.",
+			"The control plane as a rack like any other, with every other rack's uplink pointing at it.",
 		],
 		costs: [
-			"Eight pods a node is generous for a rack and thin for Kubernetes; a real node runs a hundred and this cannot draw them.",
-			"Very wide, and it only gets wider with the cluster.",
+			"Eight machines a node is generous for a rack and thin for Kubernetes; a real node runs a hundred pods and this cannot draw them.",
+			"Cable count grows with the cluster, and past a few racks the tray becomes the picture.",
 		],
 	},
 	{
 		id: "dc-rack",
 		letter: "c",
 		name: "one rack",
-		line: "elevation and table · what a node is actually made of",
-		thesis:
-			"A node is three resources at once — U, port, outlet — and a pod spends all three. Cordon, drain and node failure all become physical.",
+		line: "close enough to follow a single lead",
+		thesis: "Three cables leave every server, and each one is a different Kubernetes fact.",
 		body: conceptRack(),
 		sees: [
-			"Allocatable as free U you can count, rather than a number in a status field.",
-			"The top-of-rack switch as the node's network: one port per pod, and the uplink everything shares.",
-			"Why losing a node is not like losing a pod: pull the PDU and everything above it goes at once.",
+			"A link that is down on every machine that is off, which is what “not in the data path” actually looks like.",
+			"Storage as the exception it is: most servers have no lead to the array at all.",
+			"Idle draw — the machines doing nothing are still on the bill.",
 		],
 		costs: [
-			"It is a table with a picture next to it; the drawing is doing less work than the numbers.",
+			"It is a table with a picture beside it; the drawing carries the cabling and the table carries the rest.",
 			"Only interesting for one node at a time.",
 		],
 	},
 	{
-		id: "dc-server",
+		id: "dc-boot",
 		letter: "d",
+		name: "the boot",
+		line: "five states · what scheduling actually is here",
+		thesis:
+			"Everything Kubernetes does to a pod between Pending and Ready has a counterpart in the minute after someone presses a power button.",
+		body: conceptBoot(),
+		sees: [
+			"Scheduling as a state change on hardware that was already there — nothing installed, nothing delivered, nothing racked.",
+			"CrashLoopBackOff as the machine that keeps reaching step four and dropping back to step one.",
+			"Why a restart is quick and a reschedule is not: one is a reboot, the other is a different machine.",
+		],
+		costs: [
+			"A diagram of a sequence rather than a view of a cluster: it explains once and then has nothing left to say.",
+			"Five tidy steps flatter the real thing, which fails in more places than this shows.",
+		],
+	},
+	{
+		id: "dc-server",
+		letter: "e",
 		name: "one server",
 		line: "plan, lid off · what a pod is made of",
-		thesis: "Requests and limits stop being numbers: a populated DIMM slot is memory the pod asked for and got.",
+		thesis: "Requests stop being numbers: a populated DIMM slot is memory the pod asked for and got.",
 		body: `<div class="pstage">${serverPlanSvg()}<p class="stagenote">
 			The box on its rails with the lid off, seen from above, which is how you service one.
-			The parts are the pod's resources: the populated socket is the container, the
-			populated DIMM slots are its memory request, the NIC carries its one address, and
-			the BMC is the part that still answers when the operating system does not — which
-			is the kubelet's job exactly.
+			The three ports down the right are the three cables every other concept draws — the
+			NIC is the pod network, the HBA is a bound volume, and the BMC is the part that still
+			answers when the operating system does not, which is the kubelet's job exactly.
 		</p></div>`,
 		sees: [
 			"Resource requests as populated slots — countable, physical, and obviously finite.",
+			"Where the three cables come from, which makes the row drawing legible in retrospect.",
 			"The BMC as the kubelet: out of band, reports health, and answers when the thing it watches has stopped.",
-			"Two power supplies, because the honest answer to “what makes a server reliable” is redundancy you paid for.",
 		],
 		costs: [
 			"One pod per drawing, so it can never show a cluster.",
@@ -453,19 +739,22 @@ export function serverRacksSection(): string {
 				<span class="famkicker">a different machine entirely</span>
 				<h2>server racks</h2>
 				<p class="famline">
-					A rack is a node and a server is a pod. This is the one family that is barely
-					a metaphor — Kubernetes really does run on racks — and the only liberty it
-					takes is scale: a node is actually one machine, and making it a whole rack
-					promotes a pod from a process to a box you can put your hands on.
+					A rack is a node and a server is a pod. This is the one family that is barely a
+					metaphor — Kubernetes really does run on racks — and the only liberty it takes
+					is scale: a node is actually one machine, and making it a whole rack promotes a
+					pod from a process to a box you can put your hands on.
 				</p>
 			</div>
 			<div class="famnote">
-				<span class="notehd">four zoom levels, not four ideas</span>
+				<span class="notehd">two rules that make it carry information</span>
 				<p>
-					The concepts are the same datacentre at four distances, and each distance can
-					answer exactly one question: the floor asks where a pod should go, the row
-					asks what the cluster is doing, the rack asks what a node is made of, and the
-					server asks what a pod is made of. Pick by the question, not the picture.
+					<b>Every server is already racked.</b> Capacity is hardware — bolted in,
+					powered down, waiting — so scheduling is pressing a power button, and an
+					unscheduled pod is a boot request with no machine against its name.
+					<b>Every cable is a dependency, and it is drawn.</b> The link to the switch is
+					the pod network, the lead to the array is a bound volume, the uplink is the
+					road back to the control plane, and the power lead is on every server whether
+					it is running or not.
 				</p>
 			</div>
 		</header>

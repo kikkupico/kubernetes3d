@@ -35,7 +35,7 @@ import {
 } from "./snapshot";
 import { mountNoAudioRack, noAudioSection } from "./norack";
 import { mountPanels, panelsSection } from "./panels";
-import { serverRacksSection } from "./serverracks";
+import { mountServerRacks, serverRacksSection } from "./serverracks";
 
 // ------------------------------------------------------------------ scaffolding
 
@@ -742,6 +742,7 @@ function mount(): void {
 
 	$("optnav").innerHTML = nav;
 	$("racks").innerHTML = serverRacksSection();
+	mountServerRacks();
 	$("panelsoff").innerHTML = panelsSection();
 	mountPanels();
 	$("samerack").innerHTML = noAudioSection();
