@@ -94,6 +94,9 @@ machine that emits light — and what it emits is amber.
 - `src/panels.ts` — the studies the two built gestures were chosen from. The
   third (x-ray, the control plane board) is drawn but deliberately not built:
   it shows no mechanism, and the control plane has none to show.
+- `src/serverracks.ts` — a separate metaphor, unbuilt: a rack is a node and a
+  server is a pod. Four zoom levels of one datacentre — the floor in plan, a
+  row in elevation, one rack wired, one server with its lid off.
 
 Design lineage: four hardware directions → Eurorack hybrid → vertical rack → Braun
 charcoal skin → a tape-driven computer (the audio metaphor dropped, the layout kept).
