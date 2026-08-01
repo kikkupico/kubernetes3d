@@ -6,10 +6,12 @@
    either replaces an audio part (mixer strip → bus device, ¼" jack → DIN
    socket, level knob → paddle) or re-materialises one (readout → screen).
 
-   Three skins over one layout. The skins are almost entirely custom-property
-   overrides, because style.css already routes its surfaces through those
-   properties — which is the argument the section is making: the metaphor is
-   carried by the parts and the words, not the grid.
+   Four skins over one layout. The first three are almost entirely custom-
+   property overrides, because style.css already routes its surfaces through
+   those properties — which is the argument the section is making: the metaphor
+   is carried by the parts and the words, not the grid. The fourth (atelier)
+   goes further, because Rams's rules are about order and restraint, and those
+   are not colours.
    ========================================================================== */
 
 /* ---------- section chrome ---------- */
@@ -231,3 +233,96 @@
 @media (prefers-reduced-motion:reduce){
   .scr .curs{animation:none !important;}
 }
+
+/* ==========================================================================
+   skin d · atelier — the breadbin's commitment, held to the Braun rules
+
+   The beige version's idea was that the whole object is one material and the
+   bays are cut into it. That idea survives; the costume doesn't. Everything
+   here is one graphite, differing only in how it is lit — and the rules that
+   follow are Rams's, applied literally:
+
+     as little as possible   the badge goes, the gilding goes, the boxes go
+     order                   one radius, one legend size, one grey
+     honest                  colour means state, never category
+     unobtrusive             the accent is spent on three things and no more
+     detail                  what is left is aligned to the same rhythm
+
+   The one element allowed a colour of its own is the screen, because it is
+   the only part of the machine that emits light.
+   ========================================================================== */
+.skin-atelier{
+  --case-void:#171512; --well:#131110; --metal:#6f6b62;
+  /* the C64 blue, pulled into the atelier: same hue, charcoal's chroma */
+  --scr-bg:#2b2a52; --scr-ink:#8e88cf; --scr-dim:#5d5896;
+  --scr-acc:#c5bd85; --scr-err:#cf8f7e; --scr-border:#4a447c;
+}
+
+/* ---- order: one radius, throughout ---- */
+.skin-atelier,
+.skin-atelier .panel,.skin-atelier .bay,.skin-atelier .bwin,.skin-atelier .scr,
+.skin-atelier .dev,.skin-atelier .cass,.skin-atelier .cass .clabel,.skin-atelier .mcard,
+.skin-atelier .cgroup,.skin-atelier .spine,.skin-atelier .cap-btn,
+.skin-atelier .amb-button-cap,.skin-atelier .edgecon,.skin-atelier .cart{border-radius:2px;}
+.skin-atelier .cwin{border-radius:2px;}
+
+/* ---- order: every legend the same size, weight and grey ---- */
+.skin-atelier .lbl,.skin-atelier .cap,.skin-atelier .devno,.skin-atelier .bno,
+.skin-atelier .gt,.skin-atelier .bst{
+  font-size:9px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--ink-mute);}
+
+/* ---- honest: colour reports state, never category ----
+   the device numbers and the service captions were colour-coded by which
+   service they belong to, which is a legend pretending to be a signal */
+.skin-atelier .dev.web .devno,.skin-atelier .dev.api .devno,
+.skin-atelier .capweb,.skin-atelier .capapi{color:var(--ink-mute);}
+/* a bay's state is the lamp and the key, so the caption stops shouting too */
+.skin-atelier .bay.crashloop .bst{color:var(--crit);}
+.skin-atelier .bay.creating .bst{color:var(--ink-dim);}
+
+/* ---- as little as possible: the bus row loses its furniture ----
+   seven filled boxes were seven objects; this is one rail with seven stations */
+.skin-atelier .devrow{gap:0;padding:2px 0;}
+.skin-atelier .dev{width:84px;background:none;box-shadow:none;}
+.skin-atelier .dev + .dev{box-shadow:inset 1px 0 0 rgba(255,255,255,.06);}
+.skin-atelier .dev.busin{margin-left:14px;box-shadow:inset 1px 0 0 rgba(255,255,255,.06);}
+.skin-atelier .devrow::before{opacity:.3;height:2px;}
+
+/* ---- as little as possible: no gilding on the connectors ---- */
+.skin-atelier .edgecon i{background:#8f8b82;}
+.skin-atelier .edgecon{background:#131110;}
+
+/* ---- the keys: one cap, and the accent spent on running things only ---- */
+.skin-atelier .key .cap-btn.amb-surface{background-color:#332f2b;color:var(--ink-line);}
+.skin-atelier .key .cap-btn.play{background:var(--accent);color:var(--accent-ink);}
+.skin-atelier .te-btn .amb-button-cap.amb-surface{background-color:#332f2b;color:var(--ink-line);}
+.skin-atelier .te-btn.te-accent .amb-button-cap.amb-surface{background:var(--accent);color:var(--accent-ink);}
+.skin-atelier .keys{gap:2px;}
+
+/* ---- one material: the cassette shell is the same plastic as the case,
+        and its paper label is the only light surface on the machine ---- */
+.skin-atelier .cass{background:linear-gradient(180deg,#302d29,#26241f);
+  box-shadow:0 1px 3px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.06);}
+.skin-atelier .cass .clabel{background:#cfcac0;}
+.skin-atelier .bwin{box-shadow:inset 0 1px 4px rgba(0,0,0,.65), 0 1px 0 rgba(255,255,255,.28);}
+.skin-atelier .bay{box-shadow:inset 0 0 0 1px rgba(0,0,0,.32);}
+
+/* ---- the case is marked once, quietly ---- */
+.skin-atelier .nr-badge{display:none;}
+.skin-atelier .nr-wordmark{display:block;}
+.nr-wordmark{display:none;position:absolute;right:20px;bottom:4px;z-index:9;
+  font-family:var(--mono);font-size:8.5px;letter-spacing:.28em;text-transform:uppercase;
+  color:var(--ink-mute);opacity:.8;}
+
+/* ---- atelier, continued: the corrections the rules force ---- */
+/* a sentence is a sentence; only labels are set as labels */
+.skin-atelier .footnote{font-size:9.5px;letter-spacing:.05em;text-transform:none;
+  font-weight:400;color:var(--ink-mute);}
+/* a screen with nothing on it is not lit */
+.skin-atelier .bay.empty .scr{background:#131110;color:var(--ink-mute);
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.6);}
+/* the bus-in station keeps its own width back from the station rhythm */
+.skin-atelier .dev.busin{width:124px;}
+/* a readout is sized to what it reads out, not to the space beside it */
+.skin-atelier .svcread{align-items:flex-start;}

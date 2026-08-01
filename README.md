@@ -34,8 +34,10 @@ cluster snapshot (`src/snapshot.ts`); neither is wired to the simulator yet.
 - **same rack, no audio** — the existing rack layout, cables and cassettes kept exactly
   as they are, with only the audio parts replaced by the parts of a tape-driven home
   micro (serial bus devices, DIN sockets, datasette keys, a paddle, a blue screen).
-  Three skins over one identical layout: `system 64` (words and parts only), `two-tone`
-  (dark case, C64 screens and keycaps) and `breadbin` (the full putty case).
+  Four skins over one identical layout: `system 64` (words and parts only), `two-tone`
+  (dark case, C64 screens and keycaps), `breadbin` (the full putty case) and `atelier`
+  (the breadbin's whole-object commitment held to the Braun rules, back in charcoal —
+  one material, one radius, one legend size, the accent spent on three things).
 - **four machines that start over** — a machine room of tape units, a minicomputer front
   panel, a process-control desk, and a desk micro.
 
@@ -43,7 +45,7 @@ cluster snapshot (`src/snapshot.ts`); neither is wired to the simulator yet.
 - `landing/` — Landing page application (Vite + TypeScript + Webernetes + AmbientCSS)
   - `src/widgets.ts` — the shared Braun parts (keys, knobs, switches, lamps, meters)
   - `src/snapshot.ts` — the fixed cluster state every study draws
-  - `src/norack.ts` · `src/norack.css` — the same rack, re-parted, in three skins
+  - `src/norack.ts` · `src/norack.css` — the same rack, re-parted, in four skins
   - `src/concepts.ts` · `src/concepts.css` — the four start-over studies
 - `wrangler.toml` — Cloudflare Pages deployment configuration
 - `pnpm-workspace.yaml` — Workspace package configuration
