@@ -1,6 +1,6 @@
 # kubernetes3d
 
-Kubernetes as a modular synth rack. A skeuomorphic, Teenage-Engineering-styled, Propellerhead-Reason-structured interface over [webernetes](https://github.com/ngrok/webernetes) — a real Kubernetes simulator running entirely in the browser.
+Kubernetes as a tape-driven computer: an image is a tape, a pod is a tape playing in a bay, a node is the expansion unit those bays live in, and a service is a serial bus with its endpoints numbered as devices. A skeuomorphic, Braun-disciplined interface over [webernetes](https://github.com/ngrok/webernetes) — a real Kubernetes simulator running entirely in the browser.
 
 ## Getting Started
 
