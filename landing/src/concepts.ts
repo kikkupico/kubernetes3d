@@ -18,6 +18,7 @@ import "./style.css";
 import "./concepts.css";
 import "./norack.css";
 import "./panels.css";
+import "./serverracks.css";
 import { btn, esc, knobHtml, led, mdot, rocker, seg } from "./widgets";
 
 import {
@@ -34,6 +35,7 @@ import {
 } from "./snapshot";
 import { mountNoAudioRack, noAudioSection } from "./norack";
 import { mountPanels, panelsSection } from "./panels";
+import { serverRacksSection } from "./serverracks";
 
 // ------------------------------------------------------------------ scaffolding
 
@@ -732,12 +734,14 @@ const OPTIONS = [
 
 function mount(): void {
 	const nav = [
+		`<a class="jump lead" href="#server-racks"><span class="jn">·</span>server racks</a>`,
 		`<a class="jump lead" href="#panels-off"><span class="jn">·</span>panels off</a>`,
 		`<a class="jump lead" href="#same-rack"><span class="jn">·</span>same rack, no audio</a>`,
 		...OPTIONS.map((o) => `<a class="jump" href="#${o.id}"><span class="jn">${o.no}</span>${esc(o.name)}</a>`),
 	].join("");
 
 	$("optnav").innerHTML = nav;
+	$("racks").innerHTML = serverRacksSection();
 	$("panelsoff").innerHTML = panelsSection();
 	mountPanels();
 	$("samerack").innerHTML = noAudioSection();
