@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>kubernetes3d — design options</title>
+    <meta name="description" content="Four ways to imagine a Kubernetes cluster as a retro computer system: a machine room, a front panel, a control desk, a desk machine." />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <div class="studio">
+      <header class="studiohead">
+        <div class="brand">
+          <img class="mark" src="/logo-cube.png" alt="" aria-hidden="true" />
+          <h1>kubernetes3d · design options</h1>
+        </div>
+        <a class="back" href="/">← back to the rack</a>
+      </header>
+
+      <div class="brief">
+        <div>
+          <p>
+            Ways to imagine a Kubernetes cluster as a <b>retro computer system</b> — tapes, discs,
+            drums, card decks, lamps, knobs and paper. The audio metaphors are gone: no mixers, no
+            channel strips, no faders.
+          </p>
+          <p>
+            The first section keeps <b>the rack exactly as it is</b> — same layout, same cables, same
+            cassettes — and only swaps the parts that made it read as studio gear, for the parts of a
+            tape-driven home micro. The four after it start over with a different machine each time.
+            Everything draws the <b>same cluster snapshot</b>, so the options can be compared.
+          </p>
+        </div>
+        <div class="snapbar" id="snapshot"><span class="snaphd">the snapshot every option is drawing</span></div>
+      </div>
+
+      <nav class="optnav" id="optnav"></nav>
+      <main id="racks"></main>
+      <div class="familysplit">
+        <span>above: a rack is a node. below: the machine this app is.</span>
+      </div>
+      <main id="panelsoff"></main>
+      <div class="familysplit">
+        <span>above: what is under the plates. below: how the machine got here.</span>
+      </div>
+      <main id="samerack"></main>
+      <div class="familysplit">
+        <span>above: the rack we have, re-parted. below: four machines that start over.</span>
+      </div>
+      <main id="options"></main>
+    </div>
+    <script type="module" src="/src/concepts.ts"></script>
+  </body>
+</html>

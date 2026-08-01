@@ -1,0 +1,249 @@
+/* ==========================================================================
+   server racks — a rack is a node, a server is a pod
+
+   The material is the machine's own: graphite, one accent, engraved legends.
+   What is new is the vocabulary of a hall — rack posts and U markings, 1U
+   bezels with drive bays and lamps, blanking panels, a top-of-rack switch,
+   a PDU, a cold aisle and a floor grid.
+
+   The accent rule holds: it is spent on things that are running, and on
+   nothing else. A green lamp is a server that is up, amber is one that is
+   not, and an unlit lamp is a slot with nothing in it.
+   ========================================================================== */
+
+/* ---------- plan drawings (the floor, and a server with its lid off) ---------- */
+.dcw{display:block;width:100%;height:auto;}
+.dcw .floor{fill:#121110;}
+.dcw .tile{stroke:rgba(255,255,255,.05);stroke-width:1;fill:none;}
+.dcw .zone{fill:rgba(255,255,255,.016);stroke:#3f3c37;stroke-width:1;stroke-dasharray:6 5;}
+.dcw .rkplan{fill:#26241f;stroke:#7d796f;stroke-width:1.2;}
+.dcw .rkplan.empty{fill:#1a1815;stroke:#4a4843;stroke-dasharray:5 4;}
+/* the face of the rack, which is the side that must meet the cold aisle */
+.dcw .rkfront{stroke:var(--ink-line);stroke-width:2.4;}
+.dcw .ucell{fill:#1d1b18;stroke:#4a4843;stroke-width:.8;}
+.dcw .ucell.up{fill:var(--ok);stroke:none;}
+.dcw .ucell.fault{fill:var(--crit);stroke:none;}
+.dcw .ucell.boot{fill:var(--warn);stroke:none;}
+.dcw .aisle{fill:rgba(140,170,190,.05);stroke:#3f4a52;stroke-width:1;}
+.dcw .air{fill:none;stroke:#6b7f8c;stroke-width:1.4;}
+.dcw .plant{fill:#1d1b18;stroke:#4a4843;stroke-width:1.2;}
+.dcw .pallet{fill:#1d1b18;stroke:var(--warn);stroke-width:1.2;stroke-dasharray:6 4;}
+.dcw .silk{font-family:var(--sans);font-size:9px;font-weight:600;letter-spacing:.12em;
+  text-transform:uppercase;fill:var(--ink-mute);}
+.dcw .sval{font-family:var(--mono);font-size:10px;fill:var(--screen-ink);}
+.dcw .trace{fill:none;stroke:#5f5b53;stroke-linecap:round;}
+.dcw .trace.live{stroke:var(--accent);opacity:.8;}
+.dcw .pad{fill:#2a2824;stroke:#7d796f;stroke-width:1.2;}
+.dcw .pad.live{fill:#4a3320;stroke:var(--accent);}
+.dcw .icbody{fill:#26241f;stroke:#6f6b62;stroke-width:1.1;}
+.dcw .icnotch{fill:none;stroke:#6f6b62;stroke-width:1;}
+.dcw .leg{fill:#8f8b82;}
+.dcw .chip.live .icbody{stroke:#9a968d;}
+/* the server, lid off */
+.dcw .chassis{fill:#171512;stroke:#6f6b62;stroke-width:1.4;}
+.dcw .rail{stroke:#8f8b82;stroke-width:3;stroke-linecap:round;}
+.dcw .part{fill:#26241f;stroke:#7d796f;stroke-width:1.2;}
+.dcw .part.on{fill:#35312b;stroke:#9a968d;}
+.dcw .fan{fill:#1d1b18;stroke:#5f5b53;stroke-width:1.2;}
+.dcw .dimm{fill:#1d1b18;stroke:#4a4843;stroke-width:1;}
+.dcw .dimm.on{fill:#3a3228;stroke:var(--accent);}
+
+/* ==========================================================================
+   the rack, in elevation
+   ========================================================================== */
+/* the row, with the cable layer over it. the tray is the space under the racks
+   that storage runs along, so the racks sit above it with room to spare */
+.dcrow{position:relative;display:flex;gap:24px;align-items:flex-start;min-width:1556px;
+  padding:40px 0 56px;}
+.dcrow::after{content:"";position:absolute;left:0;right:0;bottom:22px;height:8px;border-radius:2px;
+  background:repeating-linear-gradient(90deg,#232019 0 22px,#1a1815 22px 26px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05);}
+.rowcab{position:absolute;left:0;top:0;pointer-events:none;z-index:5;overflow:visible;}
+.rowcab .lead{fill:none;stroke-linecap:round;}
+.rowcab .lead.net{stroke:var(--ok);stroke-width:1.6;opacity:.85;}
+.rowcab .lead.san{stroke:var(--steel);stroke-width:1.8;opacity:.8;}
+.rowcab .lead.api{stroke:var(--accent);stroke-width:2.2;opacity:.85;}
+.rowcab .lead.pw{stroke:#443f38;stroke-width:1;opacity:.75;}
+
+.rack{width:322px;flex:none;position:relative;z-index:1;}
+.rack.cprack{width:258px;}
+.rack.cprack .rknm{color:var(--accent);}
+.rkhead{display:flex;align-items:baseline;gap:10px;padding:0 2px 8px;}
+.rknm{font-size:12.5px;font-weight:600;color:var(--ink);}
+.rkz{font-family:var(--mono);font-size:9px;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--ink-mute);margin-left:auto;}
+
+.rkbody{position:relative;display:flex;align-items:stretch;gap:0;padding:8px;border-radius:2px;
+  background:#161412;box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 14px 26px rgba(0,0,0,.45);}
+/* the vertical cable manager every dressed rack has down its side */
+.rkmgr{width:26px;flex:none;margin-left:3px;border-radius:1px;background:#131110;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.04);
+  background-image:repeating-linear-gradient(180deg,rgba(255,255,255,.05) 0 1px,transparent 1px 14px);}
+/* the two posts everything bolts to, with their square-hole pitch */
+.rkpost{width:13px;flex:none;border-radius:1px;
+  background:linear-gradient(90deg,#2e2b27,#232019);
+  background-image:repeating-linear-gradient(180deg,rgba(0,0,0,.5) 0 3px,transparent 3px 12px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12);}
+.rkstack{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;padding:0 3px;}
+
+/* ---------- one U ---------- */
+.ru{position:relative;display:flex;align-items:stretch;height:30px;}
+.ulab{width:16px;flex:none;display:grid;place-items:center;font-family:var(--mono);
+  font-size:8px;color:#4e4a43;}
+/* there are no blanking panels: every U holds a machine, and the dark ones are
+   simply switched off */
+.srv.off{background:linear-gradient(180deg,#262421,#1e1c19);}
+.srv.off .sname{color:var(--ink-mute);}
+.srv.off .simg{color:#4e4a43;}
+.srv.off .lamps .pwr{background:#241f1c;box-shadow:inset 0 0 0 1px #3f3c37;}
+.srv.off .bays i::after{background:#3a3630;}
+
+/* ---------- a 1U server: a pod ---------- */
+.srv{flex:1;min-width:0;position:relative;display:flex;align-items:center;gap:7px;
+  padding:0 6px;border-radius:1px;
+  background:linear-gradient(180deg,#34312c,#282521);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.09), inset 0 -1px 0 rgba(0,0,0,.4), 0 1px 2px rgba(0,0,0,.4);}
+/* the perforated front, which is most of what a server's face actually is */
+.srv::before{content:"";position:absolute;inset:3px 30px 3px 62px;border-radius:1px;
+  background-image:radial-gradient(circle,rgba(0,0,0,.55) 1px,transparent 1.1px);
+  background-size:5px 5px;opacity:.55;pointer-events:none;}
+.srv .ear{width:5px;height:20px;flex:none;border-radius:1px;background:#3f3c37;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.4);}
+.srv .bays{display:flex;gap:3px;flex:none;}
+.srv .bays i{width:14px;height:18px;border-radius:1px;background:#1d1b18;
+  box-shadow:inset 0 0 0 1px #3f3c37;position:relative;}
+.srv .bays i::after{content:"";position:absolute;left:2px;top:3px;bottom:3px;width:2px;
+  border-radius:1px;background:#4a4843;}
+.srv .srvface{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;
+  line-height:1.25;position:relative;z-index:1;}
+.srv .sname{font-family:var(--mono);font-size:9px;color:var(--ink);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.srv .simg{font-family:var(--mono);font-size:8px;color:var(--ink-mute);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.srv .lamps{display:flex;flex-direction:column;gap:3px;flex:none;}
+.srv .lamps i{width:5px;height:5px;border-radius:50%;background:#241f1c;}
+.srv .lamps .pwr{background:var(--ok);}
+.srv .tag{width:3px;height:14px;flex:none;border-radius:1px;background:#4a4843;}
+
+.srv.up .lamps .st{background:var(--ok);}
+.srv.boot .lamps .st{background:var(--warn);animation:blink 1.15s steps(1,end) infinite;}
+.srv.fault .lamps .st{background:var(--crit);animation:blink 1.15s steps(1,end) infinite;}
+.srv.fault .lamps .pwr{background:var(--warn);}
+/* a failed box gets its identify lamp lit, which is how you find it in a row */
+.srv.fault{box-shadow:inset 0 0 0 1px rgba(204,85,57,.55), 0 1px 2px rgba(0,0,0,.4);}
+/* the three ports every server has, and the only things cables attach to */
+.ports3{display:flex;flex-direction:column;gap:2px;flex:none;}
+.pt{width:7px;height:5px;border-radius:1px;background:#161412;
+  box-shadow:inset 0 0 0 1px #3f3c37;}
+.pt.none{background:none;box-shadow:none;}
+.srv.up .pt.nic{background:#2c3a30;box-shadow:inset 0 0 0 1px var(--ok);}
+.srv.boot .pt.nic,.srv.fault .pt.nic{background:#3a3222;box-shadow:inset 0 0 0 1px var(--warn);}
+.pt.san{background:#26313a;box-shadow:inset 0 0 0 1px var(--steel);}
+.uplinkport{width:11px;height:11px;border-radius:1px;flex:none;background:#3a2f22;
+  box-shadow:inset 0 0 0 1px var(--accent);}
+
+/* ---------- top of rack, and the pdu at the bottom ---------- */
+.tor,.rkpdu{display:flex;align-items:center;gap:9px;height:28px;padding:0 8px;
+  border-radius:1px;background:#211f1c;box-shadow:inset 0 1px 0 rgba(255,255,255,.06);}
+.torname,.pdunm{font-size:8.5px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;
+  color:var(--ink-mute);flex:none;}
+.ports,.outlets{display:flex;gap:3px;flex:1;}
+.ports i{width:9px;height:11px;border-radius:1px;background:#161412;
+  box-shadow:inset 0 0 0 1px #3f3c37;}
+.ports i.on{background:var(--ok);box-shadow:none;}
+.ports i.amber{background:var(--warn);box-shadow:none;}
+.outlets i{width:9px;height:11px;border-radius:1px;background:#161412;
+  box-shadow:inset 0 0 0 1px #3f3c37;}
+.outlets i.on{background:#3a2f22;box-shadow:inset 0 0 0 1px var(--accent);}
+.uplink,.pduval{font-family:var(--mono);font-size:8.5px;color:var(--ink-mute);flex:none;}
+
+.rkfoot{display:flex;justify-content:space-between;padding:8px 2px 0;
+  font-family:var(--mono);font-size:9px;color:var(--ink-mute);}
+
+/* the trolley: a pod nobody has racked yet */
+.trolley{width:250px;flex:none;display:flex;flex-direction:column;gap:9px;padding-top:34px;}
+.trolleylab,.trolleynote{font-family:var(--mono);font-size:9px;letter-spacing:.06em;color:var(--ink-mute);}
+.trolley .srv.small{height:30px;box-shadow:inset 0 0 0 1px rgba(210,154,61,.4), 0 1px 2px rgba(0,0,0,.4);}
+.trolley .srv.small::before{inset:3px 30px 3px 8px;}
+
+/* ==========================================================================
+   one rack, wired — the elevation next to what it costs
+   ========================================================================== */
+/* the storage array: not in a rack, because it does not belong to a node */
+.shelf{width:232px;flex:none;position:relative;z-index:1;}
+.shelfbody{padding:12px;border-radius:2px;background:#161412;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 14px 26px rgba(0,0,0,.45);
+  display:flex;flex-direction:column;gap:10px;}
+.disks{display:flex;flex-wrap:wrap;gap:4px;}
+.disks i{width:12px;height:26px;border-radius:1px;background:#1d1b18;
+  box-shadow:inset 0 0 0 1px #3f3c37;}
+.disks i.on{background:#26313a;box-shadow:inset 0 0 0 1px var(--steel);}
+.shelflab{font-size:8.5px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;
+  color:var(--ink-mute);}
+.pvs{display:flex;flex-direction:column;gap:7px;}
+.pvrow{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:9px;
+  color:var(--ink-dim);}
+
+/* boot requests: pods with no machine against their name yet */
+.bootq{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px;
+  padding:10px 14px;border-radius:2px;background:#1b1916;
+  box-shadow:inset 0 0 0 1px rgba(210,154,61,.25);}
+.bqlab{font-size:8.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--warn);}
+.bq{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:10px;color:var(--ink);}
+.bq i{width:7px;height:7px;border-radius:50%;background:var(--warn);
+  animation:blink 1.15s steps(1,end) infinite;}
+.bqnote{margin-left:auto;font-family:var(--mono);font-size:9px;color:var(--ink-mute);}
+
+/* what each cable colour means, because four colours need saying once */
+.cablekey{display:flex;gap:22px;flex-wrap:wrap;margin-top:16px;
+  font-family:var(--mono);font-size:9.5px;color:var(--ink-dim);}
+.cablekey span{display:flex;align-items:center;gap:7px;}
+.cablekey .k{width:16px;height:2px;border-radius:2px;background:var(--ok);}
+.cablekey .k.san{background:var(--steel);}
+.cablekey .k.api{background:var(--accent);}
+.cablekey .k.pw{background:#443f38;}
+
+/* the boot sequence */
+.bootrow{display:flex;gap:14px;align-items:flex-start;min-width:1400px;}
+.bstep{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px;}
+.bhead{display:flex;align-items:center;gap:9px;}
+.bnum{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;flex:none;
+  background:#211f1c;font-family:var(--mono);font-size:9px;color:var(--accent);}
+.bcap{font-size:9px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--ink);}
+.bstep .srv.demo{height:34px;}
+.bk8s{font-family:var(--mono);font-size:10px;color:var(--screen-ink);
+  background:var(--screen-bg);border-radius:2px;padding:4px 8px;align-self:flex-start;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.6);}
+.bnote{font-size:11px;line-height:1.6;color:var(--ink-dim);}
+
+.onerack{position:relative;display:flex;gap:30px;align-items:flex-start;min-width:1300px;padding:20px 0 40px;}
+.wiring{flex:1;min-width:0;}
+.wtitle{display:block;font-size:9px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
+  color:var(--ink-mute);margin-bottom:12px;}
+.wtable{display:flex;flex-direction:column;}
+.whead,.wrow{display:grid;grid-template-columns:34px 132px 78px 88px minmax(0,1fr) 54px;
+  gap:12px;align-items:center;padding:7px 0;}
+.whead{font-size:8.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--ink-mute);border-bottom:1px solid var(--hair);}
+.wrow{border-bottom:1px solid rgba(255,255,255,.05);font-family:var(--mono);font-size:10px;
+  color:var(--ink-dim);}
+.wrow .wu{color:#4e4a43;}
+.wrow .wname{color:var(--ink);}
+.wrow .dim{color:#4e4a43;}
+.wrow.up .wstate{color:var(--ok);}
+.wrow.fault .wname,.wrow.fault .wstate{color:var(--crit);}
+.wrow.boot .wstate{color:var(--warn);}
+.wrow.off{color:var(--ink-mute);}
+.wrow.off .wname{color:var(--ink-mute);}
+.wnote{margin-top:16px;font-size:11.5px;line-height:1.7;color:var(--ink-dim);max-width:70ch;}
+
+@media (prefers-reduced-motion:reduce){
+  .srv.boot .lamps .st,.srv.fault .lamps .st{animation:none !important;}
+}
+
+/* the rack view has no array in it, so its storage leads end at the one honest
+   place they can: the edge of the rack, on their way somewhere else */
+.offstage{width:104px;flex:none;align-self:flex-start;margin-top:150px;
+  display:flex;flex-direction:column;gap:8px;}
+.offstage span{font-family:var(--mono);font-size:9px;line-height:1.5;color:var(--ink-mute);}

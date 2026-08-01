@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>kubernetes3d — kubernetes as a synth rack</title>
-    <meta name="description" content="Kubernetes as a modular synth rack. A skeuomorphic, Teenage-Engineering-styled interface over webernetes running in the browser." />
+    <title>kubernetes3d — kubernetes as a tape computer</title>
+    <meta name="description" content="Kubernetes as a tape-driven computer: an image is a tape, a pod is a tape playing, a service is a serial bus. A skeuomorphic, Braun-disciplined interface over webernetes running in the browser." />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
@@ -22,6 +22,7 @@
           <h1>kubernetes3d</h1>
         </div>
         <div class="headctl">
+          <a class="headlink" href="/concepts.html">design options</a>
           <button id="flipbtn" type="button"><span id="fliplabel">flip to back</span></button>
         </div>
       </header>
@@ -39,29 +40,8 @@
             <div class="units" id="units-back"></div>
             <svg class="cablelayer" id="cables-b" aria-hidden="true"></svg>
           </div>
-          <div class="face sideface" id="face-side" style="display:none;">
-            <svg class="sdefs" aria-hidden="true">
-              <defs>
-                <pattern id="hatch" width="7" height="7" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
-                  <line x1="0" y1="0" x2="0" y2="7" stroke="#7e7a71" stroke-width="1.3" />
-                </pattern>
-                <pattern id="hatchf" width="4" height="4" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
-                  <line x1="0" y1="0" x2="0" y2="4" stroke="#6b675f" stroke-width="1" />
-                </pattern>
-              </defs>
-            </svg>
-            <div class="sidenote" id="sidenote"></div>
-            <div class="siderack">
-              <div class="rackpost"></div>
-              <div class="sidestack" id="units-side"></div>
-              <div class="loomrun">
-                <div class="loom api" id="loom-api"><span>api loom</span></div>
-                <div class="loom pdu" id="loom-pdu"><span>mains</span></div>
-              </div>
-            </div>
-            <svg class="cablelayer" id="cables-s" aria-hidden="true"></svg>
           </div>
-          </div>
+          <span class="wordmark">kubernetes3d 64</span>
         </div>
       </div>
     </div>
