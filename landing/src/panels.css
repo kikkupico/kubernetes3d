@@ -1,0 +1,203 @@
+/* ==========================================================================
+   panels off — what is behind the front
+
+   One drawing vocabulary for everything under a plate: a graphite substrate,
+   nickel traces, chip bodies a shade lighter than the board, silkscreen
+   legends in a single grey, and the accent reserved for the tracks and parts
+   that are carrying something right now. Mechanism and board share the kit, so
+   a transport and a PCB read as the same machine.
+   ========================================================================== */
+
+.pconcept{margin:0 0 54px;}
+.pchead{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1.1fr);gap:20px;
+  align-items:baseline;padding-bottom:12px;margin-bottom:16px;border-bottom:1px solid var(--hair);}
+.pcletter{font-family:var(--mono);font-size:24px;line-height:.9;color:var(--accent);text-transform:uppercase;}
+.pchead h3{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-size:17px;
+  letter-spacing:.13em;text-transform:uppercase;line-height:1;color:var(--ink);}
+.pcline{margin-top:6px;font-size:11.5px;color:var(--ink-mute);}
+.pcnotes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:18px;}
+
+.pstage{border-radius:4px;padding:20px;background:#151310;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.04);overflow-x:auto;}
+.stagenote{margin-top:18px;font-size:11.5px;line-height:1.7;color:var(--ink-dim);max-width:78ch;}
+.pctl{display:flex;gap:6px;margin-top:16px;}
+.pbtn{border:0;cursor:pointer;border-radius:2px;padding:8px 14px;background:#211f1c;
+  font-family:inherit;font-size:9px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--ink-mute);box-shadow:inset 0 1px 0 rgba(255,255,255,.05);}
+.pbtn:hover{color:var(--ink);}
+.pbtn.on{color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--accent);}
+
+/* ---------- the drawing kit ---------- */
+.brd{display:block;width:100%;height:auto;}
+.brd .sub{fill:#131110;stroke:#332f2b;stroke-width:1;}
+.brd .plate{fill:#1a1815;stroke:#3b3732;stroke-width:1;}
+.brd .trace{fill:none;stroke:#5f5b53;stroke-linecap:round;}
+.brd .trace.live{stroke:var(--accent);opacity:.85;}
+.brd .pad{fill:#2a2824;stroke:#7d796f;stroke-width:1.2;}
+.brd .pad.live{fill:#4a3320;stroke:var(--accent);}
+.brd .icbody{fill:#26241f;stroke:#6f6b62;stroke-width:1.1;}
+.brd .icnotch{fill:none;stroke:#6f6b62;stroke-width:1;}
+.brd .leg{fill:#8f8b82;}
+.brd .chip.live .icbody{stroke:#9a968d;}
+.brd .silk{font-family:var(--sans);font-size:9px;font-weight:600;letter-spacing:.12em;
+  text-transform:uppercase;fill:var(--ink-mute);}
+.brd .sval{font-family:var(--mono);font-size:10px;fill:var(--screen-ink);}
+.brd .cap{fill:#332f2b;stroke:#6f6b62;stroke-width:1;}
+.brd .batt{fill:#2a2824;stroke:#9a968d;stroke-width:1.4;}
+.brd .battp{stroke:#9a968d;stroke-width:1.2;fill:none;}
+.brd .socket{fill:none;stroke:#7d796f;stroke-width:1.4;stroke-dasharray:6 4;}
+.brd .ghost{fill:none;stroke:#4e4a43;stroke-width:1.4;stroke-dasharray:5 4;}
+
+/* the objects under a plate: a sandbox, a container, a cgroup, a timer */
+.brd .part{fill:#26241f;stroke:#7d796f;stroke-width:1.3;}
+.brd .part.on{fill:#35312b;stroke:#9a968d;}
+/* the sandbox is drawn as a boundary, because that is all it is */
+.brd .sandbox{fill:rgba(255,255,255,.018);stroke:#6f6b62;stroke-width:1.2;stroke-dasharray:7 5;}
+.brd .dash{fill:none;stroke:#4e4a43;stroke-width:1.2;stroke-dasharray:7 5;}
+.brd .layer{fill:#332f2b;stroke:#5f5b53;stroke-width:.8;}
+.brd .clamp{fill:none;stroke:#9a968d;stroke-width:2;}
+.brd .track{fill:#1d1b18;stroke:#4e4a43;stroke-width:.8;}
+.brd .fill{fill:var(--accent);opacity:.8;}
+.brd .brk{stroke:#5f5b53;stroke-width:1.6;}
+.brd .xopen{fill:#1d1b18;}
+
+/* ---------- captive screws: the affordance, and the reason a plate comes off ---------- */
+.scr{position:absolute;width:9px;height:9px;border-radius:50%;z-index:3;
+  background:radial-gradient(circle at 38% 34%,#9a968d,#4a4843 70%);
+  box-shadow:inset 0 0 0 1px #1a1815, 0 1px 0 rgba(255,255,255,.18);}
+.scr::after{content:"";position:absolute;left:1.5px;right:1.5px;top:4px;height:1.4px;background:#1a1815;}
+.scr.tl{left:6px;top:6px;} .scr.tr{right:6px;top:6px;}
+.scr.bl{left:6px;bottom:6px;} .scr.br{right:6px;bottom:6px;}
+
+/* ==========================================================================
+   a · service hatch
+   ========================================================================== */
+.hatchrow{display:flex;gap:14px;min-width:1542px;}
+/* wide enough that the internals are legible — the point of the concept is what
+   is behind the plate, not how many bays fit on the page */
+.hbay{width:504px;flex:none;display:flex;flex-direction:column;gap:10px;}
+/* the plate and the internals occupy exactly the same box, which is the whole
+   point of the gesture */
+.hbay .stack{position:relative;height:326px;}
+.hbay .inside{position:absolute;inset:0;border-radius:2px;overflow:hidden;background:#101010;
+  box-shadow:inset 0 2px 6px rgba(0,0,0,.7);}
+.hbay .inside .brd{width:100%;height:100%;}
+
+.plateface{position:absolute;inset:0;border-radius:2px;padding:10px;
+  display:flex;flex-direction:column;gap:8px;z-index:2;
+  transition:transform .5s cubic-bezier(.3,.8,.3,1), opacity .5s, box-shadow .5s;
+  box-shadow:0 1px 0 rgba(255,255,255,.05);}
+.hbay.open .plateface{transform:translate(-16px,26px) rotate(-1.4deg);opacity:.14;
+  box-shadow:0 16px 28px rgba(0,0,0,.6);}
+.hbay.open .scr{transform:translateY(-3px);opacity:.5;}
+/* the outline of where the plate was, so the gesture stays legible */
+.hbay .stack::after{content:"";position:absolute;inset:0;border-radius:2px;pointer-events:none;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,0);transition:box-shadow .5s;}
+.hbay.open .stack::after{box-shadow:inset 0 0 0 1px rgba(224,97,31,.22);}
+
+.pf-head{display:flex;align-items:baseline;gap:6px;}
+.pf-head .lbl{font-size:9px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-mute);}
+.pf-head .st{margin-left:auto;}
+.pf-head .ctr{font-family:var(--mono);font-size:9px;color:var(--ink-mute);letter-spacing:.06em;}
+.pf-win{flex:1;border-radius:2px;background:#1a1815;display:grid;place-items:center;
+  box-shadow:inset 0 2px 5px rgba(0,0,0,.6);}
+.pf-empty{font-family:var(--mono);font-size:8.5px;color:var(--ink-mute);}
+.pf-cass{width:74%;height:88px;border-radius:2px;padding:6px;display:flex;flex-direction:column;gap:8px;
+  background:linear-gradient(180deg,#3a3833,#2c2a26);}
+.pf-lab{display:block;height:19px;border-radius:2px;background:#ddd8cd;color:#2a2824;
+  font-family:var(--mono);font-size:9px;padding:3px 6px;overflow:hidden;white-space:nowrap;}
+.pf-reels{display:flex;justify-content:space-between;align-items:center;padding:0 10px;
+  height:24px;border-radius:2px;background:#100f0d;}
+.pf-reels i{width:15px;height:15px;border-radius:50%;background:#2a2824;
+  box-shadow:inset 0 0 0 2px #4a4843;}
+.pf-scr{display:block;background:var(--screen-bg);color:var(--screen-ink);border-radius:2px;
+  padding:3px 7px;font-family:var(--mono);font-size:8.5px;overflow:hidden;white-space:nowrap;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.6);}
+.pf-keys{display:flex;gap:2px;}
+.pf-keys i{flex:1;text-align:center;border-radius:2px;padding:4px 0;background:#332f2b;
+  font-style:normal;font-size:8.5px;font-weight:600;color:var(--ink-line);}
+.pf-keys i.on{background:var(--accent);color:var(--accent-ink);}
+
+.hatchbtn{margin-top:auto;border:0;cursor:pointer;border-radius:2px;padding:8px 10px;
+  background:#211f1c;font-family:inherit;font-size:9px;font-weight:600;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-mute);box-shadow:inset 0 1px 0 rgba(255,255,255,.05);}
+.hatchbtn:hover{color:var(--accent);}
+
+/* ==========================================================================
+   b · x-ray
+   ========================================================================== */
+.xwrap{position:relative;min-width:1180px;border-radius:2px;overflow:hidden;background:#101010;}
+.xboard{position:relative;z-index:1;}
+.xldr{position:absolute;inset:0;z-index:4;width:100%;height:100%;opacity:0;
+  transition:opacity .45s;pointer-events:none;}
+.xldr .ldrline{fill:none;stroke:var(--accent);stroke-width:1;stroke-dasharray:4 3;opacity:.75;}
+.xldr .ldrdot{fill:var(--accent);}
+.xldr .ldrring{fill:none;stroke:var(--accent);stroke-width:1.4;}
+.xplate{position:absolute;inset:0;z-index:3;border-radius:2px;padding:16px 20px;
+  display:flex;flex-direction:column;gap:14px;transition:opacity .45s;}
+.xwrap[data-stage="1"] .xplate{opacity:.2;}
+.xwrap[data-stage="1"] .xldr{opacity:1;}
+.xwrap[data-stage="2"] .xplate{opacity:0;}
+.xwrap[data-stage="2"] .xldr{opacity:0;}
+.xp-head{display:flex;align-items:center;gap:12px;}
+.xp-head .dot{width:9px;height:9px;border-radius:50%;background:var(--ok);flex:none;}
+.xp-head .nm{font-size:14px;font-weight:600;color:var(--ink);}
+.xp-head .sub{font-size:11px;color:var(--ink-dim);}
+.xp-cart{margin-left:auto;padding:6px 11px;border-radius:2px 2px 4px 4px;font-family:var(--mono);
+  font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-dim);
+  background:linear-gradient(180deg,var(--panel-sl),var(--panel-sd));
+  box-shadow:0 2px 4px rgba(0,0,0,.4), inset 0 2px 0 var(--accent);}
+.xp-lamps{display:flex;gap:6px;}
+.xp-lamps i{width:8px;height:8px;border-radius:50%;background:#241f1c;}
+.xp-lamps i.on{background:var(--ok);}
+.xp-scr,.xp-ticker{background:var(--screen-bg);color:var(--screen-ink);border-radius:2px;
+  padding:6px 10px;font-family:var(--mono);font-size:10px;white-space:nowrap;overflow:hidden;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.6);}
+.xp-scr{width:250px;}
+
+/* ==========================================================================
+   c · slide-out
+   ========================================================================== */
+.drawer{position:relative;min-width:980px;display:flex;flex-direction:column;}
+.planfig{max-height:0;opacity:0;overflow:hidden;transition:max-height .55s cubic-bezier(.3,.8,.3,1), opacity .4s;}
+.drawer.out .planfig{max-height:600px;opacity:1;}
+.figcap{display:block;margin-bottom:8px;font-family:var(--mono);font-size:9px;
+  letter-spacing:.12em;text-transform:uppercase;color:var(--ink-mute);}
+/* extension lines tie the fold-out figure back to the slot it came from */
+.extlines{position:relative;height:0;opacity:0;transition:height .55s, opacity .4s;
+  display:flex;justify-content:space-between;padding:0 60px;}
+.drawer.out .extlines{height:32px;opacity:1;}
+.extlines i{width:1px;background:repeating-linear-gradient(180deg,#5f5b53 0 4px,transparent 4px 8px);}
+.slot{position:relative;padding:10px 0 0;}
+.unitface{position:relative;border-radius:2px;padding:14px 18px 16px;
+  transition:transform .55s cubic-bezier(.3,.8,.3,1), box-shadow .55s;}
+.drawer.out .unitface{transform:translateY(24px);box-shadow:0 20px 34px rgba(0,0,0,.55);}
+/* the runners the unit rides out on */
+.slot::before,.slot::after{content:"";position:absolute;top:10px;bottom:0;width:5px;
+  border-radius:2px;background:linear-gradient(90deg,#2e2b27,#242118);opacity:0;transition:opacity .4s;}
+.slot::before{left:-9px;} .slot::after{right:-9px;}
+.drawer.out .slot::before,.drawer.out .slot::after{opacity:1;}
+.uf-head{display:flex;align-items:center;gap:12px;margin-bottom:14px;}
+.uf-head .dot{width:9px;height:9px;border-radius:50%;background:var(--ok);flex:none;}
+.uf-head .nm{font-size:14px;font-weight:600;color:var(--ink);}
+.uf-head .sub{font-size:11px;color:var(--ink-dim);}
+.uf-devs{display:flex;}
+.uf-devs i{flex:1;display:flex;flex-direction:column;align-items:center;gap:7px;padding:6px 0;
+  font-style:normal;}
+.uf-devs i + i{box-shadow:inset 1px 0 0 rgba(255,255,255,.06);}
+.uf-devs b{font-family:var(--mono);font-size:9px;font-weight:600;letter-spacing:.06em;
+  text-transform:uppercase;color:var(--ink-mute);}
+.uf-devs s{width:23px;height:23px;border-radius:50%;text-decoration:none;
+  background:radial-gradient(circle at 40% 34%,#3a3833,#141210 74%);
+  box-shadow:inset 0 0 0 1.5px #6f6b62;}
+
+@media (max-width:1120px){
+  .pchead{grid-template-columns:auto minmax(0,1fr);}
+  .pchead .thesis{grid-column:1 / -1;}
+  .pcnotes{grid-template-columns:minmax(0,1fr);}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .brd .belt.run,.brd .tape.run,.brd .part.chatter{animation:none !important;}
+  .plateface,.xplate,.xldr,.unitface,.planfig,.extlines{transition:none !important;}
+}
