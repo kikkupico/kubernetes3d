@@ -13,6 +13,8 @@ export interface Pod {
 	image: string;
 	state: PodState;
 	restarts: number;
+	/** A bound volume, if the pod has one. Only some studies draw storage. */
+	pv?: string;
 }
 
 export interface Node {
@@ -49,9 +51,9 @@ export const CLUSTER = {
 			ready: true,
 			cached: [WEB, API, "web:1.28-rc"],
 			pods: [
-				{ name: "web-xk2p9", image: WEB, state: "ready", restarts: 0 },
+				{ name: "web-xk2p9", image: WEB, state: "ready", restarts: 0, pv: "pv-web-logs" },
 				{ name: "web-2mfd1", image: WEB, state: "ready", restarts: 0 },
-				{ name: "go-api-q7z44", image: API, state: "ready", restarts: 1 },
+				{ name: "go-api-q7z44", image: API, state: "ready", restarts: 1, pv: "pv-api-cache" },
 			],
 		},
 		{
@@ -69,7 +71,7 @@ export const CLUSTER = {
 			cached: [WEB],
 			pods: [
 				{ name: "web-mm4tc", image: WEB, state: "creating", restarts: 0 },
-				{ name: "go-api-9wpq2", image: API, state: "ready", restarts: 0 },
+				{ name: "go-api-9wpq2", image: API, state: "ready", restarts: 0, pv: "pv-api-cache" },
 			],
 		},
 	] as Node[],
