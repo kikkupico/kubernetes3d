@@ -17,6 +17,7 @@ import "@ambientcss/components/styles.css";
 import "./style.css";
 import "./concepts.css";
 import "./norack.css";
+import "./panels.css";
 import { btn, esc, knobHtml, led, mdot, rocker, seg } from "./widgets";
 
 import {
@@ -32,6 +33,7 @@ import {
 	WEB,
 } from "./snapshot";
 import { mountNoAudioRack, noAudioSection } from "./norack";
+import { mountPanels, panelsSection } from "./panels";
 
 // ------------------------------------------------------------------ scaffolding
 
@@ -730,11 +732,14 @@ const OPTIONS = [
 
 function mount(): void {
 	const nav = [
+		`<a class="jump lead" href="#panels-off"><span class="jn">·</span>panels off</a>`,
 		`<a class="jump lead" href="#same-rack"><span class="jn">·</span>same rack, no audio</a>`,
 		...OPTIONS.map((o) => `<a class="jump" href="#${o.id}"><span class="jn">${o.no}</span>${esc(o.name)}</a>`),
 	].join("");
 
 	$("optnav").innerHTML = nav;
+	$("panelsoff").innerHTML = panelsSection();
+	mountPanels();
 	$("samerack").innerHTML = noAudioSection();
 	mountNoAudioRack();
 	$("options").innerHTML = [optMachineRoom(), optFrontPanel(), optControlDesk(), optDeskMachine()].join("");

@@ -79,6 +79,9 @@ machine that emits light — and what it emits is amber.
 - `concepts.html` + `src/concepts.ts` / `src/norack.ts` — the design studies the
   current direction was chosen from. Frozen on purpose: they are a record of the
   options, so they do not follow the app.
+- `src/panels.ts` — the open studies: what a panel reveals when it comes off.
+  Three gestures (service hatch, x-ray, slide-out) over three sets of internals
+  (a pod, the control plane board, the routing table). Not built yet.
 
 Design lineage: four hardware directions → Eurorack hybrid → vertical rack → Braun
 charcoal skin → a tape-driven computer (the audio metaphor dropped, the layout kept).
