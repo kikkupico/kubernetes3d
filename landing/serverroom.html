@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>kubernetes3d — the server room</title>
+    <meta name="description" content="Kubernetes as a room full of racks: a rack is a node, a server is a pod, every machine is already bolted in, and scheduling is pressing a power button. Live over webernetes in the browser." />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+  </head>
+  <body class="hall">
+    <div id="app">
+      <header class="apphead">
+        <div class="brand">
+          <img class="mark" src="/logo-cube.png" alt="" aria-hidden="true" />
+          <h1>kubernetes3d · server room</h1>
+        </div>
+        <div class="headctl">
+          <a class="headlink" href="/">the rack</a>
+          <a class="headlink" href="/concepts.html">design options</a>
+        </div>
+      </header>
+
+      <p class="halllede">
+        A rack is a node and a server is a pod. Every machine in this room is already bolted in
+        and plugged in — capacity is hardware, not something that appears when you schedule — so
+        scheduling is choosing one of them and pressing its power button, and an unscheduled pod
+        is a boot request with no machine against its name. Everything the cluster does to a
+        packet is done by a box you can point at: a router is the way in, a firewall is policy,
+        the core switch routes the per-node pod subnets, and a Service is a patch panel with a
+        jumper to every ready endpoint. Every rack holds the node's own kit as well — the bridge
+        its pods land on and take an address from, the kube-proxy that programs that bridge, and
+        the kubelet the control plane talks to — with both agents on a second, separate
+        management network, because neither is in the data path. The web tier calls the api tier for
+        every page it serves, so the room also carries east-west traffic: watch an amber packet
+        leave a web machine, cross the fabric when the api pod it was sent to is in another rack,
+        and come back. Click any machine to wheel the crash cart to it and light up the cables it
+        depends on.
+      </p>
+
+      <div class="desk" id="desk"></div>
+      <div class="bootq" id="bootq"></div>
+      <div class="hallscroll">
+        <div class="floorplate">
+          <div class="dcrow" id="dcrow"><div class="booting">powering up the room…</div></div>
+          <svg class="rowcab" id="rowcab" aria-hidden="true"></svg>
+          <svg class="rowpulse" id="rowpulse" aria-hidden="true"></svg>
+        </div>
+      </div>
+      <div class="cablekey">
+        <span><i class="k wan"></i>outside · demarc → rtr-0 → fw-0 → sw-core</span>
+        <span><i class="k fab"></i>fabric · rack uplink ↔ sw-core, one route per pod cidr</span>
+        <span><i class="k net"></i>access · server ↔ top of rack</span>
+        <span><i class="k mgmt"></i>management · kubelet ↔ sw-mgmt ↔ apiserver</span>
+        <span><i class="k stor"></i>storage · array ↔ fabric, where an image is read from</span>
+        <span><i class="k prog"></i>programs · kube-proxy → the rack's bridge, carrying no packets</span>
+        <span><i class="k pw"></i>power · every server, running or not</span>
+        <span class="pk"><i class="dot ns"></i>packet in from outside<i class="dot ew"></i>pod to pod<i class="dot rd"></i>image read</span>
+      </div>
+      <div class="cartdock" id="cart"></div>
+    </div>
+    <script type="module" src="/src/serverroom.ts"></script>
+  </body>
+</html>

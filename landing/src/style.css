@@ -1,17 +1,13 @@
 /* ==========================================================================
-   cluster rack — a tape-driven computer, if Braun built it (ambientcss v2)
+   cluster rack — "if Braun built it" (Rams direction · proto 07 · ambientcss v2)
 
-   Kubernetes IS the machine: an image is a tape, a pod is a tape loaded and
-   playing in a bay, a node is the expansion unit those bays live in, a service
-   is a serial bus with its endpoints numbered as devices, and every wire is a
-   network connection. No audio equipment — no mixer, no channel strips, no
-   faders, no patch jacks.
-
-   The industrial design is Braun's: one graphite material, one bold accent
-   spent only on things that are actually happening, one muted secondary, one
-   radius, one legend size in one grey, honest lit readouts, smooth knobs, and
-   none of the faux ornament. Built ON ambientcss, so the surfaces, knobs,
-   switches and lamps are physically lit.
+   The metaphor is unchanged: Kubernetes IS a synth rack, pods ARE cassette
+   decks, every wire is a network connection. What changed is the industrial
+   design. One matte light-grey aluminium material, one bold accent (Braun
+   orange) + one muted secondary (steel), honest lit readouts, smooth knobs,
+   legible engraved labels, a strict grid — and none of the faux ornament
+   (scattered screws, rotated stickers, punch-card kitsch, LCD glass gloss).
+   Built ON ambientcss: the surfaces/knobs/switches/lamps are physically lit.
    ========================================================================== */
 
 :root{
@@ -28,11 +24,7 @@
   --ink:#e8e4db; --ink-dim:#a8a49b; --ink-line:#cbc7be; --ink-mute:#7d796f;
   --hair:rgba(255,255,255,.10);
 
-  /* The screen is the only part of the machine that emits light, so it is the
-     only part allowed a colour of its own — and what it emits is amber, on a
-     well nearly as dark as the case. */
   --screen-bg:#161410; --screen-ink:#d0ac63; --screen-dim:#8a7a52;
-  --screen-acc:#e79a4e; --screen-err:#e18466;
 
   --panel-s:#2b2926; --panel-sd:#211f1c; --panel-sl:#322f2b; --panel-groove:#1e1c19;
 
@@ -107,12 +99,12 @@ h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-si
   font-weight:600;line-height:1.3;text-align:center;}
 .cap{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-mute);font-weight:600;}
 
-/* ---------- honest recessed readout — the machine's screen ---------- */
+/* ---------- honest recessed readout (amber VFD) ---------- */
 .lcd{background:var(--screen-bg);color:var(--screen-ink);border-radius:3px;padding:6px 10px;
   font-family:var(--mono);font-size:11px;line-height:1.45;letter-spacing:.01em;
   box-shadow:inset 0 1px 2px rgba(0,0,0,.6), inset 0 0 0 1px rgba(0,0,0,.4);
   font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;}
-.lcd .dim{color:var(--screen-dim);} .lcd .acc{color:var(--screen-acc);} .lcd .err{color:var(--screen-err);}
+.lcd .dim{color:var(--screen-dim);} .lcd .acc{color:#e79a4e;} .lcd .err{color:#e18466;}
 
 /* ---------- LEDs (amb-led component) ---------- */
 .mdot{width:9px;height:9px;flex-shrink:0;}
@@ -140,7 +132,7 @@ h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-si
 .pwr{--ambx-grid:2.3px;flex-shrink:0;}
 .pwr .amb-button-cap{min-width:26px;min-height:22px;}
 
-/* ---------- transport keys (play · rew · stop · eject) ---------- */
+/* ---------- transport keys (run · restart · kill · eject) ---------- */
 .keys{display:flex;gap:3px;}
 .key{flex:1;min-width:0;}
 .key .cap-btn{width:100%;border:none;padding:5px 0;cursor:pointer;font-family:var(--sans);
@@ -164,48 +156,20 @@ h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-si
 .te-rocker .amb-switch-pill{background-color:#34312d;}
 .te-rocker .io{display:none;}
 
-/* ---------- 6-pin DIN socket — the bus connector ----------
-   Every wire in this machine is a network connection, and the connector it
-   lands in is the one a tape micro uses: a serial-bus DIN, not a patch jack. */
-.din{position:relative;width:23px;height:23px;border-radius:50%;flex-shrink:0;
-  background:radial-gradient(circle at 40% 34%,#3a3833,#141210 74%);
-  box-shadow:inset 0 0 0 1.5px #6f6b62, 0 1px 0 rgba(255,255,255,.35);}
-.din i{position:absolute;left:50%;top:50%;width:2.6px;height:2.6px;margin:-1.3px 0 0 -1.3px;
-  border-radius:50%;background:#6f6b62;transform-origin:50% 50%;}
-.din i:nth-child(1){transform:rotate(-90deg) translateY(-7px);}
-.din i:nth-child(2){transform:rotate(-45deg) translateY(-7px);}
-.din i:nth-child(3){transform:translateY(-7px);}
-.din i:nth-child(4){transform:rotate(45deg) translateY(-7px);}
-.din i:nth-child(5){transform:rotate(90deg) translateY(-7px);}
-.din i:nth-child(6){transform:translateY(-1px);}
-.din.s{width:18px;height:18px;}
-.din.s i{width:2px;height:2px;margin:-1px 0 0 -1px;}
-.din.s i:nth-child(1){transform:rotate(-90deg) translateY(-5px);}
-.din.s i:nth-child(2){transform:rotate(-45deg) translateY(-5px);}
-.din.s i:nth-child(3){transform:translateY(-5px);}
-.din.s i:nth-child(4){transform:rotate(45deg) translateY(-5px);}
-.din.s i:nth-child(5){transform:rotate(90deg) translateY(-5px);}
+/* ---------- patch jack (real metal ring) ---------- */
+.jack{position:relative;width:22px;height:22px;border-radius:50%;flex-shrink:0;--amb-light-saturation:0%;}
+.jack::after{content:"";position:absolute;inset:5px;border-radius:50%;
+  background:radial-gradient(circle at 42% 38%,#2a2824,#080807 72%);
+  box-shadow:inset 0 1px 2px #000, 0 1px 0 rgba(255,255,255,.5);}
+.jack.s{width:17px;height:17px;} .jack.s::after{inset:3.5px;}
 
-/* ---------- edge connector — the expansion and user ports ---------- */
-.edgecon{display:flex;gap:2px;padding:5px 6px;border-radius:2px;background:#141210;
-  box-shadow:inset 0 1px 3px rgba(0,0,0,.8);}
-.edgecon i{width:3px;height:13px;border-radius:1px 1px 0 0;background:#8f8b82;}
-
-/* ---------- services: the serial bus ----------
-   Not seven channels side by side — one rail with seven stations on it, which
-   is what a service and its endpoints are. The rail runs behind the sockets. */
-.devrow{position:relative;display:flex;align-items:stretch;padding:2px 0;}
-.devrow::before{content:"";position:absolute;left:14px;right:14px;top:52px;height:2px;
-  border-radius:2px;background:#6f6b62;opacity:.3;}
-.dev{position:relative;z-index:1;width:78px;padding:8px 6px;
-  display:flex;flex-direction:column;align-items:center;gap:7px;}
-.dev + .dev{box-shadow:inset 1px 0 0 rgba(255,255,255,.06);}
-.dev .devno{font-family:var(--mono);font-size:9px;font-weight:600;letter-spacing:.06em;
-  color:var(--ink-mute);text-transform:uppercase;white-space:nowrap;}
-.dev .epname{font-size:8px;color:var(--ink-dim);font-family:var(--mono);
-  max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.dev.idle{opacity:.5;}
-.dev.busin{width:112px;margin-left:12px;box-shadow:inset 1px 0 0 rgba(255,255,255,.06);}
+/* ---------- services mixer ---------- */
+.strip{border-radius:5px;padding:8px;display:flex;flex-direction:column;align-items:center;gap:8px;width:66px;}
+.strip .ch{font-size:8.5px;font-weight:700;letter-spacing:.1em;color:var(--ink-mute);text-transform:uppercase;}
+.strip.web .ch{color:var(--accent);} .strip.api .ch{color:var(--steel);}
+.strip.idle{opacity:.45;}
+.strip .epname{font-size:8px;color:var(--ink-dim);font-family:var(--mono);
+  max-width:58px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 
 /* ---------- pod slots (cassette decks) ---------- */
 .slots{display:flex;gap:8px;align-items:stretch;}
@@ -307,7 +271,7 @@ h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-si
   box-shadow:inset 0 1px 3px rgba(0,0,0,.6);
   font-family:var(--mono);font-size:10px;line-height:1.62;font-variant-numeric:tabular-nums;
   overflow:hidden;white-space:pre;}
-.biglcd .dim{color:var(--screen-dim);} .biglcd .err{color:var(--screen-err);}
+.biglcd .dim{color:var(--screen-dim);} .biglcd .err{color:#e18466;}
 
 /* ---------- rear blocks ---------- */
 .rblock{border-radius:5px;padding:10px 12px;position:relative;display:flex;flex-direction:column;gap:9px;}
@@ -339,6 +303,129 @@ h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-si
   box-shadow:inset 0 0 0 2px #55534e, 0 1px 0 rgba(255,255,255,.4);}
 .platter::after{content:"";position:absolute;inset:12px;border-radius:50%;background:#1a1815;}
 .platter.spin{animation:reelspin 2.4s linear infinite;}
+
+/* ==========================================================================
+   side elevation — the rack with its cheek off
+
+   A service-manual figure, not a photograph: cut metal is hatched, detail
+   beyond the section plane is dashed, live parts are the only ones that
+   carry the accent. Front panel left, rear panel right, looms down the post.
+   ========================================================================== */
+
+.sideface{padding:14px 16px 18px;}
+.sdefs{position:absolute;width:0;height:0;}
+.sidenote{display:flex;justify-content:space-between;gap:20px;padding:0 2px 12px;
+  font-family:var(--mono);font-size:10px;letter-spacing:.06em;color:var(--ink-mute);}
+
+.siderack{position:relative;display:flex;align-items:stretch;gap:12px;}
+/* the front rack post the ears bolt to, with its U pitch */
+.rackpost{width:16px;flex:none;border-radius:3px;
+  background:linear-gradient(90deg,#302d29,#232019);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14), inset -1px 0 0 rgba(0,0,0,.5);
+  background-image:repeating-linear-gradient(180deg,rgba(0,0,0,.42) 0 2px,transparent 2px 22px);}
+.sidestack{flex:1;min-width:0;display:flex;flex-direction:column;gap:7px;}
+
+/* the two vertical runs dressed down the rear post */
+.loomrun{position:relative;width:92px;flex:none;display:flex;gap:18px;
+  justify-content:center;padding-top:6px;}
+.loom{position:relative;width:9px;border-radius:5px;}
+.loom span{position:absolute;top:-2px;left:50%;transform:rotate(90deg);transform-origin:0 0;
+  white-space:nowrap;font-size:9px;font-weight:600;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-mute);padding-left:10px;}
+.loom.api{background:linear-gradient(90deg,#4c4941,#6f6b62 40%,#3a3730);}
+.loom.pdu{width:13px;background:linear-gradient(90deg,#3a3630,#57534b 40%,#2a2722);}
+/* tie wraps — a dressed loom, not a loose bundle */
+.loom::after{content:"";position:absolute;inset:0;border-radius:5px;
+  background:repeating-linear-gradient(180deg,rgba(0,0,0,.55) 0 3px,transparent 3px 78px);}
+
+/* ---------- one unit in section ---------- */
+.sunit{position:relative;}
+.shead{display:flex;align-items:baseline;gap:12px;padding:0 0 3px 2px;}
+.shead .sname{font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--ink);}
+.shead .scap{font-family:var(--mono);font-size:9.5px;color:var(--ink-dim);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.shead .scap .dim{color:var(--ink-mute);} .shead .scap .warn{color:var(--warn);}
+.smech{position:relative;}
+.smech .mech{display:block;width:100%;height:auto;}
+
+/* taps: invisible anchors the cable layer measures against */
+.stap{position:absolute;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;
+  background:#6f6b62;box-shadow:0 0 0 1px rgba(0,0,0,.6);}
+
+/* ---------- the drawing vocabulary ---------- */
+.mech .shell{fill:#1e1c19;stroke:#3f3c37;stroke-width:1;}
+.mech .cut{fill:url(#hatch);stroke:#8c887f;stroke-width:1.2;}
+.mech .vent{stroke:rgba(0,0,0,.5);stroke-width:2;stroke-linecap:round;}
+.mech .ear{fill:none;stroke:#8c887f;stroke-width:1.6;}
+.mech .bolt{fill:#57534b;stroke:#8c887f;stroke-width:1;}
+.mech .part{fill:#34312d;stroke:#78746b;stroke-width:1.3;}
+.mech .hub{fill:#57534b;stroke:#8c887f;stroke-width:1;}
+.mech .chip{fill:#413e39;stroke:#6b675f;stroke-width:.9;}
+.mech .dark{fill:#100f0d;stroke:#3f3c37;stroke-width:1;}
+.mech .thin{fill:none;stroke:#6b675f;stroke-width:1;}
+.mech .ghost{fill:none;stroke:#5a564f;stroke-width:1;stroke-dasharray:5 4;}
+.mech .coil,.mech .scale,.mech .arm{fill:none;stroke:#8c887f;stroke-width:1.2;}
+.mech .coilturn{fill:none;stroke:#8c887f;stroke-width:1.2;}
+.mech .tick{stroke:#8c887f;stroke-width:1.4;}
+.mech .sig{fill:none;stroke:#8a877e;stroke-width:1.6;}
+.mech .jackbody{fill:#232019;stroke:#78746b;stroke-width:1.2;}
+.mech .knobp{fill:#413e39;stroke:#9a968d;stroke-width:1.3;}
+.mech .blade{fill:#2c2a26;}
+.mech .ml{font-family:var(--sans);font-size:9px;font-weight:600;letter-spacing:.11em;
+  text-transform:uppercase;fill:var(--ink-mute);}
+.mech .mv{font-family:var(--mono);font-size:10.5px;fill:var(--screen-ink);}
+.mech .mldr{fill:none;stroke:rgba(255,255,255,.14);stroke-width:1;}
+
+/* the parts that are alive carry the accent, and nothing else does */
+.mech .lamp{fill:#2a2824;stroke:#6b675f;stroke-width:1;}
+.mech .lamp.ok{fill:var(--ok);stroke:none;}
+.mech .lamp.warn{fill:var(--warn);stroke:none;}
+.mech .needle{stroke:var(--accent);stroke-width:2.2;stroke-linecap:round;}
+.mech .needle.null{stroke:var(--ok);}
+.mech .rechead{fill:#4a3a2c;stroke:var(--accent);}
+.mech .contact{fill:#2a2824;stroke:#8c887f;stroke-width:1.3;}
+.mech .contact.sel{fill:var(--accent);stroke:var(--accent);}
+.mech .contact.blocked{fill:#241f1c;stroke:#5a564f;}
+.mech .ilock{stroke:var(--crit);stroke-width:2.4;fill:none;stroke-linecap:round;}
+.mech .wiper{stroke:var(--ink-line);stroke-width:2.6;stroke-linecap:round;}
+.mech .wiper.held{stroke:#5a564f;stroke-dasharray:4 3;}
+.mech .armature{stroke:#9a968d;stroke-width:2.6;stroke-linecap:round;}
+.mech .armature.closed{stroke:var(--accent);}
+.mech .scoretrack{fill:#232019;stroke:#4a4843;stroke-width:1;}
+.mech .score{fill:#4e4a43;}
+.mech .score.win{fill:var(--accent);}
+.mech .score.out{fill:#332c28;}
+.mech .busbar{fill:#2a2824;stroke:#6b675f;stroke-width:1.4;}
+.mech .busbar.live{fill:#3a2f22;stroke:var(--accent);}
+.mech .wave{fill:none;stroke:var(--accent);stroke-width:1.8;}
+.mech .rail{stroke:#5a564f;stroke-width:3.4;stroke-linecap:round;}
+.mech .rail.hot{stroke:#7d7264;}
+.mech .platterp{fill:#413e39;stroke:#9a968d;stroke-width:1;}
+.mech .tapepack{fill:#5b4a33;stroke:#3a2f22;stroke-width:1;}
+.mech .flywheel{fill:#3d3a35;}
+.mech .part.retracted{opacity:.55;}
+.mech .part.engaged{fill:#4a453e;}
+
+/* motion: only the runs that are actually running */
+.mech .band{fill:none;stroke:#5b4a33;stroke-width:2.6;stroke-linecap:round;stroke-dasharray:11 7;}
+.mech .air{fill:none;stroke:#5a564f;stroke-width:1.4;stroke-dasharray:6 8;}
+.mech.run .band{animation:bandrun 1.05s linear infinite;}
+.mech.run .air{animation:bandrun 1.9s linear infinite;}
+.mech.run .arm.seek{animation:seek 2.6s ease-in-out infinite;transform-origin:690px 92px;}
+.mech.run .part.chatter{animation:chatter .34s steps(2,end) infinite;}
+@keyframes bandrun{to{stroke-dashoffset:-36;}}
+@keyframes seek{0%,100%{transform:rotate(0deg);}50%{transform:rotate(-5deg);}}
+@keyframes chatter{0%{transform:translateX(0);}100%{transform:translateX(5px);}}
+.mech.dead{filter:brightness(.62) saturate(.35);}
+.sideface.mainsoff .sidestack{filter:brightness(.6) saturate(.3);}
+.sideface.mainsoff .loom{filter:brightness(.6);}
+
+/* the front panel marks the plane the side view is cut on */
+.deck.sectioned{box-shadow:inset 0 0 0 1px rgba(224,97,31,.28);}
+.deck.sectioned::before,.deck.sectioned::after{content:"a";position:absolute;left:50%;
+  transform:translateX(-50%);font-family:var(--mono);font-size:8px;letter-spacing:.1em;
+  color:var(--accent);opacity:.75;}
+.deck.sectioned::before{top:-11px;} .deck.sectioned::after{bottom:-11px;}
 
 /* ---------- cables (pulses) ---------- */
 .pulsedot{filter:drop-shadow(0 0 3px rgba(255,255,255,.85));}
@@ -373,133 +460,6 @@ h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-si
 .apphead .headlink:hover{color:var(--accent);}
 
 @media (prefers-reduced-motion:reduce){
-  .blink,.fan,.platter.spin,.rolling .reel::after{animation:none !important;}
-}
-
-/* ==========================================================================
-   the tape micro — the parts and the discipline
-
-   The machine is a tape-driven home computer, not studio gear. The layout is
-   unchanged; what changed is what the parts are. And the rules the panel is
-   held to are Braun's: one radius, one legend size in one grey, and the
-   accent spent only on things that are actually happening.
-   ========================================================================== */
-
-/* ---------- cartridge port — the control plane's own program, in ROM ---------- */
-.cartport{position:relative;flex-shrink:0;}
-.cart{position:relative;padding:7px 11px 8px;border-radius:2px 2px 4px 4px;
-  background:linear-gradient(180deg,var(--panel-sl),var(--panel-sd));
-  box-shadow:0 2px 4px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.09);
-  font-family:var(--mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;
-  color:var(--ink-dim);white-space:nowrap;}
-.cart .clip{position:absolute;left:9px;right:9px;top:0;height:3px;border-radius:0 0 2px 2px;
-  background:var(--accent);}
-
-/* ---------- order: one radius ---------- */
-.face,.panel,.deck,.dwin,.lcd,.biglcd,.cass,.cass .clabel,.cass .cwin,
-.mcard,.cgroup,.spine,.cap-btn,.amb-button-cap,.rblock,.edgecon{border-radius:2px;}
-.face{border-radius:3px;}
-
-/* ---------- order: one legend, one size, one grey ---------- */
-.lbl,.cap,.gt,.did,.dstate,.devno,.rt{
-  font-size:9px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;
-  color:var(--ink-mute);}
-/* a sentence is a sentence, and is never set as a label */
-.slots + .lbl{font-size:9.5px;letter-spacing:.05em;text-transform:none;font-weight:400;}
-
-/* ---------- honest: a screen with nothing on it is not lit ---------- */
-.lcd.off,.deck.empty .clcd{background:#121110;color:#4e4a43;
-  box-shadow:inset 0 1px 2px rgba(0,0,0,.5);}
-
-/* ---------- honest: colour reports state, never category ----------
-   the bay caption says what the transport is doing; only a fault is coloured */
-.deck.crash .dstate{color:var(--crit);}
-.deck.loading .dstate{color:var(--ink-dim);}
-
-/* ---------- the case is marked once, quietly ---------- */
-.assembly{position:relative;}
-.wordmark{position:absolute;right:4px;bottom:-26px;font-family:var(--mono);font-size:8.5px;
-  letter-spacing:.28em;text-transform:uppercase;color:var(--ink-mute);opacity:.75;}
-
-/* ==========================================================================
-   panels off — the plate comes off, and what is behind it
-
-   The front is a metaphor because operating something needs one. Behind a
-   plate there is none: what is back there is the Kubernetes object itself,
-   with the names it has in the API. Two gestures are built — the service
-   hatch on a bay, and the slide-out on services.
-   ========================================================================== */
-
-/* ---------- the schematic vocabulary ---------- */
-.brd{display:block;width:100%;height:100%;}
-.brd .sub{fill:#131110;stroke:#332f2b;stroke-width:1;}
-.brd .trace{fill:none;stroke:#5f5b53;stroke-linecap:round;}
-.brd .trace.live{stroke:var(--accent);opacity:.85;}
-.brd .pad{fill:#2a2824;stroke:#7d796f;stroke-width:1.2;}
-.brd .pad.live{fill:#4a3320;stroke:var(--accent);}
-.brd .icbody{fill:#26241f;stroke:#6f6b62;stroke-width:1.1;}
-.brd .icnotch{fill:none;stroke:#6f6b62;stroke-width:1;}
-.brd .leg{fill:#8f8b82;}
-.brd .chip.live .icbody{stroke:#9a968d;}
-.brd .silk{font-family:var(--sans);font-size:9px;font-weight:600;letter-spacing:.12em;
-  text-transform:uppercase;fill:var(--ink-mute);}
-.brd .sval{font-family:var(--mono);font-size:10px;fill:var(--screen-ink);}
-.brd .part{fill:#26241f;stroke:#7d796f;stroke-width:1.3;}
-.brd .part.on{fill:#35312b;stroke:#9a968d;}
-/* the sandbox is drawn as a boundary, because that is all it is */
-.brd .sandbox{fill:rgba(255,255,255,.018);stroke:#6f6b62;stroke-width:1.2;stroke-dasharray:7 5;}
-.brd .dash{fill:none;stroke:#4e4a43;stroke-width:1.2;stroke-dasharray:7 5;}
-.brd .layer{fill:#332f2b;stroke:#5f5b53;stroke-width:.8;}
-.brd .clamp{fill:none;stroke:#9a968d;stroke-width:2;}
-.brd .track{fill:#1d1b18;stroke:#4e4a43;stroke-width:.8;}
-.brd .fill{fill:var(--accent);opacity:.8;}
-.brd .brk{stroke:#5f5b53;stroke-width:1.6;}
-.brd .xopen{fill:#1d1b18;}
-
-/* ---------- captive screws: the affordance, and the reason a plate comes off ---------- */
-.hatch{position:absolute;inset:0;z-index:4;border:0;background:none;cursor:pointer;padding:0;}
-.hatch:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px;}
-.scr{position:absolute;width:9px;height:9px;border-radius:50%;
-  background:radial-gradient(circle at 38% 34%,#9a968d,#4a4843 70%);
-  box-shadow:inset 0 0 0 1px #1a1815, 0 1px 0 rgba(255,255,255,.18);
-  transition:transform .5s, opacity .5s;}
-.scr::after{content:"";position:absolute;left:1.5px;right:1.5px;top:4px;height:1.4px;background:#1a1815;}
-.scr.tl{left:5px;top:5px;} .scr.tr{right:5px;top:5px;}
-.scr.bl{left:5px;bottom:5px;} .scr.br{right:5px;bottom:5px;}
-.hatch:hover .scr{box-shadow:inset 0 0 0 1px #1a1815, 0 0 0 2px rgba(224,97,31,.4);}
-.deck.open .scr{transform:translateY(-3px);opacity:.55;}
-
-/* ---------- a bay: the plate over its internals ---------- */
-/* an open bay is taller than a closed one, so the row stops stretching them all
-   to match: one bay is pulled open, the rest are as they were */
-.slots{align-items:flex-start;}
-.deck{flex:1;min-width:0;transition:flex-basis .45s cubic-bezier(.3,.8,.3,1);}
-/* opening a bay gives the internals the room they need to be legible, the way
-   a service position does; one at a time, so the rack never becomes a bench */
-.deck.open{flex:0 0 470px;}
-.deck .stack{position:relative;height:100%;min-height:196px;}
-.deck.open .stack{min-height:322px;}
-.deck .inside{position:absolute;inset:0;border-radius:2px;overflow:hidden;background:#0e0d0c;
-  box-shadow:inset 0 2px 6px rgba(0,0,0,.7);}
-.deck .plate{position:absolute;inset:0;border-radius:2px;padding:8px;z-index:2;
-  display:flex;flex-direction:column;gap:8px;
-  transition:transform .5s cubic-bezier(.3,.8,.3,1), opacity .5s, box-shadow .5s;}
-.deck.open .plate{transform:translate(-15px,24px) rotate(-1.3deg);opacity:.13;
-  box-shadow:0 16px 28px rgba(0,0,0,.6);}
-.deck.open .stack::after{content:"";position:absolute;inset:0;border-radius:2px;pointer-events:none;
-  box-shadow:inset 0 0 0 1px rgba(224,97,31,.22);}
-.deck .plate .dwin{flex:1;}
-
-/* ---------- services, pulled forward on its runners ---------- */
-.unit.pulled .panel{box-shadow:0 20px 34px rgba(0,0,0,.5);}
-.planfig{margin:0 0 4px;}
-.figcap{display:block;margin-bottom:8px;font-family:var(--mono);font-size:9px;
-  letter-spacing:.12em;text-transform:uppercase;color:var(--ink-mute);}
-.planfig .brd{height:auto;}
-/* extension lines tie the fold-out figure back to the slot it came from */
-.extlines{display:flex;justify-content:space-between;padding:0 80px;height:22px;margin-bottom:10px;}
-.extlines i{width:1px;background:repeating-linear-gradient(180deg,#5f5b53 0 4px,transparent 4px 8px);}
-
-@media (prefers-reduced-motion:reduce){
-  .deck,.deck .plate,.scr{transition:none !important;}
+  .blink,.fan,.platter.spin,.rolling .reel::after,
+  .mech.run .band,.mech.run .air,.mech.run .arm.seek,.mech.run .part.chatter{animation:none !important;}
 }
