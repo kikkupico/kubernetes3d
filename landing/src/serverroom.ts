@@ -35,6 +35,14 @@
 //      separate management network, because neither is in the data path and
 //      drawing them as if they were would be the easiest lie in the room.
 //
+//   4. Traffic is drawn where it goes. A request from outside comes in through
+//      the router as a white packet; a pod calling another pod is amber and
+//      never goes near the router or the firewall, because east-west traffic
+//      does not — it leaves the calling machine, hits that rack's bridge, and
+//      crosses the fabric only if the pod that answers is in another rack.
+//      Two pods on the same node never leave the bridge, which is the cheapest
+//      hop in Kubernetes and looks it.
+//
 // One thing here is not a box, and it says so where it is drawn: the zones are
 // this room's own arrangement, because the simulator's nodes carry no topology
 // labels. The one lead that carries nothing is drawn dashed — kube-proxy
@@ -73,6 +81,8 @@ type SrvState = "up" | "boot" | "fault" | "halt" | "off";
 let sim: Sim;
 let selDeploy = "web";
 let lastHitPod = "—";
+/** How many pod-to-pod calls the room has drawn — east-west traffic is not front-door load. */
+let eastWest = 0;
 /** The machine the crash cart is parked at, as "<node>|<slot>". */
 let selMachine: string | null = null;
 let renderQueued = false;
@@ -497,7 +507,7 @@ function nodeAgentsHtml(nodeName: string, powered: boolean, cordoned: boolean): 
 				<span class="sname">kube-proxy <span class="dim">iptables</span></span>
 				<span class="simg">${esc(proxy)}</span>
 			</div>
-			<div class="lamps"><i class="pwr"></i><i class="st"></i></div>
+			<div class="lamps"><i class="pwr"></i><i class="st" id="kp-lamp-${nodeName}"></i></div>
 			<div class="ports3 wide">
 				<i class="progport" id="kp-prog-${nodeName}" title="programs the bridge · not in the data path"></i>
 				<i class="mgport" id="kp-mg-${nodeName}" title="watches the apiserver · management network"></i>
@@ -807,6 +817,11 @@ function crashCartHtml(): string {
 		svc
 			? `<span class="dep prog"><i></i>service · kube-proxy on this rack has a rule sending ${esc(svc)} here</span>`
 			: `<span class="dep off"><i></i>service · no rule points at it</span>`,
+		podName?.startsWith("web")
+			? `<span class="dep ew"><i></i>east-west · calls api-svc for every page it serves</span>`
+			: podName?.startsWith("api")
+				? `<span class="dep ew"><i></i>east-west · the web tier calls this pod through api-svc</span>`
+				: `<span class="dep off"><i></i>east-west · nothing running here to call anything</span>`,
 		pod && st === "boot"
 			? `<span class="dep stor"><i></i>array · reading ${esc(image ?? "")} from nas-a</span>`
 			: `<span class="dep off"><i></i>array · no volume claimed, image already local</span>`,
@@ -924,7 +939,7 @@ function deskHtml(): string {
 							<span class="lbl">latency ${avg.toFixed(0)}ms</span>
 						</div>
 					</div>
-					<div class="lcd">2xx ${sim.stats.ok} · <span class="${sim.stats.err > 0 ? "err" : "dim"}">err ${sim.stats.err}</span></div>
+					<div class="lcd">2xx ${sim.stats.ok} · <span class="${sim.stats.err > 0 ? "err" : "dim"}">err ${sim.stats.err}</span> <span class="dim">· east-west ${eastWest}</span></div>
 				</div>
 				<div class="biglcd">$ kubectl get pods -o wide
 ${table}</div>
@@ -1146,15 +1161,31 @@ function flash(id: string, ms = 220): void {
 	window.setTimeout(() => el.classList.remove("hot"), ms);
 }
 
+/** A packet from outside: white. One pod calling another: amber. */
+const NORTH_SOUTH = "#ffffff";
+const EAST_WEST = "#ffd79a";
+
 function onPulse(info: PulseInfo): void {
-	if (info.podName) lastHitPod = info.podName;
 	if (!info.podName) return;
-	const node = info.nodeName ?? sim.pods.get(info.podName)?.spec?.nodeName;
-	const podNode = machineOf(info.podName)?.node;
-	if (!node) return;
-	// in off the street, through the router, past the firewall, across the fabric,
-	// down the rack it landed in, and into the machine that answered. Then back.
-	const inbound: Array<[string, boolean]> = [
+	const hops = info.internal ? eastWestHops(info) : northSouthHops(info);
+	if (hops.length === 0) return;
+	const colour = info.internal ? EAST_WEST : NORTH_SOUTH;
+	const end = pulseChain(hops, 0, colour);
+	flash(`vip-${info.podName}`);
+	const back: Array<[string, boolean]> = hops.map(([k, rev]) => [k, !rev] as [string, boolean]).reverse();
+	pulseChain(back, end + 40, info.ok ? colour : "#ffb3a0");
+}
+
+/**
+ * In off the street: through the router, past the firewall, across the fabric,
+ * down the rack it landed in, and into the machine that answered.
+ */
+function northSouthHops(info: PulseInfo): Array<[string, boolean]> {
+	lastHitPod = info.podName!;
+	const node = info.nodeName ?? sim.pods.get(info.podName!)?.spec?.nodeName;
+	const podNode = machineOf(info.podName!)?.node;
+	if (!node) return [];
+	const hops: Array<[string, boolean]> = [
 		["wan", false],
 		["rtr", false],
 		["fw", false],
@@ -1162,12 +1193,33 @@ function onPulse(info: PulseInfo): void {
 	];
 	// kube-proxy may send it on to a pod in a different rack, which is the whole
 	// reason the fabric is drawn: that hop is a real one across the room.
-	if (podNode && podNode !== node) inbound.push([`fab:${podNode}`, false]);
-	inbound.push([`net:${info.podName}`, true]);
-	const end = pulseChain(inbound, 0, "#ffffff");
-	flash(`vip-${info.podName}`);
-	const back: Array<[string, boolean]> = inbound.map(([k, rev]) => [k, !rev] as [string, boolean]).reverse();
-	pulseChain(back, end + 40, info.ok ? "#ffffff" : "#ffb3a0");
+	if (podNode && podNode !== node) hops.push([`fab:${podNode}`, false]);
+	hops.push([`net:${info.podName}`, true]);
+	return hops;
+}
+
+/**
+ * East-west: one pod calling another through a Service. It never goes near the
+ * router or the firewall — it leaves the calling machine, hits its own rack's
+ * bridge, and if the pod that answers is in another rack it crosses the fabric
+ * to get there. Two pods on the same node never leave the bridge at all, which
+ * is the cheapest hop in Kubernetes and looks it.
+ */
+function eastWestHops(info: PulseInfo): Array<[string, boolean]> {
+	eastWest++;
+	const from = info.fromPodName!;
+	const fromNode = machineOf(from)?.node;
+	const toNode = machineOf(info.podName!)?.node;
+	if (!fromNode || !toNode) return [];
+	// the rule that picked the endpoint is programmed on the calling pod's machine
+	flash(`kp-lamp-${fromNode}`, 260);
+	const hops: Array<[string, boolean]> = [[`net:${from}`, false]];
+	if (fromNode !== toNode) {
+		hops.push([`fab:${fromNode}`, false]);
+		hops.push([`fab:${toNode}`, true]);
+	}
+	hops.push([`net:${info.podName}`, true]);
+	return hops;
 }
 
 /** A machine reading its image off the array, across the fabric that serves it. */

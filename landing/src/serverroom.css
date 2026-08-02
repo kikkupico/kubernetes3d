@@ -83,6 +83,11 @@ body.hall #app{max-width:2300px;}
 .cablekey .k.wan{background:#b9b4a9;}
 .cablekey .k.pw{background:#443f38;}
 .cablekey .k.prog{background:none;border-top:1.5px dashed #6f6b62;height:0;}
+.cablekey .pk{gap:5px;}
+.cablekey .dot{width:6px;height:6px;border-radius:50%;flex:none;margin-left:9px;background:#fff;}
+.cablekey .pk .dot:first-child{margin-left:0;}
+.cablekey .dot.ew{background:#ffd79a;}
+.cablekey .dot.rd{background:var(--steel);}
 
 /* ==========================================================================
    one rack — a node
@@ -361,6 +366,7 @@ body.hall #app{max-width:2300px;}
 .dep.mg i{background:var(--accent);}
 .dep.stor i{background:var(--steel);}
 .dep.prog i{background:none;border-top:1.5px dashed #6f6b62;height:0;}
+.dep.ew i{background:#ffd79a;}
 .dep.off{color:#4e4a43;}
 .dep.off i{background:#332f2a;}
 

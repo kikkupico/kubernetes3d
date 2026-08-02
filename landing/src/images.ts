@@ -1,6 +1,18 @@
 import { BaseImage, type ProcessContext } from "@ngrok/webernetes";
 
-/** Healthy web server. Serves / and /healthz on 8080. */
+/** The api the front end asks for its data — by name, through the Service. */
+const API_URL = "http://api-svc.default.svc.cluster.local:8080/";
+
+/**
+ * Healthy web server. Serves / and /healthz on 8080, and calls the api tier for
+ * the data it serves — which is the east-west traffic a two-tier app makes, and
+ * the reason there is a Service in front of the api pods at all.
+ *
+ * The call is best effort: with no api deployed (the web-only preset) the front
+ * end degrades and still answers, rather than failing because a dependency it
+ * can live without is missing. Probes never call it, because a readiness check
+ * that cascades takes out the whole app the moment one tier wobbles.
+ */
 export class WebImage127 extends BaseImage {
 	static readonly imageName = "web";
 	static readonly imageVersion = "1.27";
@@ -12,7 +24,14 @@ export class WebImage127 extends BaseImage {
 			if (request.url.pathname === "/healthz") {
 				return { status: 200, body: "ok\n" };
 			}
-			return { status: 200, body: "web 1.27 ok\n" };
+			let upstream = "api unavailable";
+			try {
+				const res = await ctx.fetch(API_URL);
+				upstream = res.status < 400 ? res.body.trim() : `api ${res.status}`;
+			} catch {
+				// no ready endpoint behind api-svc: serve the page without it
+			}
+			return { status: 200, body: `web 1.27 ok · ${upstream}\n` };
 		});
 		return await ctx.waitUntilKilled();
 	}

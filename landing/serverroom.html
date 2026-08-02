@@ -37,8 +37,11 @@
         jumper to every ready endpoint. Every rack holds the node's own kit as well — the bridge
         its pods land on and take an address from, the kube-proxy that programs that bridge, and
         the kubelet the control plane talks to — with both agents on a second, separate
-        management network, because neither is in the data path. Click any machine to wheel the
-        crash cart to it and light up the cables it depends on.
+        management network, because neither is in the data path. The web tier calls the api tier for
+        every page it serves, so the room also carries east-west traffic: watch an amber packet
+        leave a web machine, cross the fabric when the api pod it was sent to is in another rack,
+        and come back. Click any machine to wheel the crash cart to it and light up the cables it
+        depends on.
       </p>
 
       <div class="desk" id="desk"></div>
@@ -58,6 +61,7 @@
         <span><i class="k stor"></i>storage · array ↔ fabric, where an image is read from</span>
         <span><i class="k prog"></i>programs · kube-proxy → the rack's bridge, carrying no packets</span>
         <span><i class="k pw"></i>power · every server, running or not</span>
+        <span class="pk"><i class="dot ns"></i>packet in from outside<i class="dot ew"></i>pod to pod<i class="dot rd"></i>image read</span>
       </div>
       <div class="cartdock" id="cart"></div>
     </div>
