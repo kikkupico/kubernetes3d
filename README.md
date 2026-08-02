@@ -41,14 +41,19 @@ real state from the simulator:
 - **rtr-0** — the way in. The NodePort it forwards, and the machine it forwards to.
 - **fw-0** — policy. There are no NetworkPolicies, and the panel says so: default allow.
 - **sw-core** — the fabric, with one route per rack and the node's real pod CIDR on it.
-- **service patch panel** — a Service as the object it has always been: a VIP port, and a
+- **service board** — a Service as the object it has always been: a VIP port, and a
   jumper to every endpoint currently ready. Endpoints light as they serve.
 - **ns-0** — CoreDNS, with the records for the services that exist.
-- **sw-mgmt** — the second network. kubelet ↔ apiserver runs here and nowhere else,
-  because it is not in the data path.
+- **sw-mgmt** — the second network. Both node agents talk to the apiserver here and
+  nowhere else, because neither is in the data path.
 - **the array** — a NAS: two heads, a shelf, and what it exports. Images are read across
   the fabric while a machine boots; the volume pool sits idle, because nothing in this
   cluster claims one.
+
+Because a rack **is** a node, the per-node networking is rack furniture, and every rack
+has one of each: the **`tor · cni0` bridge** its pods land on and take an address from,
+the **`kube-proxy`** that programs that bridge (a dashed lead — it programs what
+forwards, it does not forward), and the **`kubelet`** the control plane talks to.
 
 Requests are followed as light through every hop they really take — demarc, router,
 firewall, fabric, top-of-rack, machine, and back. Click any machine to wheel the **crash

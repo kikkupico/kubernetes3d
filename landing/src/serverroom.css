@@ -65,6 +65,8 @@ body.hall #app{max-width:2300px;}
 .rowcab .lead.stor{stroke:var(--steel);stroke-width:2.2;opacity:.8;}
 .rowcab .lead.wan{stroke:#b9b4a9;stroke-width:2.4;opacity:.7;}
 .rowcab .lead.pw{stroke:#443f38;stroke-width:1;opacity:.75;}
+/* a lead that programs rather than carries: dashed, because no packet uses it */
+.rowcab .lead.prog{stroke:#6f6b62;stroke-width:1.2;stroke-dasharray:3 4;opacity:.8;}
 .rowpulse .pulsedot{filter:drop-shadow(0 0 4px rgba(255,255,255,.7));}
 /* the crash cart is parked: only the leads that machine depends on stay lit */
 .rowcab.focus .lead{opacity:.13;}
@@ -80,6 +82,7 @@ body.hall #app{max-width:2300px;}
 .cablekey .k.stor{background:var(--steel);}
 .cablekey .k.wan{background:#b9b4a9;}
 .cablekey .k.pw{background:#443f38;}
+.cablekey .k.prog{background:none;border-top:1.5px dashed #6f6b62;height:0;}
 
 /* ==========================================================================
    one rack — a node
@@ -184,8 +187,26 @@ body.hall #app{max-width:2300px;}
   box-shadow:inset 0 0 0 1px var(--ok);}
 .rack.dark .uplinkport{background:#1d1b18;box-shadow:inset 0 0 0 1px #3f3c37;}
 
+/* ---------- the node's own network kit ----------
+
+   A rack is a node, so the bridge every pod lands on, the rule table that
+   makes Services work here, and the agent that answers to the control plane
+   are all rack furniture. kube-proxy's lead to the bridge is dashed because
+   it programs the thing that forwards; it does not forward. */
+.tor.bridge{height:38px;align-items:center;}
+.brname{display:flex;flex-direction:column;flex:none;line-height:1.25;}
+.brsub{font-family:var(--mono);font-size:7.5px;color:#4e4a43;white-space:nowrap;}
+.progport{width:9px;height:9px;border-radius:50%;flex:none;background:#1d1b18;
+  box-shadow:inset 0 0 0 1px #6f6b62;}
+.srv.appl.kp,.srv.appl.kl{background:linear-gradient(180deg,#302d29,#252320);}
+.srv.appl.kp::before,.srv.appl.kl::before{inset:3px 52px 3px 8px;opacity:.3;}
+.srv.appl.kp.up .lamps .st{background:var(--steel);}
+.srv.appl.kl.up .lamps .st{background:var(--ok);animation:blink 2s steps(1,end) infinite;}
+.srv.appl.kl.boot .lamps .st{background:var(--warn);}
+.rack.dark .srv.appl.kp,.rack.dark .srv.appl.kl{background:linear-gradient(180deg,#262421,#1e1c19);}
+
 /* ---------- top of rack, and the pdu at the bottom ---------- */
-.tor,.rkpdu{display:flex;align-items:center;gap:9px;height:28px;padding:0 8px;
+.tor,.rkpdu{display:flex;align-items:center;gap:9px;height:28px;padding:0 8px;overflow:hidden;
   border-radius:1px;background:#211f1c;box-shadow:inset 0 1px 0 rgba(255,255,255,.06);}
 .torname,.pdunm{font-size:8.5px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;
   color:var(--ink-mute);flex:none;}
@@ -244,7 +265,8 @@ body.hall #app{max-width:2300px;}
 .srv.appl.idle .lamps .pwr{background:#3a3222;}
 .srv.appl.up .lamps .st{background:var(--ok);}
 .srv.appl.rtr .lamps .st{background:var(--warn);}
-.srv.appl.rtr.up .lamps .st{background:var(--ok);animation:blink 1.4s steps(1,end) infinite;}
+.srv.appl.rtr.up .lamps .st{background:var(--ok);}
+.srv.appl.rtr.busy .lamps .st{animation:blink 1.4s steps(1,end) infinite;}
 .srv.appl.nas .lamps .st{background:var(--steel);}
 
 /* the face of a device that is mostly ports and a readout, not a bezel */
@@ -338,6 +360,7 @@ body.hall #app{max-width:2300px;}
 .dep.pw i{background:#443f38;}
 .dep.mg i{background:var(--accent);}
 .dep.stor i{background:var(--steel);}
+.dep.prog i{background:none;border-top:1.5px dashed #6f6b62;height:0;}
 .dep.off{color:#4e4a43;}
 .dep.off i{background:#332f2a;}
 

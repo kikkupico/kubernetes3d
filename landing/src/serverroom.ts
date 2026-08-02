@@ -27,15 +27,18 @@
 //   3. Everything Kubernetes does to a packet is done by a box you can point
 //      at. The way in is a router. Policy is a firewall. Pod-to-pod is a core
 //      switch that routes the per-node pod CIDRs. Names are a DNS appliance.
-//      A Service is a patch panel: a VIP port, and a jumper to every endpoint
-//      currently ready. kubelet-to-apiserver is a second, separate management
-//      network, because it is not in the data path and drawing it as if it
-//      were would be the easiest lie in the room to tell.
+//      A Service is a board of jumpers: a VIP port, and a lead to every
+//      endpoint currently ready. And because a rack IS a node, the per-node
+//      kit is rack furniture: the bridge every pod on that node lands on, the
+//      kube-proxy that programs it, and the kubelet that answers to the
+//      control plane. Both agents talk to the apiserver over a second,
+//      separate management network, because neither is in the data path and
+//      drawing them as if they were would be the easiest lie in the room.
 //
-// The two things in the room that are not boxes are called out where they are
-// drawn: kube-proxy is a rule table on every machine rather than the panel it
-// is given here, and the zones are this room's own arrangement because the
-// simulator's nodes carry no topology labels.
+// One thing here is not a box, and it says so where it is drawn: the zones are
+// this room's own arrangement, because the simulator's nodes carry no topology
+// labels. The one lead that carries nothing is drawn dashed — kube-proxy
+// programs the bridge, it does not forward through it.
 // ==========================================================================
 
 import "@ambientcss/css/ambient.css";
@@ -170,6 +173,8 @@ const pullingPods = (): V1Pod[] =>
 /** One 1U appliance: the same bezel as a server, with its own front. */
 function applianceHtml(opts: {
 	cls: string;
+	/** A second class for a state the base one does not carry, e.g. "busy". */
+	cls2?: string;
 	name: string;
 	sub: string;
 	state: "up" | "off" | "boot";
@@ -182,7 +187,7 @@ function applianceHtml(opts: {
 	return `
 	<div class="ru ${opts.u && opts.u > 1 ? "tall" : ""}" ${opts.u && opts.u > 1 ? `style="height:${opts.u * 34 + (opts.u - 1) * 2}px;"` : ""}>
 		<span class="ulab">${opts.lab ?? ""}</span>
-		<div class="srv appl ${opts.cls} ${opts.state}">
+		<div class="srv appl ${opts.cls} ${opts.state} ${opts.cls2 ?? ""}">
 			<i class="ear l"></i>
 			${opts.lead ?? ""}
 			<div class="srvface">
@@ -206,8 +211,9 @@ function edgeRouterHtml(): string {
 	return applianceHtml({
 		cls: "rtr",
 		name: `rtr-0 <span class="dim">edge router</span>`,
-		sub: `${esc(fwd)} · range ${range ? `${range.from}–${range.to}` : "30000–32767"}`,
-		state: sim.rps > 0 ? "up" : "off",
+		sub: `${esc(fwd)} · ${sim.rps > 0 ? `${sim.rps} req/s` : "idle"} · range ${range ? `${range.from}–${range.to}` : "30000–32767"}`,
+		state: "up",
+		cls2: sim.rps > 0 ? "busy" : "",
 		lead: `<i class="pt wan" id="rtr-wan" title="wan · from outside"></i>`,
 		ports: `<div class="ports3 wide">
 			<i class="pt lan" id="rtr-lan" title="lan · to the firewall"></i>
@@ -310,8 +316,8 @@ function servicePanelHtml(): string {
 			<i class="ear l"></i>
 			<div class="swface">
 				<div class="swtop">
-					<span class="sname">service patch panel <span class="dim">kube-proxy</span></span>
-					<span class="simg">a name, and a jumper to whatever is ready · no leads out: this is a table on every machine, not a hop</span>
+					<span class="sname">service board <span class="dim">endpointslices</span></span>
+					<span class="simg">what the control plane says is ready · no leads out: the copy that forwards is the kube-proxy in each rack</span>
 				</div>
 				${rows || `<div class="lcd" style="margin:6px 8px;">no services · apply a card</div>`}
 			</div>
@@ -340,8 +346,13 @@ function mgmtSwitchHtml(): string {
 	const names = nodeNames();
 	const ports =
 		`<i class="on acc" id="mgsw-cp" title="control plane"></i>` +
-		names.map((n, i) => `<i class="${sim.isPowered(n) ? "on acc" : ""}" id="mgsw-${i}" title="${esc(n)} kubelet"></i>`).join("") +
-		Array.from({ length: Math.max(0, 8 - names.length - 1) }, () => `<i></i>`).join("");
+		names
+			.map((n, i) => {
+				const on = sim.isPowered(n) ? "on acc" : "";
+				return `<i class="${on}" id="mgsw-${i}" title="${esc(n)} kubelet"></i><i class="${on}" id="mgsw-kp-${i}" title="${esc(n)} kube-proxy"></i>`;
+			})
+			.join("") +
+		Array.from({ length: Math.max(0, 9 - names.length * 2 - 1) }, () => `<i></i>`).join("");
 	return `
 	<div class="ru tall" style="height:70px;">
 		<span class="ulab"></span>
@@ -350,7 +361,7 @@ function mgmtSwitchHtml(): string {
 			<div class="swface">
 				<div class="swtop">
 					<span class="sname">sw-mgmt <span class="dim">out of band</span></span>
-					<span class="simg">kubelet ↔ apiserver · watches and status, never your traffic</span>
+					<span class="simg">kubelet and kube-proxy ↔ apiserver · watches and status, never your traffic</span>
 				</div>
 				<div class="swports">${ports}</div>
 			</div>
@@ -444,6 +455,73 @@ function serverHtml(nodeName: string, i: number, powered: boolean, cordoned: boo
 	</div>`;
 }
 
+// ==========================================================================
+// the node's own network kit
+//
+// A rack is a node, so the per-node parts of Kubernetes networking are rack
+// furniture, not cluster furniture — and there is one of each in every rack
+// because there is one of each on every node:
+//
+//   the bridge — every pod on a node lands on the same bridge, gets an address
+//     out of that node's pod CIDR, and reaches the rest of the cluster through
+//     the uplink. The top-of-rack switch is that bridge exactly.
+//   kube-proxy — the Service rule table, programmed per machine. It is not in
+//     the data path, so its lead to the bridge is drawn dashed: it programs the
+//     thing that forwards, it does not forward.
+//   the kubelet — the agent that answers to the control plane. It is what the
+//     management cable is actually plugged into, and it is what a cordon and a
+//     drain are addressed to.
+// ==========================================================================
+
+/** Both node agents watch the apiserver, so both are on the management network. */
+function nodeAgentsHtml(nodeName: string, powered: boolean, cordoned: boolean): string {
+	const pods = sim.podsOnNode(nodeName);
+	const running = pods.filter((p) => sim.podUiState(p) === "ready").length;
+	const crash = pods.filter((p) => sim.podUiState(p) === "crashloop").length;
+	// the rules this machine has programmed: one per service, one target per ready endpoint
+	const svcs = [...sim.services.keys()];
+	const targets = svcs.reduce((n, s) => n + sim.endpointsOf(s).filter((e) => e.ready).length, 0);
+	const nodePort = sim.services.get("web-svc")?.spec?.ports?.[0]?.nodePort;
+	const proxy = powered
+		? `${svcs.length} svc · ${targets} targets${nodePort ? ` · :${nodePort}` : ""}`
+		: "rules gone with the machine";
+	const kubelet = powered
+		? `${pods.length}/${SERVERS_PER_RACK} pods · ${running * 2} probes · sync 10s${crash > 0 ? ` · ${crash} backoff` : ""}`
+		: "not reporting · node notready";
+	return `
+	<div class="ru">
+		<span class="ulab"></span>
+		<div class="srv appl kp ${powered ? "up" : "off"}" title="kube-proxy · the service rule table on this machine">
+			<i class="ear l"></i>
+			<div class="srvface">
+				<span class="sname">kube-proxy <span class="dim">iptables</span></span>
+				<span class="simg">${esc(proxy)}</span>
+			</div>
+			<div class="lamps"><i class="pwr"></i><i class="st"></i></div>
+			<div class="ports3 wide">
+				<i class="progport" id="kp-prog-${nodeName}" title="programs the bridge · not in the data path"></i>
+				<i class="mgport" id="kp-mg-${nodeName}" title="watches the apiserver · management network"></i>
+			</div>
+			<i class="ear r"></i>
+		</div>
+	</div>
+	<div class="ru">
+		<span class="ulab"></span>
+		<div class="srv appl kl ${powered ? (cordoned ? "boot" : "up") : "off"}" title="kubelet · the agent the control plane talks to">
+			<i class="ear l"></i>
+			<div class="srvface">
+				<span class="sname">kubelet <span class="dim">node agent</span></span>
+				<span class="simg">${esc(kubelet)}${cordoned ? " · cordoned" : ""}</span>
+			</div>
+			<div class="lamps"><i class="pwr"></i><i class="st"></i></div>
+			<div class="ports3 wide">
+				<i class="mgport" id="kl-mg-${nodeName}" title="watches the apiserver · management network"></i>
+			</div>
+			<i class="ear r"></i>
+		</div>
+	</div>`;
+}
+
 function rackHtml(nodeName: string, idx: number): string {
 	const node = sim.nodes.get(nodeName);
 	const powered = sim.isPowered(nodeName);
@@ -451,13 +529,17 @@ function rackHtml(nodeName: string, idx: number): string {
 	const ready = node?.status?.conditions?.some((c) => c.type === "Ready" && c.status === "True");
 	const slots = slotsFor(nodeName);
 	const on = slots.filter(Boolean).length;
+	// IPAM: the pod CIDR is a /24 the node hands out, and most of it is spare
+	const allocated = sim.podsOnNode(nodeName).filter((p) => p.status?.podIP).length;
 
 	const units = Array.from({ length: SERVERS_PER_RACK }, (_, i) => serverHtml(nodeName, i, powered, cordoned)).join("");
 	const ports = slots
 		.map((name, i) => {
-			const st = srvState(name ? sim.pods.get(name) : undefined, powered);
+			const pod = name ? sim.pods.get(name) : undefined;
+			const st = srvState(pod, powered);
 			const cls = st === "up" ? "on" : st === "off" ? "" : "amber";
-			return `<i class="${cls}" id="tor-${nodeName}-${i}"></i>`;
+			const ip = pod?.status?.podIP;
+			return `<i class="${cls}" id="tor-${nodeName}-${i}" title="port ${i + 1}${ip ? ` · ${esc(ip)}` : " · nothing on it"}"></i>`;
 		})
 		.join("");
 	const outlets = slots.map((name, i) => `<i class="${name && powered ? "on" : ""}" id="out-${nodeName}-${i}"></i>`).join("");
@@ -478,12 +560,16 @@ function rackHtml(nodeName: string, idx: number): string {
 		<div class="rkbody">
 			<div class="rkpost l"></div>
 			<div class="rkstack">
-				<div class="tor">
-					<span class="torname">tor</span>
+				<div class="tor bridge">
+					<div class="brname">
+						<span class="torname">tor · cni0</span>
+						<span class="brsub">${allocated}/254 addresses out</span>
+					</div>
 					<div class="ports">${ports}</div>
-					<i class="mgport" id="mg-${nodeName}" title="management · to sw-mgmt"></i>
+					<i class="progport" id="br-${nodeName}" title="the rules kube-proxy programs into it"></i>
 					<i class="uplinkport" id="up-${nodeName}" title="uplink · to sw-core"></i>
 				</div>
+				${nodeAgentsHtml(nodeName, powered, cordoned)}
 				${units}
 				<div class="rkpdu">
 					<span class="pdunm">pdu</span>
@@ -717,7 +803,10 @@ function crashCartHtml(): string {
 		pod
 			? `<span class="dep net"><i></i>link · tor port ${slot + 1} → sw-core → ${esc(podCidrOf(nodeName))}</span>`
 			: `<span class="dep off"><i></i>link · down, because nothing is running on it</span>`,
-		`<span class="dep mg"><i></i>management · kubelet → sw-mgmt → apiserver</span>`,
+		`<span class="dep mg"><i></i>management · kubelet and kube-proxy → sw-mgmt → apiserver</span>`,
+		svc
+			? `<span class="dep prog"><i></i>service · kube-proxy on this rack has a rule sending ${esc(svc)} here</span>`
+			: `<span class="dep off"><i></i>service · no rule points at it</span>`,
 		pod && st === "boot"
 			? `<span class="dep stor"><i></i>array · reading ${esc(image ?? "")} from nas-a</span>`
 			: `<span class="dep off"><i></i>array · no volume claimed, image already local</span>`,
@@ -792,7 +881,7 @@ function deskHtml(): string {
 			<div class="crow">
 				<div class="u-name">${mdot("var(--accent)")}<span class="name">the desk</span></div>
 				<span class="subname">operator console · not part of the cluster</span>
-				<span class="subname" style="margin-left:auto;">${sim.nodes.size} racks · ${sim.nodes.size * SERVERS_PER_RACK} machines racked · 6 network appliances · 1 array</span>
+				<span class="subname" style="margin-left:auto;">${sim.nodes.size} racks · ${sim.nodes.size * SERVERS_PER_RACK} machines racked · 6 network appliances · ${sim.nodes.size * 2} node agents · 1 array</span>
 			</div>
 			<div class="hair"></div>
 			<div class="crow">
@@ -854,7 +943,7 @@ ${table}</div>
 // the rack it is going to.
 // ==========================================================================
 
-type LeadKind = "net" | "fab" | "mgmt" | "stor" | "wan" | "pw";
+type LeadKind = "net" | "fab" | "mgmt" | "stor" | "wan" | "pw" | "prog";
 
 interface Lead {
 	key: string;
@@ -866,7 +955,7 @@ interface Lead {
 }
 
 /** Which tier of the ladder each fabric runs on, counting upward from the racks. */
-const TIER: Record<LeadKind, number> = { fab: 0, mgmt: 1, stor: 2, wan: 3, net: 0, pw: 0 };
+const TIER: Record<LeadKind, number> = { fab: 0, mgmt: 1, stor: 2, wan: 3, net: 0, pw: 0, prog: 0 };
 
 function leads(): Lead[] {
 	const out: Lead[] = [];
@@ -894,7 +983,11 @@ function leads(): Lead[] {
 		}
 		if (powered) {
 			out.push({ key: `fab:${nodeName}`, from: `up-${nodeName}`, to: `core-${idx}`, kind: "fab", tray: true });
-			out.push({ key: `mgmt:${nodeName}`, from: `mg-${nodeName}`, to: `mgsw-${idx}`, kind: "mgmt", tray: true });
+			// both node agents watch the apiserver, and neither is in the data path
+			out.push({ key: `mgmt:${nodeName}`, from: `kl-mg-${nodeName}`, to: `mgsw-${idx}`, kind: "mgmt", tray: true });
+			out.push({ key: `mgmt:kp:${nodeName}`, from: `kp-mg-${nodeName}`, to: `mgsw-kp-${idx}`, kind: "mgmt", tray: true });
+			// kube-proxy programs the bridge; it does not forward through it
+			out.push({ key: `prog:${nodeName}`, from: `kp-prog-${nodeName}`, to: `br-${nodeName}`, kind: "prog" });
 		}
 	});
 	return out;
@@ -983,9 +1076,16 @@ function litFor(key: string): boolean {
 	const slot = Number(slotStr);
 	const podName = slotsFor(nodeName)[slot];
 	if (key === `pw:${nodeName}:${slot}`) return true;
-	if (key === `mgmt:${nodeName}`) return true;
+	if (key === `mgmt:${nodeName}` || key === `mgmt:kp:${nodeName}`) return true;
 	if (!podName) return false;
-	return key === `net:${podName}` || key === `fab:${nodeName}` || key === "fw" || key === "rtr" || key === "wan";
+	return (
+		key === `net:${podName}` ||
+		key === `fab:${nodeName}` ||
+		key === `prog:${nodeName}` ||
+		key === "fw" ||
+		key === "rtr" ||
+		key === "wan"
+	);
 }
 
 // ==========================================================================

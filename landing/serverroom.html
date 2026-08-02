@@ -33,9 +33,11 @@
         scheduling is choosing one of them and pressing its power button, and an unscheduled pod
         is a boot request with no machine against its name. Everything the cluster does to a
         packet is done by a box you can point at: a router is the way in, a firewall is policy,
-        the core switch routes the per-node pod subnets, a Service is a patch panel with a
-        jumper to every ready endpoint, and kubelet-to-apiserver runs on a second, separate
-        management network because it is not in the data path. Click any machine to wheel the
+        the core switch routes the per-node pod subnets, and a Service is a patch panel with a
+        jumper to every ready endpoint. Every rack holds the node's own kit as well — the bridge
+        its pods land on and take an address from, the kube-proxy that programs that bridge, and
+        the kubelet the control plane talks to — with both agents on a second, separate
+        management network, because neither is in the data path. Click any machine to wheel the
         crash cart to it and light up the cables it depends on.
       </p>
 
@@ -54,6 +56,7 @@
         <span><i class="k net"></i>access · server ↔ top of rack</span>
         <span><i class="k mgmt"></i>management · kubelet ↔ sw-mgmt ↔ apiserver</span>
         <span><i class="k stor"></i>storage · array ↔ fabric, where an image is read from</span>
+        <span><i class="k prog"></i>programs · kube-proxy → the rack's bridge, carrying no packets</span>
         <span><i class="k pw"></i>power · every server, running or not</span>
       </div>
       <div class="cartdock" id="cart"></div>
