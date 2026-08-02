@@ -82,15 +82,31 @@ work:
 - **Everything done to a packet is done by a box you can point at**, and every box
   reports live state:
 
+In the network rack, once for the cluster:
+
 | appliance | what it is | what it shows |
 | --- | --- | --- |
 | `rtr-0` | edge router | the published NodePort, and the machine it forwards to |
 | `fw-0` | firewall | NetworkPolicy: there are none, so default allow, and it says so |
 | `sw-core` | l3 fabric | one route per rack, at the node's real pod CIDR |
-| service patch panel | kube-proxy | a VIP port and a jumper to every ready endpoint |
+| service board | endpointslices | a VIP port and a jumper to every ready endpoint |
 | `ns-0` | coredns | the records for the services that exist |
-| `sw-mgmt` | management net | kubelet ↔ apiserver, deliberately off the data path |
+| `sw-mgmt` | management net | both node agents ↔ apiserver, deliberately off the data path |
 | the array | nas + shelf | image reads across the fabric; an idle volume pool |
+
+And in **every rack**, because a rack is a node and there is one of each on every
+node:
+
+| unit | what it is | what it shows |
+| --- | --- | --- |
+| `tor · cni0` | the pod bridge | every pod on this node lands here and takes an address; how much of the /24 is out |
+| `kube-proxy` | the rule table | services and targets programmed *on this machine*, and the NodePort it opens |
+| `kubelet` | the node agent | pods, probes, sync, cordon — and the box the management cable is really plugged into |
+
+kube-proxy's lead to the bridge is drawn **dashed**: it programs the thing that
+forwards, it does not forward. The service board in the network rack is what the
+control plane says is ready; the copy that actually moves a packet is the kube-proxy
+in the rack, which is why the board has no leads out of it.
 
 Requests are followed as light through every hop they really take — demarc, router,
 firewall, fabric, top-of-rack, machine, and back — and a pod in a different rack from
