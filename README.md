@@ -1,6 +1,6 @@
 # kubernetes3d
 
-Kubernetes as a tape-driven computer: an image is a tape, a pod is a tape playing in a bay, a node is the expansion unit those bays live in, and a service is a serial bus with its endpoints numbered as devices. A skeuomorphic, Braun-disciplined interface over [webernetes](https://github.com/ngrok/webernetes) — a real Kubernetes simulator running entirely in the browser.
+Kubernetes as a rack of studio gear: an image is a tape, a pod is a deck playing one, a node is the unit those slots live in, and a service is a mixer whose channels are its endpoints. A skeuomorphic, Braun-disciplined interface over [webernetes](https://github.com/ngrok/webernetes) — a real Kubernetes simulator running entirely in the browser.
 
 ## Getting Started
 
@@ -26,10 +26,19 @@ pnpm deploy
 # or: npm run deploy
 ```
 
+## The Server Room
+`/serverroom.html` (`landing/serverroom.html`, `landing/src/serverroom.ts`) is the same
+live cluster under a second metaphor, taken from the studies and built: **a rack is a
+node and a server is a pod**. Every machine is already bolted in and powered down, so
+scheduling is pressing a power button and an unscheduled pod is a boot request with no
+machine against its name; every cable is a dependency and is drawn from the real port
+to the real socket. The bezel buttons are wired to the simulator — shut a machine down
+to delete its pod, or take the scheduler off `auto` and boot a pending pod by hand.
+
 ## Design Options
 `/concepts.html` (`landing/concepts.html`) explores the cluster as a **retro computer
 system** rather than audio gear. Two families of study, both drawing the same fixed
-cluster snapshot (`src/snapshot.ts`); neither is wired to the simulator yet.
+cluster snapshot (`src/snapshot.ts`); neither is wired to the simulator.
 
 - **same rack, no audio** — the existing rack layout, cables and cassettes kept exactly
   as they are, with only the audio parts replaced by the parts of a tape-driven home
@@ -40,12 +49,19 @@ cluster snapshot (`src/snapshot.ts`); neither is wired to the simulator yet.
   one material, one radius, one legend size, the accent spent on three things).
 - **four machines that start over** — a machine room of tape units, a minicomputer front
   panel, a process-control desk, and a desk micro.
+- **panels off** — three concepts for what is behind a plate: the hatch on a bay, the
+  slide-out on a services unit, and an x-ray of the control plane board.
+- **server racks** — a rack is a node and a server is a pod, at four zoom levels plus
+  the boot sequence. This is the family `/serverroom.html` was built from.
 
 ## Project Structure
 - `landing/` — Landing page application (Vite + TypeScript + Webernetes + AmbientCSS)
+  - `src/ui.ts` · `src/style.css` — the live rack (front, back, side elevation)
+  - `src/serverroom.ts` · `src/serverroom.css` — the live server room
   - `src/widgets.ts` — the shared Braun parts (keys, knobs, switches, lamps, meters)
   - `src/snapshot.ts` — the fixed cluster state every study draws
   - `src/norack.ts` · `src/norack.css` — the same rack, re-parted, in four skins
+  - `src/panels.ts` · `src/serverracks.ts` — the panels-off and server-rack studies
   - `src/concepts.ts` · `src/concepts.css` — the four start-over studies
 - `wrangler.toml` — Cloudflare Pages deployment configuration
 - `pnpm-workspace.yaml` — Workspace package configuration
