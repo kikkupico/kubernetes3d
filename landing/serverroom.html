@@ -31,25 +31,32 @@
         A rack is a node and a server is a pod. Every machine in this room is already bolted in
         and plugged in — capacity is hardware, not something that appears when you schedule — so
         scheduling is choosing one of them and pressing its power button, and an unscheduled pod
-        is a boot request with no machine against its name. Every cable is a dependency, and it
-        is drawn: link to the top-of-rack switch is the pod network, uplink is the road back to
-        the control plane, and the power lead is on every server whether it is running or not.
+        is a boot request with no machine against its name. Everything the cluster does to a
+        packet is done by a box you can point at: a router is the way in, a firewall is policy,
+        the core switch routes the per-node pod subnets, a Service is a patch panel with a
+        jumper to every ready endpoint, and kubelet-to-apiserver runs on a second, separate
+        management network because it is not in the data path. Click any machine to wheel the
+        crash cart to it and light up the cables it depends on.
       </p>
 
       <div class="desk" id="desk"></div>
+      <div class="bootq" id="bootq"></div>
       <div class="hallscroll">
         <div class="floorplate">
-          <div class="bootq" id="bootq"></div>
           <div class="dcrow" id="dcrow"><div class="booting">powering up the room…</div></div>
           <svg class="rowcab" id="rowcab" aria-hidden="true"></svg>
+          <svg class="rowpulse" id="rowpulse" aria-hidden="true"></svg>
         </div>
       </div>
       <div class="cablekey">
-        <span><i class="k net"></i>pod network · server ↔ top of rack</span>
-        <span><i class="k api"></i>uplink · rack ↔ control plane</span>
+        <span><i class="k wan"></i>outside · demarc → rtr-0 → fw-0 → sw-core</span>
+        <span><i class="k fab"></i>fabric · rack uplink ↔ sw-core, one route per pod cidr</span>
+        <span><i class="k net"></i>access · server ↔ top of rack</span>
+        <span><i class="k mgmt"></i>management · kubelet ↔ sw-mgmt ↔ apiserver</span>
+        <span><i class="k stor"></i>storage · array ↔ fabric, where an image is read from</span>
         <span><i class="k pw"></i>power · every server, running or not</span>
-        <span><i class="k san"></i>storage · array ↔ any server that claims a volume</span>
       </div>
+      <div class="cartdock" id="cart"></div>
     </div>
     <script type="module" src="/src/serverroom.ts"></script>
   </body>

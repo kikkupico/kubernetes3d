@@ -35,6 +35,26 @@ machine against its name; every cable is a dependency and is drawn from the real
 to the real socket. The bezel buttons are wired to the simulator — shut a machine down
 to delete its pod, or take the scheduler off `auto` and boot a pending pod by hand.
 
+Everything the cluster does to a packet is a box you can point at, and the boxes report
+real state from the simulator:
+
+- **rtr-0** — the way in. The NodePort it forwards, and the machine it forwards to.
+- **fw-0** — policy. There are no NetworkPolicies, and the panel says so: default allow.
+- **sw-core** — the fabric, with one route per rack and the node's real pod CIDR on it.
+- **service patch panel** — a Service as the object it has always been: a VIP port, and a
+  jumper to every endpoint currently ready. Endpoints light as they serve.
+- **ns-0** — CoreDNS, with the records for the services that exist.
+- **sw-mgmt** — the second network. kubelet ↔ apiserver runs here and nowhere else,
+  because it is not in the data path.
+- **the array** — a NAS: two heads, a shelf, and what it exports. Images are read across
+  the fabric while a machine boots; the volume pool sits idle, because nothing in this
+  cluster claims one.
+
+Requests are followed as light through every hop they really take — demarc, router,
+firewall, fabric, top-of-rack, machine, and back. Click any machine to wheel the **crash
+cart** to it: its pod, image, address, service and events on the screen, and the room
+dims every cable except the ones that machine depends on.
+
 ## Design Options
 `/concepts.html` (`landing/concepts.html`) explores the cluster as a **retro computer
 system** rather than audio gear. Two families of study, both drawing the same fixed
