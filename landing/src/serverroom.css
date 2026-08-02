@@ -9,15 +9,22 @@
 
    The accent rule holds: colour reports state, never category. A green lamp is
    a machine that is up, amber is one that is not, red is one that is failing,
-   and an unlit lamp is a machine with nothing running on it. The one thing
-   spent accent is the uplink — the road back to the control plane.
+   and an unlit lamp is a machine with nothing running on it.
+
+   Cables are the one place colour is allowed to mean a kind, because a room
+   with two networks in it is colour-coded in real life for exactly that
+   reason: green is the data path (access and fabric), orange is management,
+   steel is storage, white-grey is the way in from outside, and dark grey is
+   power.
 
    This file is the live room's own. `serverracks.css` is the frozen study it
    grew out of, and the two are kept apart on purpose so the studies stay a
    record of the options rather than following the app.
    ========================================================================== */
 
-body.hall #app{max-width:1720px;}
+body.hall #app{max-width:2300px;}
+/* the room is wider than anything else on the site; the things you read are not */
+.desk,.bootq,.cartdock{max-width:1720px;}
 .halllede{max-width:96ch;margin:0 0 22px;font-size:12.5px;line-height:1.75;color:var(--ink-dim);}
 .halllede b{color:var(--ink);font-weight:600;}
 
@@ -25,7 +32,7 @@ body.hall #app{max-width:1720px;}
 .desk .console{flex:1;}
 
 .hallscroll{overflow-x:auto;margin:0 -24px;padding:0 24px;}
-.floorplate{position:relative;min-width:1620px;}
+.floorplate{position:relative;min-width:2330px;}
 .booting{padding:70px 0;text-align:center;font-family:var(--mono);
   font-size:12px;letter-spacing:.14em;color:var(--ink-dim);}
 
@@ -45,28 +52,39 @@ body.hall #app{max-width:1720px;}
 .bqmode{flex:none;gap:5px;}
 
 /* ---------- the row, with the cable layer over it ---------- */
-.dcrow{position:relative;display:flex;gap:24px;align-items:flex-start;padding:34px 0 26px;}
+.dcrow{position:relative;display:flex;gap:24px;align-items:flex-start;padding:66px 0 26px;}
 .dcrow.frozen{filter:saturate(.5) brightness(.86);}
 .rowcab{position:absolute;left:0;top:0;pointer-events:none;z-index:5;overflow:visible;}
-.rowcab .lead{fill:none;stroke-linecap:round;}
+/* packets live on their own layer, so redrawing the cables never wipes one
+   mid-flight — a request crossing the room takes longer than a re-render */
+.rowpulse{position:absolute;left:0;top:0;pointer-events:none;z-index:6;overflow:visible;}
+.rowcab .lead{fill:none;stroke-linecap:round;stroke-linejoin:round;}
 .rowcab .lead.net{stroke:var(--ok);stroke-width:1.6;opacity:.85;}
-.rowcab .lead.api{stroke:var(--accent);stroke-width:2.2;opacity:.85;}
+.rowcab .lead.fab{stroke:var(--ok);stroke-width:2.4;opacity:.7;}
+.rowcab .lead.mgmt{stroke:var(--accent);stroke-width:1.8;opacity:.8;}
+.rowcab .lead.stor{stroke:var(--steel);stroke-width:2.2;opacity:.8;}
+.rowcab .lead.wan{stroke:#b9b4a9;stroke-width:2.4;opacity:.7;}
 .rowcab .lead.pw{stroke:#443f38;stroke-width:1;opacity:.75;}
-.rowcab .pulsedot{filter:drop-shadow(0 0 4px rgba(255,255,255,.7));}
+.rowpulse .pulsedot{filter:drop-shadow(0 0 4px rgba(255,255,255,.7));}
+/* the crash cart is parked: only the leads that machine depends on stay lit */
+.rowcab.focus .lead{opacity:.13;}
+.rowcab.focus .lead.lit{opacity:1;}
 
 /* what each cable colour means, because three colours need saying once */
 .cablekey{display:flex;gap:22px;flex-wrap:wrap;margin-top:18px;
   font-family:var(--mono);font-size:9.5px;color:var(--ink-dim);}
 .cablekey span{display:flex;align-items:center;gap:7px;}
 .cablekey .k{width:16px;height:2px;border-radius:2px;background:var(--ok);}
-.cablekey .k.api{background:var(--accent);}
+.cablekey .k.fab{background:var(--ok);height:3px;}
+.cablekey .k.mgmt{background:var(--accent);}
+.cablekey .k.stor{background:var(--steel);}
+.cablekey .k.wan{background:#b9b4a9;}
 .cablekey .k.pw{background:#443f38;}
-.cablekey .k.san{background:var(--steel);opacity:.45;}
 
 /* ==========================================================================
    one rack — a node
    ========================================================================== */
-.rack{width:340px;flex:none;position:relative;z-index:1;}
+.rack{width:322px;flex:none;position:relative;z-index:1;}
 .rack.cprack{width:266px;}
 .rack.cprack .rknm{color:var(--accent);}
 .rack.dark{opacity:.62;}
@@ -162,8 +180,9 @@ body.hall #app{max-width:1720px;}
 .srv.up .pt.nic{background:#2c3a30;box-shadow:inset 0 0 0 1px var(--ok);}
 .srv.boot .pt.nic,.srv.fault .pt.nic,.srv.halt .pt.nic{background:#3a3222;
   box-shadow:inset 0 0 0 1px var(--warn);}
-.uplinkport{width:11px;height:11px;border-radius:1px;flex:none;background:#3a2f22;
-  box-shadow:inset 0 0 0 1px var(--accent);}
+.uplinkport{width:11px;height:11px;border-radius:1px;flex:none;background:#2c3a30;
+  box-shadow:inset 0 0 0 1px var(--ok);}
+.rack.dark .uplinkport{background:#1d1b18;box-shadow:inset 0 0 0 1px #3f3c37;}
 
 /* ---------- top of rack, and the pdu at the bottom ---------- */
 .tor,.rkpdu{display:flex;align-items:center;gap:9px;height:28px;padding:0 8px;
@@ -201,3 +220,127 @@ body.hall #app{max-width:1720px;}
 @media (prefers-reduced-motion:reduce){
   .srv.boot .lamps .st,.srv.fault .lamps .st,.bq i{animation:none !important;}
 }
+
+/* ==========================================================================
+   the network rack — the boxes that do what Kubernetes networking does
+
+   Six appliances in the same 19" bezel as everything else, because that is
+   what they are: an edge router, a firewall, the core switch that routes the
+   pod CIDRs, the patch panel a Service really is, a name server, and the
+   management switch that carries kubelet↔apiserver and nothing else.
+   ========================================================================== */
+.rack.netrack{width:404px;}
+.rack.netrack .rknm{color:var(--accent);}
+.rack.nasrack{width:330px;}
+.rack.nasrack .rknm{color:var(--steel);}
+
+/* a taller unit is still one bezel, just more Us of it */
+.ru.tall .srv{align-items:stretch;}
+.srv.appl{gap:9px;overflow:hidden;}
+.srv.appl::before{inset:3px 40px 3px 8px;opacity:.35;}
+.srv.appl .srvface{padding:0 2px;}
+.srv.appl .sname .dim{color:var(--ink-mute);font-weight:400;}
+.srv.appl.off .lamps .pwr{background:#241f1c;box-shadow:inset 0 0 0 1px #3f3c37;}
+.srv.appl.idle .lamps .pwr{background:#3a3222;}
+.srv.appl.up .lamps .st{background:var(--ok);}
+.srv.appl.rtr .lamps .st{background:var(--warn);}
+.srv.appl.rtr.up .lamps .st{background:var(--ok);animation:blink 1.4s steps(1,end) infinite;}
+.srv.appl.nas .lamps .st{background:var(--steel);}
+
+/* the face of a device that is mostly ports and a readout, not a bezel */
+.swface{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:6px;
+  padding:6px 2px;position:relative;z-index:1;}
+.swtop{display:flex;flex-direction:column;line-height:1.3;min-width:0;}
+.swface .sname{font-family:var(--mono);font-size:9.5px;color:var(--ink);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.swface .simg{font-family:var(--mono);font-size:8px;color:var(--ink-mute);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.swports{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;}
+.swports i{width:11px;height:13px;border-radius:1px;background:#161412;
+  box-shadow:inset 0 0 0 1px #3f3c37;}
+.swports i.on{background:var(--ok);box-shadow:none;}
+.swports i.on.acc{background:#3a2f22;box-shadow:inset 0 0 0 1px var(--accent);}
+.swports i.stor{background:#26313a;box-shadow:inset 0 0 0 1px var(--steel);}
+.swroutes{font-size:8.5px;line-height:1.5;padding:5px 7px;white-space:normal;}
+
+/* the two ports on a 1U appliance, side by side rather than stacked */
+.ports3.wide{flex-direction:row;gap:4px;align-items:center;}
+.pt.wan{background:#2a2824;box-shadow:inset 0 0 0 1px #b9b4a9;}
+.pt.lan{background:#2c3a30;box-shadow:inset 0 0 0 1px var(--ok);}
+.pt.hba{background:#26313a;box-shadow:inset 0 0 0 1px var(--steel);}
+.srv.off .pt.hba,.srv.boot .pt.hba{background:#161412;box-shadow:inset 0 0 0 1px #3f3c37;}
+/* a port with traffic on it, for the moment the traffic is on it */
+.pt.hot,.epad.hot{filter:brightness(2.2);}
+
+/* the management port: the second network, and it is a different colour */
+.mgport{width:9px;height:11px;border-radius:1px;flex:none;background:#3a2f22;
+  box-shadow:inset 0 0 0 1px var(--accent);opacity:.75;}
+
+/* ---------- a Service, as the patch panel it has always been ---------- */
+.vrow{display:flex;align-items:center;padding:0 2px;min-width:0;}
+.vsvg{width:100%;height:40px;}
+.vsvg .vipad{fill:#211f1c;stroke:#3f3c37;stroke-width:1;}
+.vsvg .viplab{font-family:var(--mono);font-size:8px;fill:var(--ink-dim);}
+.vsvg .viplab.dim,.vsvg .dim{fill:var(--ink-mute);}
+.vsvg .eplab{font-family:var(--mono);font-size:7px;fill:var(--ink-mute);}
+.vsvg .epad{fill:#161412;stroke:#3f3c37;stroke-width:1;}
+.vsvg .epad.on{fill:var(--ok);stroke:none;}
+.vsvg .epad.down{fill:#161412;stroke:#4e4a43;}
+.vsvg .epad.vip.on{fill:var(--accent);}
+.vsvg .jump{fill:none;stroke:var(--ok);stroke-width:1.4;opacity:.6;stroke-linecap:round;}
+.vsvg .jump.api{stroke:var(--steel);}
+
+/* ---------- the array: heads, a shelf, and what it exports ---------- */
+.srv.appl.shelf{background:linear-gradient(180deg,#2e2b27,#232019);}
+.disks{display:flex;flex-wrap:wrap;gap:3px;}
+.disks i{width:9px;height:17px;border-radius:1px;background:#1d1b18;
+  box-shadow:inset 0 0 0 1px #3f3c37;}
+.disks i.on{background:#26313a;box-shadow:inset 0 0 0 1px var(--steel);}
+.exports{display:flex;flex-direction:column;gap:3px;min-width:0;}
+.exhd{font-size:8px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-mute);}
+.exrow{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:8.5px;
+  color:var(--ink-mute);white-space:nowrap;}
+.exrow.on{color:var(--ink);}
+.exrow .exsz{margin-left:auto;color:var(--ink-mute);}
+
+/* ---------- the demarc: where the building's wiring stops ---------- */
+.demarc{width:150px;flex:none;position:relative;z-index:1;}
+.dmbody{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:9px;
+  padding:14px 12px;border-radius:2px;background:#161412;min-height:200px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 14px 26px rgba(0,0,0,.45);}
+.dmlab{font-size:8.5px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-mute);}
+.dmnote{font-family:var(--mono);font-size:9px;line-height:1.5;color:var(--ink-dim);}
+.dmnote.dim{color:#4e4a43;}
+.dmwall{width:100%;height:34px;border-radius:1px;background:#1d1b18;
+  background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.04) 0 1px,transparent 1px 9px);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.04);}
+/* the demarc has no cable manager of its own; its plate is the run */
+.demarc .rkmgr{display:none;}
+
+/* ==========================================================================
+   the crash cart — the trolley you wheel to one machine
+   ========================================================================== */
+.cart{display:flex;gap:20px;align-items:stretch;margin-top:20px;padding:16px 18px;width:100%;
+  border-radius:6px;background:var(--panel-s);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06), 0 12px 26px rgba(0,0,0,.4);}
+.cart.idle{opacity:.72;}
+.cscreen{flex:1;min-width:0;white-space:pre-wrap;font-family:var(--mono);font-size:11px;
+  line-height:1.65;color:var(--screen-ink);background:var(--screen-bg);border-radius:3px;
+  padding:12px 14px;box-shadow:inset 0 1px 3px rgba(0,0,0,.6);}
+.cscreen .dim{color:var(--screen-dim);}
+.cartnote{width:360px;flex:none;display:flex;flex-direction:column;}
+.cnhd{font-size:9px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--ink-mute);margin-bottom:9px;}
+.cartnote p{font-size:11.5px;line-height:1.65;color:var(--ink-dim);}
+.deps{display:flex;flex-direction:column;gap:6px;}
+.dep{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:9.5px;color:var(--ink-dim);}
+.dep i{width:14px;height:2px;border-radius:2px;flex:none;background:var(--ok);}
+.dep.pw i{background:#443f38;}
+.dep.mg i{background:var(--accent);}
+.dep.stor i{background:var(--steel);}
+.dep.off{color:#4e4a43;}
+.dep.off i{background:#332f2a;}
+
+/* the machine the cart is parked at */
+.srv.sel{box-shadow:inset 0 0 0 1.5px var(--accent), 0 1px 2px rgba(0,0,0,.4);}
+.srv[data-sel]{cursor:pointer;}

@@ -68,7 +68,7 @@ primary key of a group, a running transport, and the leads.
 `/serverroom.html` is the same simulator under the other metaphor the studies turned
 up: **a rack is a node and a server is a pod**. It is barely a metaphor — Kubernetes
 really does run on racks of servers — and the only liberty it takes is scale, which
-promotes a pod from a process to a box you can put your hands on. Two rules do the
+promotes a pod from a process to a box you can put your hands on. Three rules do the
 work:
 
 - **Every server is already racked.** Capacity is hardware, bolted in and powered down,
@@ -77,9 +77,35 @@ work:
   running machine and the pod is deleted; hand the scheduler over to `man`, ask for a
   replica, and press one on an idle machine to bind the boot request to that rack.
 - **Every cable is a dependency, and it is drawn** from the real port to the real
-  socket — link to the top-of-rack switch, uplink to the control plane, power on every
-  machine whether it is running or not. Requests run down the link that actually served
-  them.
+  socket. Leads that stay in a rack are dressed through its vertical manager; leads that
+  leave run on the overhead ladder, one tier per fabric.
+- **Everything done to a packet is done by a box you can point at**, and every box
+  reports live state:
+
+| appliance | what it is | what it shows |
+| --- | --- | --- |
+| `rtr-0` | edge router | the published NodePort, and the machine it forwards to |
+| `fw-0` | firewall | NetworkPolicy: there are none, so default allow, and it says so |
+| `sw-core` | l3 fabric | one route per rack, at the node's real pod CIDR |
+| service patch panel | kube-proxy | a VIP port and a jumper to every ready endpoint |
+| `ns-0` | coredns | the records for the services that exist |
+| `sw-mgmt` | management net | kubelet ↔ apiserver, deliberately off the data path |
+| the array | nas + shelf | image reads across the fabric; an idle volume pool |
+
+Requests are followed as light through every hop they really take — demarc, router,
+firewall, fabric, top-of-rack, machine, and back — and a pod in a different rack from
+the one traffic entered gets the extra fabric hop drawn, because it is a real one.
+
+**The crash cart.** Click any machine to park it there: pod, image, address inside the
+rack's pod CIDR, the service it is patched into, restart count and that pod's own
+events, plus the four dependencies as lines. The room dims every cable except the ones
+that machine depends on, which is the fastest way to see what "unscheduled", "not
+ready" or "cordoned" actually cost it.
+
+Two things in the room are not really boxes, and both say so where they are drawn:
+kube-proxy is a rule table on every machine rather than the panel it is given here, and
+the zones are the room's own arrangement, since the simulator's nodes carry no topology
+labels.
 
 ## Architecture
 

@@ -17,6 +17,8 @@ export type PodUiState = "ready" | "creating" | "crashloop" | "terminating";
 export interface PulseInfo {
 	podName?: string;
 	serviceName?: string;
+	/** The node the request entered through — its NodePort is the way in. */
+	nodeName?: string;
 	ok: boolean;
 	latencyMs: number;
 }
@@ -24,6 +26,8 @@ export interface PulseInfo {
 export interface EventLine {
 	reason: string;
 	message: string;
+	/** The object the event is about, so a console can show only its own machine's. */
+	object?: string;
 }
 
 const NS = "default";
@@ -112,6 +116,7 @@ export class Sim {
 			const line = {
 				reason: ev.reason ?? "",
 				message: ev.message ?? "",
+				object: ev.involvedObject?.name,
 			};
 			if (!line.message) return;
 			this.events.unshift(line);
@@ -216,6 +221,7 @@ export class Sim {
 		for (const hop of ev.chain) {
 			if (hop.type === "pod") info.podName = hop.resource.metadata?.name;
 			if (hop.type === "service") info.serviceName = hop.resource.metadata?.name;
+			if (hop.type === "node") info.nodeName = hop.resource.metadata?.name;
 		}
 		if (!info.serviceName) return; // probes and node-only hops stay silent
 		this.stats[info.ok ? "ok" : "err"]++;
@@ -461,9 +467,14 @@ export class Sim {
 		if (this.rps > 0) this.trafficTimer = window.setTimeout(tick, 1000 / this.rps);
 	}
 
+	/** The node external traffic is sent to: a NodePort is open on every one of them. */
+	ingressNode(): string | undefined {
+		return [...this.nodes.keys()].sort().find((n) => this.isPowered(n));
+	}
+
 	private async sendRequest(): Promise<void> {
 		if (this.frozen) return;
-		const target = [...this.nodes.keys()].find((n) => this.isPowered(n));
+		const target = this.ingressNode();
 		if (!target || !this.services.has("web-svc")) {
 			this.stats.err++;
 			this.emitChange();
