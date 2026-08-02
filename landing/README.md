@@ -32,6 +32,10 @@ Three pages:
 - **Every wire is a network connection.** Ready pods are patched from their channel
   jack down to the slot they live in, and requests travel those leads as pulses of
   light. Unready pods hang unwired.
+- **The two tiers really talk.** The web image calls `api-svc` by name for the data it
+  serves, so an api channel lights whenever a web channel does — one request in at the
+  front produces one pod-to-pod call inside. It is best effort: with no api deployed the
+  front end degrades and still answers.
 - **Flip the rack** for the back, which is the one place the metaphor is switched off:
   etcd raft heartbeat, kube-apiserver watches, kube-proxy's live nat table, per-node
   kubelet / containerd / CNI blocks with real pod CIDRs, spinning fans, a CSI storage
@@ -55,6 +59,7 @@ primary key of a group, a running transport, and the leads.
 | `img → 1.27` | roll back; the mixer re-cables itself |
 | `roll` | rollout restart (template annotation bump) |
 | slot `kill` | delete the pod; the ReplicaSet loads a fresh one into the slot |
+| `api` replicas → 0 | the web tier's upstream disappears: it degrades instead of failing, the api channels unpatch, and the room's amber traffic stops |
 | scheduler `auto` / `man` + `bind →` | schedule pending pods by hand |
 | node power rocker | node failure: cordon + drain, panel dims, pods reschedule to live nodes |
 | `cordon` / `drain` | mark unschedulable / evict pods |
@@ -112,6 +117,17 @@ Requests are followed as light through every hop they really take — demarc, ro
 firewall, fabric, top-of-rack, machine, and back — and a pod in a different rack from
 the one traffic entered gets the extra fabric hop drawn, because it is a real one.
 
+**East-west traffic.** The web tier calls the api tier for every page it serves, by
+name, through `api-svc` — so the room carries pod-to-pod traffic as well, in amber.
+It never goes near the router or the firewall, because east-west traffic does not: it
+leaves the calling machine, hits that rack's bridge, and crosses the fabric only if the
+api pod that answers is in another rack. Two pods on the same node never leave the
+bridge at all, which is the cheapest hop in Kubernetes and looks it. The rule that chose
+the endpoint is programmed on the *calling* pod's machine, so that rack's kube-proxy
+lamp is what flashes. The call is best effort: with no api deployed, the front end
+degrades and still answers — scale `api` to zero and watch the amber stop while the
+white keeps flowing.
+
 **The crash cart.** Click any machine to park it there: pod, image, address inside the
 rack's pod CIDR, the service it is patched into, restart count and that pod's own
 events, plus the four dependencies as lines. The room dims every cable except the ones
@@ -130,7 +146,8 @@ labels.
   rolling update, kill, cordon, drain, power, traffic). Includes a small scheduler
   gate: webernetes' scheduler ignores `unschedulable`, so pod bindings to blocked
   nodes are redirected/rejected at `createNamespacedPodBinding`.
-- `src/images.ts` — container images the simulator runs: `web:1.27` (healthy),
+- `src/images.ts` — container images the simulator runs: `web:1.27` (healthy, and it
+  calls `api-svc` for the data it serves, which is where east-west traffic comes from),
   `web:1.28-rc` (exits 1 → crashloop), `go-api:2.4`.
 - `src/manifests.ts` — Deployments/Services and the kubectl presets.
 - `src/ui.ts` — renders the rack (front, back, side) from live cluster state, draws

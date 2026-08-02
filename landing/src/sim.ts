@@ -15,10 +15,15 @@ import { presets } from "./manifests";
 export type PodUiState = "ready" | "creating" | "crashloop" | "terminating";
 
 export interface PulseInfo {
+	/** The pod that answered. */
 	podName?: string;
 	serviceName?: string;
 	/** The node the request entered through — its NodePort is the way in. */
 	nodeName?: string;
+	/** The pod that called, when this was one pod talking to another. */
+	fromPodName?: string;
+	/** True for east-west traffic: pod to pod, inside the cluster. */
+	internal: boolean;
 	ok: boolean;
 	latencyMs: number;
 }
@@ -212,24 +217,39 @@ export class Sim {
 		for (const cb of this.changeListeners) cb();
 	}
 
+	/**
+	 * A response event's hop chain is the request's, reversed: it reads from the
+	 * pod that answered back to whatever asked. So the first pod hop is the
+	 * responder, and a second one is the caller — which is how a web pod calling
+	 * the api Service is told apart from a request arriving from outside.
+	 */
 	private onNetworkResponse(ev: NetworkResponseEvent): void {
-		// Only count top-level traffic (external origin), not intra-pod probes.
 		const info: PulseInfo = {
 			ok: !ev.error && (ev.response?.status ?? 500) < 400,
 			latencyMs: ev.latencyMs,
+			internal: false,
 		};
 		for (const hop of ev.chain) {
-			if (hop.type === "pod") info.podName = hop.resource.metadata?.name;
+			if (hop.type === "pod") {
+				const name = hop.resource.metadata?.name;
+				if (!info.podName) info.podName = name;
+				else if (name !== info.podName) info.fromPodName = name;
+			}
 			if (hop.type === "service") info.serviceName = hop.resource.metadata?.name;
 			if (hop.type === "node") info.nodeName = hop.resource.metadata?.name;
 		}
 		if (!info.serviceName) return; // probes and node-only hops stay silent
-		this.stats[info.ok ? "ok" : "err"]++;
-		this.latencies.push(ev.latencyMs);
-		if (this.latencies.length > 12) this.latencies.shift();
-		this.requestTimes.push(Date.now());
-		while (this.requestTimes.length > 0 && this.requestTimes[0] < Date.now() - 5000) {
-			this.requestTimes.shift();
+		info.internal = info.fromPodName !== undefined;
+		// Only top-level traffic is counted: east-west calls are a consequence of
+		// the request that caused them, not extra load arriving at the front door.
+		if (!info.internal) {
+			this.stats[info.ok ? "ok" : "err"]++;
+			this.latencies.push(ev.latencyMs);
+			if (this.latencies.length > 12) this.latencies.shift();
+			this.requestTimes.push(Date.now());
+			while (this.requestTimes.length > 0 && this.requestTimes[0] < Date.now() - 5000) {
+				this.requestTimes.shift();
+			}
 		}
 		for (const cb of this.pulseListeners) cb(info);
 		this.emitChange();

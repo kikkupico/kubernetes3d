@@ -1579,6 +1579,15 @@ function spawnPulse(key: string, reverse: boolean, delayMs: number, color = "#ff
 }
 
 function onPulse(info: PulseInfo): void {
+	if (info.internal) {
+		// One pod calling another. The channel it lands on lights, but the lead
+		// from the traffic generator stays dark: nothing came in through it.
+		if (view === "front" && info.podName) {
+			spawnPulse(`ep:${info.podName}`, false, 0);
+			spawnPulse(`ep:${info.podName}`, true, 260, info.ok ? "#ffffff" : "#ffb3a0");
+		}
+		return;
+	}
 	if (info.podName) lastHitPod = info.podName;
 	if (view === "front") {
 		// request: traffic → services, then services → pod; response comes back

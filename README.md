@@ -56,8 +56,10 @@ the **`kube-proxy`** that programs that bridge (a dashed lead — it programs wh
 forwards, it does not forward), and the **`kubelet`** the control plane talks to.
 
 Requests are followed as light through every hop they really take — demarc, router,
-firewall, fabric, top-of-rack, machine, and back. Click any machine to wheel the **crash
-cart** to it: its pod, image, address, service and events on the screen, and the room
+firewall, fabric, top-of-rack, machine, and back. The web tier calls the api tier for
+every page it serves, so the room carries **east-west traffic** too, in amber: it never
+goes near the router or the firewall, and it crosses the fabric only when the api pod
+that answers is in another rack. Click any machine to wheel the **crash cart** to it: its pod, image, address, service and events on the screen, and the room
 dims every cable except the ones that machine depends on.
 
 ## Design Options
