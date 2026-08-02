@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>kubernetes3d — the server room</title>
+    <meta name="description" content="Kubernetes as a room full of racks: a rack is a node, a server is a pod, every machine is already bolted in, and scheduling is pressing a power button. Live over webernetes in the browser." />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+  </head>
+  <body class="hall">
+    <div id="app">
+      <header class="apphead">
+        <div class="brand">
+          <img class="mark" src="/logo-cube.png" alt="" aria-hidden="true" />
+          <h1>kubernetes3d · server room</h1>
+        </div>
+        <div class="headctl">
+          <a class="headlink" href="/">the rack</a>
+          <a class="headlink" href="/concepts.html">design options</a>
+        </div>
+      </header>
+
+      <p class="halllede">
+        A rack is a node and a server is a pod. Every machine in this room is already bolted in
+        and plugged in — capacity is hardware, not something that appears when you schedule — so
+        scheduling is choosing one of them and pressing its power button, and an unscheduled pod
+        is a boot request with no machine against its name. Every cable is a dependency, and it
+        is drawn: link to the top-of-rack switch is the pod network, uplink is the road back to
+        the control plane, and the power lead is on every server whether it is running or not.
+      </p>
+
+      <div class="desk" id="desk"></div>
+      <div class="hallscroll">
+        <div class="floorplate">
+          <div class="bootq" id="bootq"></div>
+          <div class="dcrow" id="dcrow"><div class="booting">powering up the room…</div></div>
+          <svg class="rowcab" id="rowcab" aria-hidden="true"></svg>
+        </div>
+      </div>
+      <div class="cablekey">
+        <span><i class="k net"></i>pod network · server ↔ top of rack</span>
+        <span><i class="k api"></i>uplink · rack ↔ control plane</span>
+        <span><i class="k pw"></i>power · every server, running or not</span>
+        <span><i class="k san"></i>storage · array ↔ any server that claims a volume</span>
+      </div>
+    </div>
+    <script type="module" src="/src/serverroom.ts"></script>
+  </body>
+</html>
