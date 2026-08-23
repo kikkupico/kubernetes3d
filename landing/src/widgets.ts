@@ -75,12 +75,16 @@ export function btn(inner: string, opts: BtnOpts = {}): string {
 	return `<button class="${cls}" type="button" ${attrs}><span class="amb-button-cap ambient amb-chamfer amb-surface">${inner}</span></button>`;
 }
 
-/** `.amb-switch`: a Braun slide switch (pill glides in a recessed track). */
+/** `.amb-switch`: a Braun slide switch (pill glides in a recessed track).
+ *  Built on the `AmbientLatch` mechanism: the root carries `--ambx-percent`
+ *  and the track/pill parts sit in `[data-frame]` wrappers the mechanism
+ *  positions — there is no more `.amb-switch-on` state class. */
 export function rocker(on: boolean, act: string, labelOn: string, labelOff: string, ariaLabel: string): string {
-	const cls = ["amb-switch", "te-rocker", "ambx-switch-sm", on && "amb-switch-on"].filter(Boolean).join(" ");
+	const cls = ["ambx-control", "ambx-latch", "ambx-latch-sm", "amb-switch", "te-rocker"].filter(Boolean).join(" ");
 	return `
-	<button class="${cls}" type="button" role="switch" aria-checked="${on}" aria-label="${esc(ariaLabel)}" data-act="${esc(act)}">
-		<span class="amb-switch-track amb-groove"><span class="amb-switch-pill ambient amb-fillet amb-surface-convex"></span></span>
+	<button class="${cls}" type="button" role="switch" aria-checked="${on}" data-animate="ease" style="--ambx-percent:${on ? 1 : 0}" aria-label="${esc(ariaLabel)}" data-act="${esc(act)}">
+		<div class="ambx-frame ambx-frame-panel" data-frame="panel"><span class="amb-switch-track amb-groove"></span></div>
+		<div class="ambx-frame ambx-frame-actuator" data-frame="actuator"><span class="amb-switch-pill ambient amb-fillet amb-surface-convex"></span></div>
 		<span class="io">${on ? labelOn : labelOff}</span>
 	</button>`;
 }
@@ -94,15 +98,22 @@ export interface KnobOpts {
 	size: "mid" | "sml";
 }
 
-/** `.amb-knob` reduced to a smooth machined disc with one fine indicator line. */
+/** `.amb-knob` reduced to a smooth machined disc with one fine indicator line.
+ *  The body is spun aluminium (`amb-mat-brushed-round`, lathe-turned like a
+ *  real knob casting) and the travel's two ends are printed on the panel as
+ *  `.amb-knob-marker` dots, hand-placed since there's no ScaleRing here. */
 export function knobHtml(opts: KnobOpts): string {
 	const rotation = ((opts.value - opts.min) / (opts.max - opts.min || 1)) * 270 - 135;
 	const size = opts.size === "mid" ? "mid" : "sml";
+	const markers = [-135, 135]
+		.map((deg) => `<span class="amb-knob-marker" style="--amb-marker-angle:${deg}deg"></span>`)
+		.join("");
 	return `
 	<div class="amb-knob knob ${size} drag" data-knob="${esc(opts.act)}" role="slider" aria-label="${esc(opts.ariaLabel)}" aria-valuemin="${opts.min}" aria-valuemax="${opts.max}" aria-valuenow="${opts.value}" tabindex="0">
-		<span class="amb-knob-body ambient amb-thickness-2 amb-surface"></span>
+		<span class="amb-knob-body ambient amb-thickness-2 amb-surface amb-mat-brushed-round"></span>
 		<div class="amb-knob-face amb-mat-shiny" style="transform:rotate(${rotation}deg);">
-			<span class="amb-knob-indicator-line"></span>
+			<span class="amb-knob-indicator-rectangle"></span>
 		</div>
+		<span class="amb-knob-marker-ring" aria-hidden="true">${markers}</span>
 	</div>`;
 }

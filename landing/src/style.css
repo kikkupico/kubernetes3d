@@ -146,10 +146,11 @@ h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-si
 
 /* ---------- Braun smooth knob (no knurl) ---------- */
 .knob{position:relative;display:grid;place-items:center;cursor:ns-resize;}
-.knob.mid{width:48px;height:48px;} .knob.sml{width:38px;height:38px;}
-.knob .amb-knob-body{position:absolute;inset:3px;border-radius:50%;}
+.knob.mid{width:48px;height:48px;--ambx-size:48px;} .knob.sml{width:38px;height:38px;--ambx-size:38px;}
+.knob .amb-knob-body{position:absolute;inset:3px;border-radius:50%;--amb-grain-amount:.6;}
 .knob .amb-knob-face{position:absolute;inset:3px;border-radius:50%;background-image:none;}
-.knob .amb-knob-indicator-line{background:var(--ink-line);height:38%;width:2px;top:9%;border-radius:1px;}
+.knob .amb-knob-indicator-rectangle{background:var(--ink-line);height:38%;width:2px;top:9%;border-radius:1px;}
+.knob .amb-knob-marker{background:var(--ink-mute);}
 .knob:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:50%;}
 
 /* ---------- Braun slide switch ---------- */
@@ -448,9 +449,7 @@ h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-si
 /* re-skin the ambientcss surface classes to graphite (specificity beats the lib) */
 .amb-surface,
 .amb-knob-face{background-color:var(--panel-s);}
-.amb-surface-darker{background-color:var(--panel-sd);}
-.amb-surface-lighter,
-.amb-surface-lightest{background-color:var(--panel-sl);}
+.amb-shade-d{--amb-shade:.38;background-color:var(--panel-sd);}
 .amb-surface-convex{background:var(--panel-sl);}
 .amb-groove{background-color:var(--panel-groove);}
 

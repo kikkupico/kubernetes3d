@@ -9,14 +9,14 @@ importers:
   .:
     dependencies:
       '@ambientcss/components':
-        specifier: 2.0.0
-        version: 2.0.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+        specifier: 3.1.0
+        version: 3.1.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@ambientcss/css':
-        specifier: 2.0.0
-        version: 2.0.0
+        specifier: 3.0.1
+        version: 3.0.1
       '@ngrok/webernetes':
-        specifier: ^0.3.4
-        version: 0.3.4
+        specifier: ^0.6.1
+        version: 0.6.1
     devDependencies:
       typescript:
         specifier: ~6.0.2
@@ -27,14 +27,14 @@ importers:
 
 packages:
 
-  '@ambientcss/components@2.0.0':
-    resolution: {integrity: sha512-wi9/bqcKVjjNTcOA/DiUjsg8bwQgM/97ZvIXYEn+ZrBWMu9eu4IAVv/roo92q04EJukG5WX4D/AaXkRkr639lw==}
+  '@ambientcss/components@3.1.0':
+    resolution: {integrity: sha512-sDHMctJgBK6xI964ALU/9M3Pd/VWZgjMLfWOkRUFm5e4NDrOGN22SpG7i3DiNjE4PW/EC3wNW6AHHFNEKesmig==}
     peerDependencies:
       react: ^18.3.0 || ^19.0.0
       react-dom: ^18.3.0 || ^19.0.0
 
-  '@ambientcss/css@2.0.0':
-    resolution: {integrity: sha512-fm/Z6xjRGdBeqUmVxPT5iJmlW7zfD5ClpCxdvrSTW957ufL6/psXl2/xF2jvG5CL34E5yIpLzS0tjJvte/4Vcw==}
+  '@ambientcss/css@3.0.1':
+    resolution: {integrity: sha512-sHiM6Wqw6FJgP5OABWzc9E+UNkVjEgou7G3SoEkpMuPiWs2+ETKa2ipTzeKPHipsykWASdSGQUXXAez3dxic6w==}
 
   '@emnapi/core@1.11.1':
     resolution: {integrity: sha512-RSvbQmHzdKzNsLYa/wHrbc3KN4sYLKAdPZxqiM2HATqv/SBk2/ENSHpvXGaLOMcsAyz0poEGqkmmKYG3OWiJEQ==}
@@ -51,8 +51,8 @@ packages:
       '@emnapi/core': ^1.7.1
       '@emnapi/runtime': ^1.7.1
 
-  '@ngrok/webernetes@0.3.4':
-    resolution: {integrity: sha512-UbuIZpUDQMpPKJuLuide1dgL0JbwhyjWB2bOQ5JhFbXNTi7OznFe5ob1R52Wd2o/Cg/SPI5tlEeLydzlzobMxw==}
+  '@ngrok/webernetes@0.6.1':
+    resolution: {integrity: sha512-mcM7zRkKg6uRDNGeDQ5ISigKbiBsWqiKDWbewtwYSKi26C8qQZI2Xa07ApFbN76XVm9JechAY9dlF0FNBHFvmg==}
 
   '@oxc-project/types@0.139.0':
     resolution: {integrity: sha512-r9gHphtCs+1M7J0pw6Sn/hh/Wpa/iQrOOkrNAlVLF/gHq+/CJmHIWKKUUhdWjcD6CIa8idarspCsASiXCXvFUw==}
@@ -357,13 +357,13 @@ packages:
 
 snapshots:
 
-  '@ambientcss/components@2.0.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
+  '@ambientcss/components@3.1.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
     dependencies:
-      '@ambientcss/css': 2.0.0
+      '@ambientcss/css': 3.0.1
       react: 19.2.7
       react-dom: 19.2.7(react@19.2.7)
 
-  '@ambientcss/css@2.0.0': {}
+  '@ambientcss/css@3.0.1': {}
 
   '@emnapi/core@1.11.1':
     dependencies:
@@ -388,7 +388,7 @@ snapshots:
       '@tybys/wasm-util': 0.10.3
     optional: true
 
-  '@ngrok/webernetes@0.3.4':
+  '@ngrok/webernetes@0.6.1':
     dependencies:
       buffer: 6.0.3
       events: 3.3.0

@@ -211,7 +211,7 @@ function consoleUnit(): string {
 	const cards = programs
 		.map(
 			(p) => `
-		<button class="mcard ${p.api ? "api" : ""} ${p.on ? "active" : ""} amb-surface-darker amb-groove" type="button">
+		<button class="mcard ${p.api ? "api" : ""} ${p.on ? "active" : ""} amb-surface amb-shade-d amb-groove" type="button">
 			<span class="mh"><i></i>${esc(p.name)}</span>
 			${esc(p.body)}
 		</button>`,
@@ -230,7 +230,7 @@ function consoleUnit(): string {
 			</div>
 			<div class="hair"></div>
 			<div class="crow">
-				<div class="cgroup amb-surface-darker amb-groove" style="width:300px;">
+				<div class="cgroup amb-surface amb-shade-d amb-groove" style="width:300px;">
 					<span class="gt">programs · load reads a tape</span>
 					<div class="cardstack">${cards}</div>
 					<div class="keyrow">${btn("load", { tiny: true, accent: true })}${btn("run", { tiny: true })}${btn("list", { tiny: true })}</div>
@@ -379,7 +379,7 @@ function unitUserPort(): string {
 function bayHtml(node: Node, idx: number, pod: Pod | undefined, cached: string | undefined): string {
 	if (!pod && !cached) {
 		return `
-		<div class="bay empty amb-surface-darker amb-groove">
+		<div class="bay empty amb-surface amb-shade-d amb-groove">
 			<div class="bhead"><span class="bno">bay ${idx + 1}</span><span class="bst">no tape</span>${counter(0)}</div>
 			<div class="bwin"><div class="pins"><span class="pin"></span><span class="pin"></span></div><span class="lbl">a pod could live here</span></div>
 			<div class="brow">${led("")}<div class="scr bscr">——</div>${miniBar(0)}${din(`nr-pod-empty-${node.name}-${idx}`, "s")}</div>
@@ -388,7 +388,7 @@ function bayHtml(node: Node, idx: number, pod: Pod | undefined, cached: string |
 	}
 	if (!pod && cached) {
 		return `
-		<div class="bay seated amb-surface-darker amb-groove">
+		<div class="bay seated amb-surface amb-shade-d amb-groove">
 			<div class="bhead"><span class="bno">bay ${idx + 1}</span><span class="bst">seated</span>${counter(0)}</div>
 			<div class="bwin">${cassette(cached, false)}</div>
 			<div class="brow">${led("")}<div class="scr bscr">not loaded</div>${miniBar(0)}${din(`nr-pod-cache-${node.name}-${idx}`, "s")}</div>
@@ -405,7 +405,7 @@ function bayHtml(node: Node, idx: number, pod: Pod | undefined, cached: string |
 		pending: "waiting",
 	}[p.state];
 	return `
-	<div class="bay ${p.state} amb-surface-darker amb-groove">
+	<div class="bay ${p.state} amb-surface amb-shade-d amb-groove">
 		<div class="bhead"><span class="bno">bay ${idx + 1}</span><span class="bst">${label}</span>${counter(p.restarts)}</div>
 		<div class="bwin">${cassette(p.image, running)}</div>
 		<div class="brow">${led(LAMP[p.state])}<div class="scr bscr" title="${esc(p.name)}">${line}</div>${miniBar(running ? 3 : 0)}${din(`nr-pod-${p.name}`, "s")}</div>

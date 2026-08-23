@@ -184,7 +184,7 @@ function optMachineRoom(): string {
 
 	const body = `
 	<div class="mroom">
-		<div class="library ambient amb-surface-darker amb-groove">
+		<div class="library ambient amb-surface amb-shade-d amb-groove">
 			${cap("reel library · one reel per image, and the cluster only ever copies it")}
 			<div class="libshelf">
 				${[WEB, API, "web:1.28-rc", "redis:7", "nginx:1.25", "busybox:1.36"]
@@ -212,7 +212,7 @@ function optMachineRoom(): string {
 				${cap("condition lamps")}
 				<div class="drum amb-groove"><i class="drumhead"></i></div>
 				${cap(`log drum · etcd · rev ${CLUSTER.rev}`)}
-				<div class="queue amb-surface-darker amb-groove">
+				<div class="queue amb-surface amb-shade-d amb-groove">
 					<span class="qhd">mount queue</span>
 					${queue || `<div class="qrow"><span class="qm dim">idle</span></div>`}
 				</div>
@@ -388,7 +388,7 @@ function optFrontPanel(): string {
 				${btn("single step", { tiny: true })}
 				${btn("reconcile", { tiny: true, accent: true })}
 			</div>
-			<div class="cage amb-surface-darker amb-groove">
+			<div class="cage amb-surface amb-shade-d amb-groove">
 				<span class="cagehd">bus</span>
 				${cards}
 			</div>
@@ -504,7 +504,7 @@ function station(d: (typeof CLUSTER.deployments)[number]): string {
 	const err = d.desired - d.ready;
 	const pct = Math.max(0, Math.min(1, 0.5 + err / 8));
 	return `
-	<div class="station amb-surface-darker amb-groove">
+	<div class="station amb-surface amb-shade-d amb-groove">
 		<span class="stname">${esc(d.name)}</span>
 		<div class="stbody">
 			<div class="cl">
@@ -655,7 +655,7 @@ function optDeskMachine(): string {
 	const body = `
 	<div class="micro ambient amb-surface amb-chamfer amb-elevation-2">
 		<div class="microtop">
-			<div class="crtcase ambient amb-surface-darker amb-chamfer">
+			<div class="crtcase ambient amb-surface amb-shade-d amb-chamfer">
 				<div class="crt">${crtLines()}</div>
 				<div class="crtfoot">${cap("console · the api, typed at")}<div class="cl">${knobHtml({ value: 6, min: 0, max: 10, act: "bright", ariaLabel: "brightness", size: "sml" })}${cap("bright")}</div></div>
 			</div>

@@ -142,12 +142,16 @@ function btn(inner: string, opts: BtnOpts = {}): string {
 	return `<button class="${cls}" type="button" ${attrs}><span class="amb-button-cap ambient amb-chamfer amb-surface">${inner}</span></button>`;
 }
 
-/** `.amb-switch`: a Braun slide switch (pill glides in a recessed track). */
+/** `.amb-switch`: a Braun slide switch (pill glides in a recessed track).
+ *  Built on the `AmbientLatch` mechanism: the root carries `--ambx-percent`
+ *  and the track/pill parts sit in `[data-frame]` wrappers the mechanism
+ *  positions — there is no more `.amb-switch-on` state class. */
 function rocker(on: boolean, act: string, labelOn: string, labelOff: string, ariaLabel: string): string {
-	const cls = ["amb-switch", "te-rocker", "ambx-switch-sm", on && "amb-switch-on"].filter(Boolean).join(" ");
+	const cls = ["ambx-control", "ambx-latch", "ambx-latch-sm", "amb-switch", "te-rocker"].filter(Boolean).join(" ");
 	return `
-	<button class="${cls}" type="button" role="switch" aria-checked="${on}" aria-label="${esc(ariaLabel)}" data-act="${esc(act)}">
-		<span class="amb-switch-track amb-groove"><span class="amb-switch-pill ambient amb-fillet amb-surface-convex"></span></span>
+	<button class="${cls}" type="button" role="switch" aria-checked="${on}" data-animate="ease" style="--ambx-percent:${on ? 1 : 0}" aria-label="${esc(ariaLabel)}" data-act="${esc(act)}">
+		<div class="ambx-frame ambx-frame-panel" data-frame="panel"><span class="amb-switch-track amb-groove"></span></div>
+		<div class="ambx-frame ambx-frame-actuator" data-frame="actuator"><span class="amb-switch-pill ambient amb-fillet amb-surface-convex"></span></div>
 		<span class="io">${on ? labelOn : labelOff}</span>
 	</button>`;
 }
@@ -161,16 +165,23 @@ interface KnobOpts {
 	size: "mid" | "sml";
 }
 
-/** `.amb-knob` reduced to a smooth machined disc with one fine indicator line. */
+/** `.amb-knob` reduced to a smooth machined disc with one fine indicator line.
+ *  The body is spun aluminium (`amb-mat-brushed-round`, lathe-turned like a
+ *  real knob casting) and the travel's two ends are printed on the panel as
+ *  `.amb-knob-marker` dots, hand-placed since there's no ScaleRing here. */
 function knobHtml(opts: KnobOpts): string {
 	const rotation = ((opts.value - opts.min) / (opts.max - opts.min || 1)) * 270 - 135;
 	const size = opts.size === "mid" ? "mid" : "sml";
+	const markers = [-135, 135]
+		.map((deg) => `<span class="amb-knob-marker" style="--amb-marker-angle:${deg}deg"></span>`)
+		.join("");
 	return `
 	<div class="amb-knob knob ${size} drag" data-knob="${esc(opts.act)}" role="slider" aria-label="${esc(opts.ariaLabel)}" aria-valuemin="${opts.min}" aria-valuemax="${opts.max}" aria-valuenow="${opts.value}" tabindex="0">
-		<span class="amb-knob-body ambient amb-thickness-2 amb-surface"></span>
+		<span class="amb-knob-body ambient amb-thickness-2 amb-surface amb-mat-brushed-round"></span>
 		<div class="amb-knob-face amb-mat-shiny" style="transform:rotate(${rotation}deg);">
-			<span class="amb-knob-indicator-line"></span>
+			<span class="amb-knob-indicator-rectangle"></span>
 		</div>
+		<span class="amb-knob-marker-ring" aria-hidden="true">${markers}</span>
 	</div>`;
 }
 
@@ -271,7 +282,7 @@ function slotHtml(nodeName: string, idx: number, entry: SlotEntry | null, sectio
 	const sec = sectioned ? " sectioned" : "";
 	if (entry === null) {
 		return `
-		<div class="deck empty${sec} amb-surface-darker amb-groove">
+		<div class="deck empty${sec} amb-surface amb-shade-d amb-groove">
 			<div class="dhead"><span class="did">slot ${idx + 1}</span><span class="dstate">empty</span>${counterHtml(0)}</div>
 			<div class="dwin">
 				<div class="pins"><span class="pin"></span><span class="pin"></span></div>
@@ -284,7 +295,7 @@ function slotHtml(nodeName: string, idx: number, entry: SlotEntry | null, sectio
 	if (entry.kind === "cache") {
 		const image = entry.ref;
 		return `
-		<div class="deck cachedonly${sec} amb-surface-darker amb-groove">
+		<div class="deck cachedonly${sec} amb-surface amb-shade-d amb-groove">
 			<div class="dhead"><span class="did">slot ${idx + 1}</span><span class="dstate">cached</span>${counterHtml(0)}</div>
 			<div class="dwin">${cassetteHtml(image, false)}</div>
 			<div class="dstat">${led("")}<div class="lcd clcd">cached · no pod</div>${miniBar(0)}<div class="jack s amb-mat-shiny amb-surface"></div></div>
@@ -309,7 +320,7 @@ function slotHtml(nodeName: string, idx: number, entry: SlotEntry | null, sectio
 	const pull = st === "creating" ? `<div class="pull"><i style="width:${pullPct(pname)}%"></i></div>` : "";
 	const deckCls = [st === "creating" ? "loading" : "", st === "crashloop" ? "crash" : ""].filter(Boolean).join(" ");
 	return `
-	<div class="deck ${deckCls}${sec} amb-surface-darker amb-groove">
+	<div class="deck ${deckCls}${sec} amb-surface amb-shade-d amb-groove">
 		<div class="dhead"><span class="did">slot ${idx + 1}</span><span class="dstate">${stateLabel}</span>${counterHtml(restarts)}</div>
 		<div class="dwin">${cassetteHtml(image, st === "ready")}${pull}</div>
 		<div class="dstat">
@@ -343,7 +354,7 @@ function bar(on: number, total: number): string {
 
 function topRegistry(): string {
 	const spine = (image: string) => `
-	<div class="spine ${isApiImage(image) ? "api" : ""} amb-surface-darker amb-groove"><span class="cap"></span>${esc(image)}<span class="sz">${imageSize(image)}</span></div>`;
+	<div class="spine ${isApiImage(image) ? "api" : ""} amb-surface amb-shade-d amb-groove"><span class="cap"></span>${esc(image)}<span class="sz">${imageSize(image)}</span></div>`;
 	return `
 	<div class="regcol">
 		<div class="topnote">
@@ -362,7 +373,7 @@ function topRegistry(): string {
 						</div>
 						<div class="shelf">
 							${spine("go-api:2.4")}
-							<div class="spine vacant amb-surface-darker amb-groove"><span class="cap"></span>—</div>
+							<div class="spine vacant amb-surface amb-shade-d amb-groove"><span class="cap"></span>—</div>
 						</div>
 					</div>
 				</div>
@@ -384,7 +395,7 @@ function topConsole(): string {
 			};
 			const titles: Record<string, string> = { p1: "web app", p2: "api only", p3: "full stack" };
 			return `
-			<button class="mcard ${api ? "api" : ""} ${active ? "active" : ""} amb-surface-darker amb-groove" type="button" data-act="card|${p.id}">
+			<button class="mcard ${api ? "api" : ""} ${active ? "active" : ""} amb-surface amb-shade-d amb-groove" type="button" data-act="card|${p.id}">
 				<div class="mh"><i></i>${titles[p.id]}</div>${lines[p.id]}
 			</button>`;
 		})
@@ -435,7 +446,7 @@ function topConsole(): string {
 			</div>
 			<div class="hair"></div>
 			<div class="crow">
-				<div class="cgroup amb-surface-darker amb-groove" style="width:250px;">
+				<div class="cgroup amb-surface amb-shade-d amb-groove" style="width:250px;">
 					<span class="gt">manifests · apply -f reads a card</span>
 					<div class="cardstack">${cards}</div>
 					<div class="hg" style="gap:7px;">
@@ -443,7 +454,7 @@ function topConsole(): string {
 						${btn("delete -f", { act: "delete-f", extraCls: "" })}
 					</div>
 				</div>
-				<div class="cgroup amb-surface-darker amb-groove" style="width:270px;">
+				<div class="cgroup amb-surface amb-shade-d amb-groove" style="width:270px;">
 					<span class="gt">deployments · scale &amp; rollout</span>
 					<div class="lcd">${scaleLcd}</div>
 					<div class="hg" style="gap:12px;">
@@ -461,7 +472,7 @@ function topConsole(): string {
 						</div>
 					</div>
 				</div>
-				<div class="cgroup amb-surface-darker amb-groove" style="width:158px;">
+				<div class="cgroup amb-surface amb-shade-d amb-groove" style="width:158px;">
 					<span class="gt">nodes</span>
 					<div class="hg" style="gap:5px;flex-wrap:wrap;">${nodeBtns}</div>
 					<div class="hg" style="gap:6px;">
@@ -538,7 +549,7 @@ function serviceStrip(ch: number, kind: "web" | "api", ep?: { podName: string; r
 	const cls = ep ? "" : "idle";
 	const ledState = ep ? (ep.ready ? "g" : "a blink") : "";
 	return `
-	<div class="strip ${kind} ${cls} amb-surface-darker amb-groove">
+	<div class="strip ${kind} ${cls} amb-surface amb-shade-d amb-groove">
 		<span class="ch">ch ${ch}</span>
 		<div class="jack amb-mat-shiny amb-surface" id="s-in${ch}"></div>
 		${led(ledState)}
@@ -573,7 +584,7 @@ function unitServices(): string {
 					<div class="lcd">rr last hit <span class="dim">·</span> ${esc(lastHitPod === "—" ? "—" : short(lastHitPod))}</div>
 					<div class="lcd"><span class="dim">clusterip</span> ${esc(String(clusterIp))}</div>
 				</div>
-				<div class="strip amb-surface-darker amb-groove"><span class="ch" style="color:var(--ink-dim);">req in</span><div class="jack amb-mat-shiny amb-surface" id="s-master"></div><span class="lbl">traffic</span></div>
+				<div class="strip amb-surface amb-shade-d amb-groove"><span class="ch" style="color:var(--ink-dim);">req in</span><div class="jack amb-mat-shiny amb-surface" id="s-master"></div><span class="lbl">traffic</span></div>
 			</div>
 		</div>
 	</div>`;
@@ -648,12 +659,12 @@ function backControlPlane(): string {
 			<div class="u-head"><span class="name">control plane</span><span class="subname">rear · internals</span><span class="subname" style="margin-left:auto;">serial cp-0 · v1.31</span></div>
 			<div class="hair"></div>
 			<div class="hg" style="align-items:stretch;gap:8px;">
-				<div class="rblock amb-surface-darker amb-groove" style="width:200px;">
+				<div class="rblock amb-surface amb-shade-d amb-groove" style="width:200px;">
 					<span class="rt">etcd</span>
 					<div class="lcd">term 7 · commit ${sim.etcdRev}<br><span class="dim">fsync 1.8ms · db ${(sim.etcdRev / 80).toFixed(1)}mb</span></div>
 					<div class="hg" style="gap:6px;">${led("g blink")}<span class="lbl">raft heartbeat</span><div class="jack s amb-mat-shiny amb-surface" id="b-etcd" style="margin-left:auto;"></div></div>
 				</div>
-				<div class="rblock amb-surface-darker amb-groove" style="flex:1;">
+				<div class="rblock amb-surface amb-shade-d amb-groove" style="flex:1;">
 					<span class="rt">kube-apiserver</span>
 					<div class="hg" style="gap:10px;flex-wrap:wrap;">
 						${jack("b-etcd-in", "etcd")}
@@ -665,7 +676,7 @@ function backControlPlane(): string {
 						<div class="lcd" style="flex:1;">watches ${watchCount}<br><span class="dim">qps ${sim.qps().toFixed(1)}</span></div>
 					</div>
 				</div>
-				<div class="rblock amb-surface-darker amb-groove" style="width:190px;">
+				<div class="rblock amb-surface amb-shade-d amb-groove" style="width:190px;">
 					<span class="rt">sched · ctrl-mgr</span>
 					<div class="lcd">queue ${pending} pending${sim.schedAuto ? "" : ` <span class="err">· manual</span>`}</div>
 					<div class="hg" style="gap:6px;">${led(sim.schedAuto ? "g blink" : "a")}<span class="lbl">reconcile</span><div class="inlet" id="bp-cp" style="margin-left:auto;"></div></div>
@@ -697,8 +708,8 @@ function backServices(): string {
 			</div>
 			<div class="hair"></div>
 			<div class="hg" style="align-items:stretch;gap:8px;">
-				<div class="rblock amb-surface-darker amb-groove" style="flex:1;"><span class="rt">nat table</span><div class="lcd">${nat}</div></div>
-				<div class="rblock amb-surface-darker amb-groove" style="width:200px;">
+				<div class="rblock amb-surface amb-shade-d amb-groove" style="flex:1;"><span class="rt">nat table</span><div class="lcd">${nat}</div></div>
+				<div class="rblock amb-surface amb-shade-d amb-groove" style="width:200px;">
 					<span class="rt">conntrack</span>
 					<div class="lcd">entries ${sim.stats.ok + sim.stats.err}<br><span class="dim">max 131072</span></div>
 					<div class="hg" style="gap:6px;"><div class="jack s amb-mat-shiny amb-surface" id="b-svc-api"></div><span class="lbl">api watch</span></div>
@@ -747,17 +758,17 @@ function backNode(nodeName: string, _idx: number): string {
 			</div>
 			<div class="hair"></div>
 			<div class="hg" style="align-items:stretch;gap:8px;">
-				<div class="rblock amb-surface-darker amb-groove" style="width:210px;">
+				<div class="rblock amb-surface amb-shade-d amb-groove" style="width:210px;">
 					<span class="rt">kubelet</span>
 					<div class="lcd">sync 10s · pods ${pods.length}/${SLOTS_PER_NODE}<br><span class="dim">probes ${running * 2} · backoff ${crash.length}</span></div>
 					<div class="hg" style="gap:6px;">${led(powered ? "g blink" : "")}<span class="lbl">watch</span><div class="jack s amb-mat-shiny amb-surface" id="bk-${nodeName}" style="margin-left:auto;"></div></div>
 				</div>
-				<div class="rblock amb-surface-darker amb-groove" style="width:220px;">
+				<div class="rblock amb-surface amb-shade-d amb-groove" style="width:220px;">
 					<span class="rt">containerd · image cache</span>
 					<div class="lcd">${imgLines}${crashLine}</div>
 					<div class="hg" style="gap:6px;"><span class="lbl">shims ${pods.length}</span>${led(crash.length > 0 ? "r blink" : powered && pods.length > 0 ? "g" : "")}</div>
 				</div>
-				<div class="rblock amb-surface-darker amb-groove" style="flex:1;">
+				<div class="rblock amb-surface amb-shade-d amb-groove" style="flex:1;">
 					<span class="rt">cni · pod network</span>
 					<div class="lcd">${esc(cidr)}</div>
 					<div class="hg" style="gap:8px;">${veths}</div>
@@ -775,7 +786,7 @@ function backStorage(): string {
 	const webBound = sim.deployments.has("web");
 	const apiBound = sim.deployments.has("api");
 	const bay = (pv: string, bound: boolean, claimant: string) => `
-	<div class="rblock storage amb-surface-darker amb-groove" style="flex:1;">
+	<div class="rblock storage amb-surface amb-shade-d amb-groove" style="flex:1;">
 		<div class="platter ${bound ? "spin" : ""}"></div>
 		<div style="flex:1;min-width:0;">
 			<span class="rt">${pv}</span>

@@ -854,7 +854,7 @@ function deskHtml(): string {
 				p3: "web ×3 · api ×2 · 2 services",
 			};
 			return `
-			<button class="mcard ${p.id === "p2" ? "api" : ""} ${p.id === sim.activePreset ? "active" : ""} amb-surface-darker amb-groove" type="button" data-act="card|${p.id}">
+			<button class="mcard ${p.id === "p2" ? "api" : ""} ${p.id === sim.activePreset ? "active" : ""} amb-surface amb-shade-d amb-groove" type="button" data-act="card|${p.id}">
 				<div class="mh"><i></i>${titles[p.id]}</div>${lines[p.id]}
 			</button>`;
 		})
@@ -900,7 +900,7 @@ function deskHtml(): string {
 			</div>
 			<div class="hair"></div>
 			<div class="crow">
-				<div class="cgroup amb-surface-darker amb-groove" style="width:250px;">
+				<div class="cgroup amb-surface amb-shade-d amb-groove" style="width:250px;">
 					<span class="gt">work orders · apply -f</span>
 					<div class="cardstack">${cards}</div>
 					<div class="hg" style="gap:7px;">
@@ -908,7 +908,7 @@ function deskHtml(): string {
 						${btn("delete -f", { act: "delete-f" })}
 					</div>
 				</div>
-				<div class="cgroup amb-surface-darker amb-groove" style="width:270px;">
+				<div class="cgroup amb-surface amb-shade-d amb-groove" style="width:270px;">
 					<span class="gt">deployments · how many machines</span>
 					<div class="lcd">${scaleLcd}</div>
 					<div class="hg" style="gap:12px;">
@@ -926,7 +926,7 @@ function deskHtml(): string {
 						</div>
 					</div>
 				</div>
-				<div class="cgroup amb-surface-darker amb-groove" style="width:262px;">
+				<div class="cgroup amb-surface amb-shade-d amb-groove" style="width:262px;">
 					<span class="gt">load · in through rtr-0</span>
 					<div class="hg" style="gap:12px;">
 						<div class="cl">

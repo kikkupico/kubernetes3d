@@ -1,3 +1,3 @@
 minimumReleaseAgeExclude:
-  - '@ambientcss/components@2.0.0'
-  - '@ambientcss/css@2.0.0'
+  - '@ambientcss/components@3.1.0'
+  - '@ambientcss/css@3.0.1'

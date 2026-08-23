@@ -128,7 +128,7 @@ function bayHatch(n: number, opts: { open: boolean; state: "play" | "error" | "e
 	<div class="hbay ${opts.open ? "open" : ""}" data-bay="${n}">
 		<div class="stack">
 		<div class="inside">${podInternalsSvg(opts.state, opts.image || "—", opts.restarts)}</div>
-		<div class="plateface amb-surface-darker amb-groove">
+		<div class="plateface amb-surface amb-shade-d amb-groove">
 			${screws}
 			<div class="pf-head"><span class="lbl">bay ${n}</span><span class="lbl st">${label}</span><span class="ctr">000</span></div>
 			<div class="pf-win">
