@@ -22,23 +22,133 @@
    record of the options rather than following the app.
    ========================================================================== */
 
-body.hall #app{max-width:2300px;}
-/* the room is wider than anything else on the site; the things you read are not */
-.desk,.bootq,.cartdock{max-width:1720px;}
-.halllede{max-width:96ch;margin:0 0 22px;font-size:12.5px;line-height:1.75;color:var(--ink-dim);}
+/* ==========================================================================
+   the room shell — pinned to the viewport, so the racks read as a place you
+   walk into rather than a page you scroll through. The header and the boot
+   strip are fixed chrome; the room fills the rest. The lede text and the
+   cable key that used to sit below it now live behind the '?' button, in
+   .infomodal further down.
+   ========================================================================== */
+body.hall{height:100vh;overflow:hidden;display:flex;flex-direction:column;}
+/* width:100% keeps #app pinned to the viewport instead of the auto-margin
+   centering rule from style.css sizing it to its own content (the room can
+   be wider than the screen) — without it the overflow past the viewport
+   edge is clipped by this element's own overflow:hidden with no way to
+   scroll to it, short-circuiting .hallscroll's horizontal scrollbar below */
+body.hall #app{width:100%;max-width:2300px;flex:1;min-height:0;display:flex;flex-direction:column;
+  padding:16px 24px 10px;overflow-y:auto;}
+body.hall .apphead{flex:none;margin-bottom:10px;}
+.halllede{max-width:96ch;margin:0 0 10px;font-size:10.5px;line-height:1.5;color:var(--ink-dim);}
 .halllede b{color:var(--ink);font-weight:600;}
 
-.desk{margin-bottom:22px;display:flex;}
-.desk .console{flex:1;}
+/* the '?' button in the header that opens .infomodal */
+.qbtn{border:1px solid var(--ink-mute);border-radius:50%;width:20px;height:20px;
+  display:inline-flex;align-items:center;justify-content:center;padding:0;
+  background:none;cursor:pointer;line-height:1;}
+.qbtn:hover{color:var(--accent);border-color:var(--accent);}
+.qbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
 
-.hallscroll{overflow-x:auto;margin:0 -24px;padding:0 24px;}
-.floorplate{position:relative;min-width:2330px;}
+/* ==========================================================================
+   modals — the crash cart and the "how this room works" note used to sit in
+   the room's own flow; now both float over it, opened on demand, so the
+   room and the whiteboard keep the floor and the wall to themselves.
+   ========================================================================== */
+.modal-backdrop{position:fixed;inset:0;z-index:40;background:rgba(12,11,9,.6);}
+.modal{position:fixed;z-index:41;left:50%;top:50%;transform:translate(-50%,-50%);
+  max-width:min(94vw,1080px);max-height:86vh;overflow:auto;border-radius:8px;
+  box-shadow:0 24px 60px rgba(0,0,0,.55);}
+.modal.cartmodal{padding:0;background:none;}
+.modal.cartmodal .cart{margin-top:0;}
+.modal.infomodal{width:min(94vw,760px);padding:26px 28px 22px;
+  background:var(--panel-s);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 24px 60px rgba(0,0,0,.55);}
+.modal-close{position:absolute;top:10px;right:12px;border:none;background:none;
+  color:var(--ink-mute);font-size:20px;line-height:1;cursor:pointer;padding:6px;}
+.modal-close:hover{color:var(--ink);}
+.modal-close:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+
+.room{display:flex;gap:18px;flex:1 1 auto;min-height:320px;}
+.floor{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;}
+
+/* a rack has a real minimum height (ten 1U bays plus its switch and pdu);
+   below that the row scrolls vertically instead of crushing the hardware */
+.hallscroll{flex:1;min-height:0;overflow-x:auto;overflow-y:auto;}
+.floorplate{position:relative;min-width:2330px;height:100%;min-height:520px;}
 .booting{padding:70px 0;text-align:center;font-family:var(--mono);
   font-size:12px;letter-spacing:.14em;color:var(--ink-dim);}
 
+/* ==========================================================================
+   the whiteboard — bolted to the wall on the left, and now stretched to use
+   whatever height the room gives it: the fixed sections above (work orders,
+   deployments, load) take only the room a line of writing needs, and the
+   live get-pods printout — the whiteboard's only "screen" — absorbs the
+   rest. It stays mostly text: a marker checklist and underlined words to
+   press, not the room's own beveled hardware.
+   ========================================================================== */
+.wall{width:322px;flex:none;overflow-y:auto;}
+.wallboard{position:relative;min-height:100%;display:flex;flex-direction:column;gap:11px;
+  padding:18px 15px 15px;border-radius:8px;color:#2a2823;
+  background:linear-gradient(180deg,#eae5d7,#ddd7c6);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.55), inset 0 -3px 0 rgba(0,0,0,.07),
+    0 20px 36px rgba(0,0,0,.5);}
+/* two mounting screws — the board is fixed to the wall, not floating on it */
+.wallboard::before,.wallboard::after{content:"";position:absolute;top:7px;width:9px;height:9px;
+  border-radius:50%;background:#b7b0a0;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.35), 0 1px 0 rgba(255,255,255,.5);}
+.wallboard::before{left:9px;} .wallboard::after{right:9px;}
+
+.wbhead{flex:none;display:flex;flex-direction:column;gap:3px;}
+.wbname{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#211f18;}
+.wbsub{font-family:var(--mono);font-size:8.5px;letter-spacing:.06em;color:#7a745f;}
+.wbstats{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:5px 10px;
+  font-family:var(--mono);font-size:9.5px;color:#57523f;
+  padding-bottom:9px;border-bottom:1.5px dashed #b7b0a0;}
+.wbstats b{color:#211f18;font-weight:700;}
+
+/* ---------- a section of the board: a title in the corner, then just lines ---------- */
+.wbsec{flex:none;display:flex;flex-direction:column;gap:6px;padding-bottom:10px;
+  border-bottom:1.5px dashed #b7b0a0;}
+.wbtitle{font-size:8.5px;font-weight:700;letter-spacing:.11em;text-transform:uppercase;color:#8c7a4a;}
+.wbtitle .dim{color:#948d76;font-weight:400;text-transform:none;letter-spacing:0;}
+.wblist{display:flex;flex-direction:column;}
+/* a work order, written as a line you can press rather than a card */
+.wborder{display:flex;align-items:baseline;gap:7px;text-align:left;background:none;border:none;
+  padding:3px 2px;margin:0 -2px;cursor:pointer;font-family:var(--mono);font-size:10.5px;
+  color:#4a4636;border-radius:2px;}
+.wborder:hover{background:rgba(0,0,0,.05);}
+.wborder:focus-visible{outline:1.5px solid var(--accent);outline-offset:1px;}
+.wborder .wbmark{color:#948d76;flex:none;}
+.wborder.active{color:#211f18;font-weight:600;}
+.wborder.active .wbmark{color:var(--accent);}
+.wborder.api.active .wbmark{color:var(--steel);}
+.wborder .dim{color:#948d76;font-weight:400;}
+.wbactions{display:flex;gap:16px;}
+.wbrow{display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
+/* a word underlined like a marker circled it — the whiteboard's only "button" */
+.wblink{background:none;border:none;padding:2px 0;margin:0;cursor:pointer;font:inherit;
+  font-family:var(--mono);font-size:10.5px;color:#4a4636;text-decoration:underline;
+  text-underline-offset:3px;text-decoration-color:#b7b0a0;text-decoration-thickness:1.5px;}
+.wblink:hover:not(:disabled){color:#211f18;text-decoration-color:#211f18;}
+.wblink:focus-visible{outline:1.5px solid var(--accent);outline-offset:2px;}
+.wblink.accent{color:var(--accent);text-decoration-color:var(--accent);font-weight:600;}
+.wblink.on{color:#211f18;font-weight:700;text-decoration-color:#211f18;}
+.wblink:disabled{color:#c2bca9;text-decoration-color:#ddd7c6;cursor:not-allowed;}
+.wbstepper{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;color:#4a4636;}
+.wbstepper b{color:#211f18;font-size:11.5px;}
+.wbstep{width:16px;height:16px;flex:none;line-height:14px;border-radius:50%;
+  border:1.3px solid #948d76;background:none;color:#4a4636;cursor:pointer;font-size:11px;padding:0;}
+.wbstep:hover:not(:disabled){border-color:#211f18;color:#211f18;}
+.wbstep:focus-visible{outline:1.5px solid var(--accent);outline-offset:2px;}
+.wbstep:disabled{opacity:.35;cursor:not-allowed;}
+
+/* the live readout is the point of the board, so it fills whatever height
+   the sections above it don't need. It keeps kubectl's own column widths,
+   so on this narrower board a long line scrolls sideways rather than
+   getting silently truncated */
+.wallboard .biglcd.wbtable{flex:1;min-height:90px;overflow:auto;font-size:9px;}
+
 /* ---------- boot requests: pods with no machine against their name yet ---------- */
-.bootq{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px;
-  min-height:44px;padding:9px 14px;border-radius:2px;background:#1b1916;
+.bootq{flex:none;max-width:1720px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:10px;
+  min-height:36px;padding:6px 14px;border-radius:2px;background:#1b1916;
   box-shadow:inset 0 0 0 1px rgba(210,154,61,.25);}
 .bqlab{font-size:8.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;
   color:var(--warn);flex:none;}
@@ -52,7 +162,7 @@ body.hall #app{max-width:2300px;}
 .bqmode{flex:none;gap:5px;}
 
 /* ---------- the row, with the cable layer over it ---------- */
-.dcrow{position:relative;display:flex;gap:24px;align-items:flex-start;padding:66px 0 26px;}
+.dcrow{position:relative;display:flex;gap:24px;align-items:stretch;height:100%;padding:66px 0 26px;}
 .dcrow.frozen{filter:saturate(.5) brightness(.86);}
 .rowcab{position:absolute;left:0;top:0;pointer-events:none;z-index:5;overflow:visible;}
 /* packets live on their own layer, so redrawing the cables never wipes one
@@ -73,8 +183,8 @@ body.hall #app{max-width:2300px;}
 .rowcab.focus .lead.lit{opacity:1;}
 
 /* what each cable colour means, because three colours need saying once */
-.cablekey{display:flex;gap:22px;flex-wrap:wrap;margin-top:18px;
-  font-family:var(--mono);font-size:9.5px;color:var(--ink-dim);}
+.cablekey{display:flex;gap:18px;flex-wrap:wrap;margin-top:10px;
+  font-family:var(--mono);font-size:9px;color:var(--ink-dim);}
 .cablekey span{display:flex;align-items:center;gap:7px;}
 .cablekey .k{width:16px;height:2px;border-radius:2px;background:var(--ok);}
 .cablekey .k.fab{background:var(--ok);height:3px;}
@@ -92,7 +202,11 @@ body.hall #app{max-width:2300px;}
 /* ==========================================================================
    one rack — a node
    ========================================================================== */
-.rack{width:322px;flex:none;position:relative;z-index:1;}
+/* the row stretches every rack to the room's full height; the unit rows
+   (not the tor switch, the pdu, or the disk shelf) absorb the difference,
+   so a taller room reads as more headroom around the same hardware */
+.rack{width:322px;flex:none;position:relative;z-index:1;height:100%;
+  display:flex;flex-direction:column;}
 .rack.cprack{width:266px;}
 .rack.cprack .rknm{color:var(--accent);}
 .rack.dark{opacity:.62;}
@@ -109,7 +223,7 @@ body.hall #app{max-width:2300px;}
 .rkctl .lcd{font-size:9.5px;padding:4px 8px;}
 .shelfnote{font-family:var(--mono);font-size:9px;color:var(--ink-mute);}
 
-.rkbody{position:relative;display:flex;align-items:stretch;padding:8px;border-radius:2px;
+.rkbody{position:relative;display:flex;align-items:stretch;flex:1;min-height:0;padding:8px;border-radius:2px;
   background:#161412;box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 14px 26px rgba(0,0,0,.45);}
 /* the vertical cable manager every dressed rack has down its side */
 .rkmgr{width:26px;flex:none;margin-left:3px;border-radius:1px;background:#131110;
@@ -120,10 +234,14 @@ body.hall #app{max-width:2300px;}
   background:linear-gradient(90deg,#2e2b27,#232019);
   background-image:repeating-linear-gradient(180deg,rgba(0,0,0,.5) 0 3px,transparent 3px 12px);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.12);}
-.rkstack{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;padding:0 3px;}
+.rkstack{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:2px;padding:0 3px;}
 
 /* ---------- one U ---------- */
-.ru{position:relative;display:flex;align-items:stretch;height:34px;}
+/* every plain unit shares the room's extra headroom evenly; a unit with its
+   own fixed size (the disk shelf) opts out with .tall and keeps its height */
+.ru{position:relative;display:flex;align-items:stretch;height:34px;
+  flex:1 1 0;min-height:34px;max-height:64px;}
+.ru.tall{flex:none;}
 .ulab{width:16px;flex:none;display:grid;place-items:center;font-family:var(--mono);
   font-size:8px;color:#4e4a43;}
 
@@ -211,7 +329,9 @@ body.hall #app{max-width:2300px;}
 .rack.dark .srv.appl.kp,.rack.dark .srv.appl.kl{background:linear-gradient(180deg,#262421,#1e1c19);}
 
 /* ---------- top of rack, and the pdu at the bottom ---------- */
-.tor,.rkpdu{display:flex;align-items:center;gap:9px;height:28px;padding:0 8px;overflow:hidden;
+/* fixed fixtures, not units — they never share in the row's stretch or
+   get shrunk to make room for it */
+.tor,.rkpdu{display:flex;align-items:center;gap:9px;height:28px;flex:none;padding:0 8px;overflow:hidden;
   border-radius:1px;background:#211f1c;box-shadow:inset 0 1px 0 rgba(255,255,255,.06);}
 .torname,.pdunm{font-size:8.5px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;
   color:var(--ink-mute);flex:none;}
@@ -331,7 +451,9 @@ body.hall #app{max-width:2300px;}
 .exrow .exsz{margin-left:auto;color:var(--ink-mute);}
 
 /* ---------- the demarc: where the building's wiring stops ---------- */
-.demarc{width:150px;flex:none;position:relative;z-index:1;}
+/* the demarc is a wall plate, not a rack — it stays its own short height
+   even though the row around it now stretches floor to ceiling */
+.demarc{width:150px;flex:none;align-self:flex-start;position:relative;z-index:1;}
 .dmbody{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:9px;
   padding:14px 12px;border-radius:2px;background:#161412;min-height:200px;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 14px 26px rgba(0,0,0,.45);}
@@ -345,12 +467,11 @@ body.hall #app{max-width:2300px;}
 .demarc .rkmgr{display:none;}
 
 /* ==========================================================================
-   the crash cart — the trolley you wheel to one machine
+   the crash cart — the trolley wheeled to one machine, now shown in a modal
    ========================================================================== */
 .cart{display:flex;gap:20px;align-items:stretch;margin-top:20px;padding:16px 18px;width:100%;
   border-radius:6px;background:var(--panel-s);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.06), 0 12px 26px rgba(0,0,0,.4);}
-.cart.idle{opacity:.72;}
 .cscreen{flex:1;min-width:0;white-space:pre-wrap;font-family:var(--mono);font-size:11px;
   line-height:1.65;color:var(--screen-ink);background:var(--screen-bg);border-radius:3px;
   padding:12px 14px;box-shadow:inset 0 1px 3px rgba(0,0,0,.6);}

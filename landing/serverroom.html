@@ -24,9 +24,34 @@
         <div class="headctl">
           <a class="headlink" href="/">the rack</a>
           <a class="headlink" href="/concepts.html">design options</a>
+          <button class="headlink qbtn" id="infobtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="infoModal" title="how this room works">?</button>
         </div>
       </header>
 
+      <div class="bootq" id="bootq"></div>
+
+      <div class="room">
+        <div class="wall" id="wall"></div>
+        <div class="floor">
+          <div class="hallscroll">
+            <div class="floorplate">
+              <div class="dcrow" id="dcrow"><div class="booting">powering up the room…</div></div>
+              <svg class="rowcab" id="rowcab" aria-hidden="true"></svg>
+              <svg class="rowpulse" id="rowpulse" aria-hidden="true"></svg>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-backdrop" id="modalBackdrop" data-act="close-modals" hidden></div>
+
+    <div class="modal cartmodal" id="cartModal" role="dialog" aria-label="crash cart" hidden>
+      <div id="cart"></div>
+    </div>
+
+    <div class="modal infomodal" id="infoModal" role="dialog" aria-label="how this room works" hidden>
+      <button class="modal-close" type="button" data-act="close-modals" aria-label="close">×</button>
       <p class="halllede">
         A rack is a node and a server is a pod. Every machine in this room is already bolted in
         and plugged in — capacity is hardware, not something that appears when you schedule — so
@@ -41,18 +66,9 @@
         every page it serves, so the room also carries east-west traffic: watch an amber packet
         leave a web machine, cross the fabric when the api pod it was sent to is in another rack,
         and come back. Click any machine to wheel the crash cart to it and light up the cables it
-        depends on.
+        depends on. The whiteboard on the left wall is not part of the cluster either — it is
+        where the state of it gets read and written.
       </p>
-
-      <div class="desk" id="desk"></div>
-      <div class="bootq" id="bootq"></div>
-      <div class="hallscroll">
-        <div class="floorplate">
-          <div class="dcrow" id="dcrow"><div class="booting">powering up the room…</div></div>
-          <svg class="rowcab" id="rowcab" aria-hidden="true"></svg>
-          <svg class="rowpulse" id="rowpulse" aria-hidden="true"></svg>
-        </div>
-      </div>
       <div class="cablekey">
         <span><i class="k wan"></i>outside · demarc → rtr-0 → fw-0 → sw-core</span>
         <span><i class="k fab"></i>fabric · rack uplink ↔ sw-core, one route per pod cidr</span>
@@ -63,7 +79,6 @@
         <span><i class="k pw"></i>power · every server, running or not</span>
         <span class="pk"><i class="dot ns"></i>packet in from outside<i class="dot ew"></i>pod to pod<i class="dot rd"></i>image read</span>
       </div>
-      <div class="cartdock" id="cart"></div>
     </div>
     <script type="module" src="/src/serverroom.ts"></script>
   </body>

@@ -57,7 +57,7 @@ import "./serverroom.css";
 import type { V1Pod } from "@ngrok/webernetes";
 import { Sim, type PulseInfo } from "./sim";
 import { presets } from "./manifests";
-import { btn, esc, knobHtml, led, mdot, rocker, seg } from "./widgets";
+import { btn, esc, led, mdot, rocker, seg } from "./widgets";
 
 /** Machines bolted into every rack. Capacity is hardware, present whether used or not. */
 const SERVERS_PER_RACK = 8;
@@ -85,6 +85,10 @@ let lastHitPod = "—";
 let eastWest = 0;
 /** The machine the crash cart is parked at, as "<node>|<slot>". */
 let selMachine: string | null = null;
+/** Whether the "how this room works" modal is open. */
+let infoOpen = false;
+/** Whether packets are drawn riding the cables — off by default, since a busy room is a lot of dots. */
+let pulsesEnabled = false;
 let renderQueued = false;
 let lastRender = 0;
 
@@ -738,11 +742,12 @@ function bootQueueHtml(): string {
 		.filter((n) => sim.isPowered(n))
 		.reduce((n, name) => n + SERVERS_PER_RACK - slotsFor(name).filter(Boolean).length, 0);
 	const mode = `<div class="cl bqmode">${rocker(sim.schedAuto, "schedmode", "auto", "man", "scheduler presses the buttons, or you do")}<span class="lbl">scheduler · auto/man</span></div>`;
+	const pulses = `<div class="cl bqmode">${rocker(pulsesEnabled, "pulses", "on", "off", "show packets riding the cables")}<span class="lbl">packets · on/off</span></div>`;
 	if (pending.length === 0) {
 		return `
 		<span class="bqlab quiet">boot requests</span>
 		<span class="bqnote">none · every pod has a machine · ${idle} machines idle and ready to boot</span>
-		${mode}`;
+		${mode}${pulses}`;
 	}
 	const chips = pending
 		.slice(0, 4)
@@ -756,7 +761,7 @@ function bootQueueHtml(): string {
 	${chips}
 	${pending.length > 4 ? `<span class="bq more">+${pending.length - 4} more</span>` : ""}
 	<span class="bqnote">no machine assigned · ${idle} idle machines could take it · press a power button</span>
-	${mode}`;
+	${mode}${pulses}`;
 }
 
 /**
@@ -765,17 +770,7 @@ function bootQueueHtml(): string {
  * you find out what that one box is doing, and lights the cables it depends on.
  */
 function crashCartHtml(): string {
-	if (!selMachine) {
-		return `
-		<div class="cart idle">
-			<div class="cscreen"><span class="dim">no machine selected</span><br><br>click any server in the room to wheel the cart to it: the screen shows what that machine is doing, and the room lights the cables it depends on.</div>
-			<div class="cartnote">
-				<span class="cnhd">crash cart</span>
-				<p>Every machine has the same three leads and the same one button. The cart is how you look at one of them without reading the whole room.</p>
-			</div>
-		</div>`;
-	}
-	const [nodeName, slotStr] = selMachine.split("|");
+	const [nodeName, slotStr] = selMachine!.split("|");
 	const slot = Number(slotStr);
 	const u = SERVERS_PER_RACK - slot;
 	const tag = assetTag(nodeName, u);
@@ -841,11 +836,13 @@ function crashCartHtml(): string {
 }
 
 // ==========================================================================
-// the desk — the operator's end of the room, and not part of the cluster
+// the whiteboard — mounted on the wall to the left, and not part of the
+// cluster. It is where the state of it gets read and written: the same
+// apply/scale/load controls the desk used to hold, now pinned to a board.
 // ==========================================================================
 
-function deskHtml(): string {
-	const cards = presets
+function whiteboardHtml(): string {
+	const orders = presets
 		.map((p) => {
 			const titles: Record<string, string> = { p1: "web app", p2: "api only", p3: "full stack" };
 			const lines: Record<string, string> = {
@@ -853,9 +850,10 @@ function deskHtml(): string {
 				p2: "api ×2 · api-svc :8080 clusterip",
 				p3: "web ×3 · api ×2 · 2 services",
 			};
+			const active = p.id === sim.activePreset;
 			return `
-			<button class="mcard ${p.id === "p2" ? "api" : ""} ${p.id === sim.activePreset ? "active" : ""} amb-surface amb-shade-d amb-groove" type="button" data-act="card|${p.id}">
-				<div class="mh"><i></i>${titles[p.id]}</div>${lines[p.id]}
+			<button class="wborder ${p.id === "p2" ? "api" : ""} ${active ? "active" : ""}" type="button" data-act="card|${p.id}">
+				<span class="wbmark">${active ? "●" : "○"}</span> ${titles[p.id]} <span class="dim">${lines[p.id]}</span>
 			</button>`;
 		})
 		.join("");
@@ -871,7 +869,7 @@ function deskHtml(): string {
 
 	const rows = [...sim.pods.values()]
 		.sort((a, b) => (a.metadata?.name ?? "").localeCompare(b.metadata?.name ?? ""))
-		.slice(0, 5)
+		.slice(0, 20)
 		.map((p) => {
 			const st = sim.podUiState(p);
 			const status = { ready: "Running", creating: "ContainerCreating", crashloop: "CrashLoopBackOff", terminating: "Terminating" }[st];
@@ -884,67 +882,64 @@ function deskHtml(): string {
 			return st === "crashloop" ? `<span class="err">${line}</span>` : line;
 		});
 	const total = sim.pods.size;
-	const more = total > 5 ? `<span class="dim">… +${total - 5} more</span>\n` : "";
+	const more = total > 20 ? `<span class="dim">… +${total - 20} more</span>\n` : "";
 	const table =
 		rows.length > 0
 			? `${rows.join("\n")}\n${more}<span class="dim">${total} pods · ${sim.qps().toFixed(1)} req/s · last served by ${esc(lastHitPod === "—" ? "—" : short(lastHitPod))}</span>`
 			: `<span class="dim">no resources found · press apply -f</span>`;
 
 	return `
-	<div class="unit console">
-		<div class="panel ambient amb-surface amb-chamfer amb-elevation-1">
-			<div class="crow">
-				<div class="u-name">${mdot("var(--accent)")}<span class="name">the desk</span></div>
-				<span class="subname">operator console · not part of the cluster</span>
-				<span class="subname" style="margin-left:auto;">${sim.nodes.size} racks · ${sim.nodes.size * SERVERS_PER_RACK} machines racked · 6 network appliances · ${sim.nodes.size * 2} node agents · 1 array</span>
-			</div>
-			<div class="hair"></div>
-			<div class="crow">
-				<div class="cgroup amb-surface amb-shade-d amb-groove" style="width:250px;">
-					<span class="gt">work orders · apply -f</span>
-					<div class="cardstack">${cards}</div>
-					<div class="hg" style="gap:7px;">
-						${btn("apply -f", { act: "apply", accent: true })}
-						${btn("delete -f", { act: "delete-f" })}
-					</div>
-				</div>
-				<div class="cgroup amb-surface amb-shade-d amb-groove" style="width:270px;">
-					<span class="gt">deployments · how many machines</span>
-					<div class="lcd">${scaleLcd}</div>
-					<div class="hg" style="gap:12px;">
-						<div class="cl">
-							${knobHtml({ value: replicas, min: 0, max: 8, act: "replicas", ariaLabel: "replicas", size: "mid" })}
-							<span class="lbl">replicas</span>
-						</div>
-						<div class="cl" style="gap:6px;">
-							${btn("web", { act: "seldep|web", on: selDeploy === "web", tiny: true })}
-							${btn("api", { act: "seldep|api", on: selDeploy === "api", tiny: true })}
-						</div>
-						<div class="cl" style="gap:6px;margin-left:auto;">
-							${btn("roll", { act: "roll", disabled: !dep })}
-							${selDeploy === "web" && dep ? btn(`img → ${esc(sim.nextWebImage().split(":")[1])}`, { act: "img-toggle", title: `rolling update to ${esc(sim.nextWebImage())}` }) : ""}
-						</div>
-					</div>
-				</div>
-				<div class="cgroup amb-surface amb-shade-d amb-groove" style="width:262px;">
-					<span class="gt">load · in through rtr-0</span>
-					<div class="hg" style="gap:12px;">
-						<div class="cl">
-							${knobHtml({ value: sim.rps, min: 0, max: 20, act: "rps", ariaLabel: "requests per second", size: "mid" })}
-							<span class="lbl">req/s · ${sim.rps}</span>
-						</div>
-						<div class="cl" style="gap:8px;">
-							${btn("burst ×25", { act: "burst", accent: true })}
-							<div class="hbar">${segs.join("")}</div>
-							<span class="lbl">latency ${avg.toFixed(0)}ms</span>
-						</div>
-					</div>
-					<div class="lcd">2xx ${sim.stats.ok} · <span class="${sim.stats.err > 0 ? "err" : "dim"}">err ${sim.stats.err}</span> <span class="dim">· east-west ${eastWest}</span></div>
-				</div>
-				<div class="biglcd">$ kubectl get pods -o wide
-${table}</div>
+	<div class="wallboard">
+		<div class="wbhead">
+			<span class="wbname">${mdot("var(--accent)")}the whiteboard</span>
+			<span class="wbsub">current state of the cluster · not part of it</span>
+		</div>
+		<div class="wbstats">
+			<span><b>${sim.nodes.size}</b> racks</span>
+			<span><b>${sim.nodes.size * SERVERS_PER_RACK}</b> machines</span>
+			<span><b>6</b> appliances</span>
+			<span><b>${sim.nodes.size * 2}</b> node agents</span>
+		</div>
+		<div class="wbsec">
+			<div class="wbtitle">work orders <span class="dim">· apply -f</span></div>
+			<div class="wblist">${orders}</div>
+			<div class="wbactions">
+				<button class="wblink accent" type="button" data-act="apply">apply -f</button>
+				<button class="wblink" type="button" data-act="delete-f">delete -f</button>
 			</div>
 		</div>
+		<div class="wbsec">
+			<div class="wbtitle">deployments <span class="dim">· how many machines</span></div>
+			<div class="lcd">${scaleLcd}</div>
+			<div class="wbrow">
+				<button class="wblink ${selDeploy === "web" ? "on" : ""}" type="button" data-act="seldep|web">web</button>
+				<button class="wblink ${selDeploy === "api" ? "on" : ""}" type="button" data-act="seldep|api">api</button>
+				<span class="wbstepper">
+					<button class="wbstep" type="button" data-act="replicas|-1" aria-label="fewer replicas" ${!dep || replicas <= 0 ? "disabled" : ""}>−</button>
+					<b>${replicas}</b> replicas
+					<button class="wbstep" type="button" data-act="replicas|1" aria-label="more replicas" ${!dep || replicas >= 8 ? "disabled" : ""}>+</button>
+				</span>
+			</div>
+			<div class="wbrow">
+				<button class="wblink" type="button" data-act="roll" ${!dep ? "disabled" : ""}>roll</button>
+				${selDeploy === "web" && dep ? `<button class="wblink" type="button" data-act="img-toggle" title="rolling update to ${esc(sim.nextWebImage())}">img → ${esc(sim.nextWebImage().split(":")[1])}</button>` : ""}
+			</div>
+		</div>
+		<div class="wbsec">
+			<div class="wbtitle">load <span class="dim">· in through rtr-0</span></div>
+			<div class="wbrow">
+				<span class="wbstepper">
+					<button class="wbstep" type="button" data-act="rps|-1" aria-label="fewer requests per second" ${sim.rps <= 0 ? "disabled" : ""}>−</button>
+					<b>${sim.rps}</b> req/s
+					<button class="wbstep" type="button" data-act="rps|1" aria-label="more requests per second">+</button>
+				</span>
+				<button class="wblink accent" type="button" data-act="burst">burst ×25</button>
+			</div>
+			<div class="wbrow"><div class="hbar">${segs.join("")}</div><span class="dim">latency ${avg.toFixed(0)}ms</span></div>
+			<div class="lcd">2xx ${sim.stats.ok} · <span class="${sim.stats.err > 0 ? "err" : "dim"}">err ${sim.stats.err}</span> <span class="dim">· east-west ${eastWest}</span></div>
+		</div>
+		<div class="biglcd wbtable">$ kubectl get pods -o wide
+${table}</div>
 	</div>`;
 }
 
@@ -1116,7 +1111,7 @@ const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").match
  * cancelled just because the cable it is on was redrawn under it.
  */
 function spawnPulse(key: string, reverse: boolean, delayMs: number, color: string, dur = 150): void {
-	if (reduceMotion) return;
+	if (reduceMotion || !pulsesEnabled) return;
 	if (!pathByKey.has(key)) return;
 	window.setTimeout(() => {
 		const layer = document.getElementById("rowpulse");
@@ -1247,7 +1242,7 @@ function pulsePulls(): void {
 
 function render(): void {
 	if (sim.nodes.size === 0) return;
-	$("desk").innerHTML = deskHtml();
+	$("wall").innerHTML = whiteboardHtml();
 	$("bootq").innerHTML = bootQueueHtml();
 	$("dcrow").innerHTML =
 		demarcHtml() +
@@ -1256,8 +1251,18 @@ function render(): void {
 		nodeNames().map((n, i) => rackHtml(n, i)).join("") +
 		nasHtml();
 	$("dcrow").classList.toggle("frozen", sim.frozen);
-	$("cart").innerHTML = crashCartHtml();
+	if (selMachine) $("cart").innerHTML = crashCartHtml();
+	syncModals();
 	requestAnimationFrame(drawCables);
+}
+
+/** Shows/hides the crash-cart and info modals, and the shared backdrop behind them. */
+function syncModals(): void {
+	const cartOpen = !!selMachine;
+	$("cartModal").hidden = !cartOpen;
+	$("infoModal").hidden = !infoOpen;
+	$("modalBackdrop").hidden = !(cartOpen || infoOpen);
+	$("infobtn").setAttribute("aria-expanded", String(infoOpen));
 }
 
 function scheduleRender(): void {
@@ -1294,42 +1299,15 @@ function handleAction(act: string): void {
 		case "boot": if (a && b) void sim.bindPod(b, a); break;
 		case "burst": sim.burst(); break;
 		case "deselect": selMachine = null; render(); break;
-	}
-}
-
-function setupKnobs(): void {
-	let dragging: "rps" | "replicas" | null = null;
-	let startY = 0;
-	let startVal = 0;
-	const currentReplicas = () => sim.deployments.get(selDeploy)?.spec?.replicas ?? 0;
-	document.addEventListener("pointerdown", (e) => {
-		const knob = (e.target as HTMLElement).closest<HTMLElement>("[data-knob]");
-		if (!knob) return;
-		dragging = knob.dataset.knob as "rps" | "replicas";
-		startY = e.clientY;
-		startVal = dragging === "rps" ? sim.rps : currentReplicas();
-		knob.setPointerCapture(e.pointerId);
-		e.preventDefault();
-	});
-	document.addEventListener("pointermove", (e) => {
-		if (!dragging) return;
-		if (dragging === "rps") {
-			sim.setRps(startVal + (startY - e.clientY) / 8);
-		} else {
-			const next = Math.max(0, Math.min(8, Math.round(startVal + (startY - e.clientY) / 16)));
-			if (next !== currentReplicas()) void sim.setReplicas(selDeploy, next);
+		case "replicas": {
+			const cur = sim.deployments.get(selDeploy)?.spec?.replicas ?? 0;
+			void sim.setReplicas(selDeploy, Math.max(0, Math.min(8, cur + Number(a))));
+			break;
 		}
-	});
-	document.addEventListener("pointerup", () => { dragging = null; });
-	document.addEventListener("keydown", (e) => {
-		const knob = (e.target as HTMLElement | null)?.closest?.<HTMLElement>("[data-knob]");
-		if (!knob) return;
-		const dir = e.key === "ArrowUp" || e.key === "ArrowRight" ? 1 : e.key === "ArrowDown" || e.key === "ArrowLeft" ? -1 : 0;
-		if (dir === 0) return;
-		if (knob.dataset.knob === "rps") sim.setRps(sim.rps + dir);
-		else void sim.setReplicas(selDeploy, currentReplicas() + dir);
-		e.preventDefault();
-	});
+		case "rps": sim.setRps(Math.max(0, sim.rps + Number(a))); break;
+		case "close-modals": selMachine = null; infoOpen = false; render(); break;
+		case "pulses": pulsesEnabled = !pulsesEnabled; scheduleRender(); break;
+	}
 }
 
 function initRoom(simulator: Sim): void {
@@ -1350,7 +1328,14 @@ function initRoom(simulator: Sim): void {
 			render();
 		}
 	});
-	setupKnobs();
+	$("infobtn").addEventListener("click", () => {
+		infoOpen = !infoOpen;
+		selMachine = null;
+		render();
+	});
+	document.addEventListener("keydown", (e) => {
+		if (e.key === "Escape" && (selMachine || infoOpen)) handleAction("close-modals");
+	});
 	window.addEventListener("resize", () => requestAnimationFrame(drawCables));
 	// a lead measured before the row is scrolled is a lead in the wrong place
 	document.querySelector(".hallscroll")?.addEventListener("scroll", () => requestAnimationFrame(drawCables));
