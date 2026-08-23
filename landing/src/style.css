@@ -53,17 +53,31 @@ h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-si
   font-size:12px;letter-spacing:.14em;color:var(--ink-dim);}
 
 /* flip: a clean segmented control (front / back) */
-#flipbtn{appearance:none;border:0;cursor:pointer;border-radius:3px;background:#211f1c;
+#flipbtn,#listenbtn{appearance:none;border:0;cursor:pointer;border-radius:3px;background:#211f1c;
   color:var(--ink);font-family:inherit;font-size:10.5px;letter-spacing:.14em;
   text-transform:uppercase;font-weight:600;padding:10px 16px;}
 #flipbtn .amb-button-cap,#flipbtn .arrow{display:none;}   /* legacy spans hidden */
+#listenbtn.on{background:var(--accent);color:var(--accent-ink);}
 
 /* ---------- machine assembly ---------- */
 .rackscroll{overflow-x:auto;margin:0 -24px;padding:4px 24px 0;}
 .assembly{width:var(--machine-w);margin:0 auto;}
 
-/* registry + kubectl: two standalone instruments resting ON TOP of the rack */
-.topshelf{display:flex;gap:14px;align-items:flex-end;margin-bottom:16px;}
+/* scenarios + registry + kubectl: standalone instruments resting ON TOP of the rack */
+.topshelf{display:flex;flex-direction:column;gap:14px;margin-bottom:16px;}
+.toprow{display:flex;gap:14px;align-items:flex-end;}
+
+/* scenarios: a row of scenario cards next to a readout, full machine width */
+.scenstack{display:flex;gap:8px;flex:1;min-width:0;flex-wrap:wrap;}
+.scen{border-radius:4px;padding:9px 11px;text-align:left;cursor:pointer;font-family:inherit;
+  border:1px solid transparent;font-size:9.5px;line-height:1.5;color:var(--ink-dim);
+  flex:1 1 150px;min-width:150px;}
+.scen:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+.scen.active{box-shadow:inset 0 0 0 1.5px var(--accent);}
+.scen .mh{font-family:var(--sans);font-weight:600;font-size:11px;color:var(--ink);
+  display:flex;align-items:center;gap:7px;margin-bottom:2px;}
+.scen .mh i{width:7px;height:7px;border-radius:50%;background:var(--accent);flex-shrink:0;}
+.scen .blurb{display:block;color:var(--ink-mute);font-size:9px;line-height:1.5;}
 
 /* registry column: the view/tagline note sits in the space above the registry */
 .regcol{display:flex;flex-direction:column;gap:8px;width:360px;}

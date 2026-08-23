@@ -1,5 +1,7 @@
 import type { Sim, PulseInfo, PodUiState } from "./sim";
 import { presets } from "./manifests";
+import { isListening, syncAudio, toggleListening, type AudioPod } from "./audio";
+import { scenarios, type Scenario } from "./scenarios";
 
 interface Cable {
 	key: string;
@@ -27,6 +29,12 @@ const VIEW_LABEL: Record<View, string> = {
 const FACE_ID: Record<View, string> = { front: "face-front", back: "face-back", side: "face-side" };
 const CABLE_ID: Record<View, string> = { front: "cables-f", back: "cables-b", side: "cables-s" };
 
+/** Patch-cable colours, Reason-style: colour says what kind of signal the cable carries. */
+const CABLE_WEB = "#e0611f"; // accent — same orange as the web-svc legend
+const CABLE_API = "#7089a0"; // steel — same blue-grey as the api-svc legend
+const CABLE_CTRL = "#8a877e"; // grey — watch/etcd control-plane wiring
+const CABLE_PWR = "#5f5b53"; // dark — mains
+
 const SLOTS_PER_NODE = 8;
 const IMAGE_SIZES: Record<string, string> = {
 	"web:1.27": "84mb",
@@ -39,6 +47,10 @@ let view: View = "front";
 let lastHitPod = "—";
 let selDeploy = "web";
 let selNode = "";
+let scenarioRunning: string | null = null;
+let scenarioStepLabel = "";
+let scenarioToken = 0;
+let scenarioCancelSleep: (() => void) | null = null;
 const pathByKey = new Map<string, { el: SVGPathElement; svg: SVGSVGElement }>();
 let renderQueued = false;
 let lastRender = 0;
@@ -238,6 +250,19 @@ function sectionSlotIndex(nodeName: string): number {
 	return any >= 0 ? any : 0;
 }
 
+/** Every pod's tape as an audio voice: the deck's own image picks the loop and the instrument. */
+function collectAudioPods(): AudioPod[] {
+	return [...sim.pods.values()].map((p) => {
+		const image = p.spec?.containers?.[0]?.image ?? "";
+		return {
+			name: p.metadata?.name ?? "",
+			image,
+			patch: isApiImage(image) ? "bass" : "strings",
+			ready: sim.podUiState(p) === "ready",
+		};
+	});
+}
+
 function pullPct(podName: string): number {
 	const t0 = podFirstSeen.get(podName) ?? Date.now();
 	if (!podFirstSeen.has(podName)) podFirstSeen.set(podName, t0);
@@ -351,6 +376,40 @@ function bar(on: number, total: number): string {
 }
 
 // ============================================================ top instruments
+
+function scenarioReadout(): string {
+	if (!scenarioRunning) return `<span class="dim">no scenario running · pick one to play it out</span>`;
+	const s = scenarios.find((x) => x.id === scenarioRunning);
+	return `<span class="dim">running</span> ${esc(s?.title ?? scenarioRunning)}\n${esc(scenarioStepLabel)}`;
+}
+
+function topScenarios(): string {
+	const cards = scenarios
+		.map((s) => {
+			const active = s.id === scenarioRunning;
+			return `
+			<button class="scen ${active ? "active" : ""} amb-surface amb-shade-d amb-groove" type="button" data-act="scenario|${s.id}" title="${esc(s.blurb)}">
+				<div class="mh"><i class="${active ? "blink" : ""}"></i>${esc(s.title)}</div>
+				<span class="blurb">${esc(s.blurb)}</span>
+			</button>`;
+		})
+		.join("");
+	return `
+	<div class="unit scenarios">
+		<div class="panel ambient amb-surface amb-chamfer amb-elevation-1">
+			<div class="crow">
+				<div class="u-name">${mdot(scenarioRunning ? "var(--accent)" : "off")}<span class="name">scenarios</span></div>
+				<span class="subname">canned event sequences · same controls as the console below</span>
+				${scenarioRunning ? btn("stop", { act: "scenario-stop", style: "margin-left:auto;" }) : ""}
+			</div>
+			<div class="hair"></div>
+			<div class="crow" style="align-items:stretch;">
+				<div class="scenstack">${cards}</div>
+				<div class="biglcd" style="min-height:auto;width:260px;flex:none;">${scenarioReadout()}</div>
+			</div>
+		</div>
+	</div>`;
+}
 
 function topRegistry(): string {
 	const spine = (image: string) => `
@@ -1445,14 +1504,14 @@ function frontCables(): Cable[] {
 	const apiEps = sim.services.has("api-svc") ? sim.endpointsOf("api-svc") : [];
 	webEps.slice(0, 4).forEach((ep, i) => {
 		if (!ep.ready || !ep.podName) return;
-		cables.push({ key: `ep:${ep.podName}`, from: `s-in${i + 1}`, to: `pj-${ep.podName}`, color: "#8a877e", width: 2.4 });
+		cables.push({ key: `ep:${ep.podName}`, from: `s-in${i + 1}`, to: `pj-${ep.podName}`, color: CABLE_WEB, width: 2.4 });
 	});
 	apiEps.slice(0, 3).forEach((ep, i) => {
 		if (!ep.ready || !ep.podName) return;
-		cables.push({ key: `ep:${ep.podName}`, from: `s-in${i + 5}`, to: `pj-${ep.podName}`, color: "#8a877e", width: 2.4 });
+		cables.push({ key: `ep:${ep.podName}`, from: `s-in${i + 5}`, to: `pj-${ep.podName}`, color: CABLE_API, width: 2.4 });
 	});
 	if (sim.services.has("web-svc")) {
-		cables.push({ key: "traffic", from: "t-out", to: "s-master", color: "#d5601f", width: 2.8 });
+		cables.push({ key: "traffic", from: "t-out", to: "s-master", color: CABLE_WEB, width: 2.8 });
 	}
 	return cables;
 }
@@ -1462,13 +1521,13 @@ function backCables(): Cable[] {
 	const nodeNames = [...sim.nodes.keys()].sort();
 	nodeNames.forEach((n, i) => {
 		if (sim.isPowered(n)) {
-			cables.push({ key: `watch:${n}`, from: `bk-${n}`, to: `bw-${i + 1}`, color: "#8a877e", width: 1.8 });
+			cables.push({ key: `watch:${n}`, from: `bk-${n}`, to: `bw-${i + 1}`, color: CABLE_CTRL, width: 1.8 });
 		}
-		cables.push({ key: `pwr:${n}`, from: `bp-${n}`, to: `bo-${i + 1}`, color: "#5f5b53", width: 3.2 });
+		cables.push({ key: `pwr:${n}`, from: `bp-${n}`, to: `bo-${i + 1}`, color: CABLE_PWR, width: 3.2 });
 	});
-	cables.push({ key: "watch:proxy", from: "b-svc-api", to: "bw-4", color: "#8a877e", width: 1.8 });
-	cables.push({ key: "etcd", from: "b-etcd", to: "b-etcd-in", color: "#8a877e", width: 1.8 });
-	cables.push({ key: "pwr:cp", from: "bp-cp", to: "bo-4", color: "#5f5b53", width: 3.2 });
+	cables.push({ key: "watch:proxy", from: "b-svc-api", to: "bw-4", color: CABLE_CTRL, width: 1.8 });
+	cables.push({ key: "etcd", from: "b-etcd", to: "b-etcd-in", color: CABLE_CTRL, width: 1.8 });
+	cables.push({ key: "pwr:cp", from: "bp-cp", to: "bo-4", color: CABLE_PWR, width: 3.2 });
 	return cables;
 }
 
@@ -1484,7 +1543,7 @@ function sideCables(): Cable[] {
 			key,
 			from,
 			to: loom === "api" ? "loom-api" : "loom-pdu",
-			color: loom === "api" ? "#8a877e" : "#5f5b53",
+			color: loom === "api" ? CABLE_CTRL : CABLE_PWR,
 			width: loom === "api" ? 1.8 : 3.2,
 			shape: "loom",
 		});
@@ -1638,7 +1697,7 @@ function render(): void {
 	if (nodeNames.length === 0) return;
 	$("topshelf").style.display = view === "front" ? "flex" : "none";
 	if (view === "front") {
-		$("topshelf").innerHTML = topRegistry() + topConsole();
+		$("topshelf").innerHTML = topScenarios() + `<div class="toprow">${topRegistry()}${topConsole()}</div>`;
 		$("units-front").innerHTML =
 			unitControlPlane() + unitScheduler() + unitServices() + unitTraffic() +
 			nodeNames.map((n, i) => unitNode(n, i)).join("");
@@ -1676,6 +1735,61 @@ function scheduleRender(): void {
 
 // ============================================================ interactions
 
+// ============================================================ scenarios
+
+function scenarioSleep(ms: number): Promise<void> {
+	return new Promise((resolve) => {
+		const t = window.setTimeout(resolve, ms);
+		scenarioCancelSleep = () => {
+			window.clearTimeout(t);
+			resolve();
+		};
+	});
+}
+
+function stopScenario(): void {
+	scenarioToken++;
+	if (scenarioCancelSleep) {
+		scenarioCancelSleep();
+		scenarioCancelSleep = null;
+	}
+	const interrupted = scenarios.find((s) => s.id === scenarioRunning);
+	scenarioRunning = null;
+	scenarioStepLabel = "";
+	scheduleRender();
+	// an interruption shouldn't leave its half-finished effects (a cordoned node,
+	// a scaled-up deployment) as hidden state for whatever the user clicks next
+	if (interrupted?.restore) {
+		try {
+			void interrupted.restore(sim);
+		} catch {
+			// nothing to do if the restore itself can't find anything to undo
+		}
+	}
+}
+
+async function runScenario(scenario: Scenario): Promise<void> {
+	stopScenario();
+	const token = ++scenarioToken;
+	scenarioRunning = scenario.id;
+	for (const step of scenario.steps) {
+		if (token !== scenarioToken) return;
+		scenarioStepLabel = step.label;
+		scheduleRender();
+		try {
+			await step.run(sim);
+		} catch {
+			// a scenario step reaching into sim state that's already moved on is fine to skip
+		}
+		if (token !== scenarioToken) return;
+		await scenarioSleep(step.holdMs);
+		if (token !== scenarioToken) return;
+	}
+	scenarioRunning = null;
+	scenarioStepLabel = "";
+	scheduleRender();
+}
+
 function handleAction(act: string): void {
 	const [verb, a, b] = act.split("|");
 	switch (verb) {
@@ -1698,6 +1812,12 @@ function handleAction(act: string): void {
 		case "drain": void sim.drainNode(a); break;
 		case "power": void sim.setNodePower(a, !sim.isPowered(a)); break;
 		case "burst": sim.burst(); break;
+		case "scenario": {
+			const scenario = scenarios.find((s) => s.id === a);
+			if (scenario) void runScenario(scenario);
+			break;
+		}
+		case "scenario-stop": stopScenario(); break;
 	}
 }
 
@@ -1745,11 +1865,24 @@ function setupKnobs(): void {
 	});
 }
 
+function setListenLabel(): void {
+	const btn = $("listenbtn");
+	btn.classList.toggle("on", isListening());
+	$("listenlabel").textContent = isListening() ? "listening" : "listen";
+}
+
 export function initUi(simulator: Sim): void {
 	sim = simulator;
 	sim.onChange(scheduleRender);
+	sim.onChange(() => syncAudio(collectAudioPods()));
 	sim.onPulse(onPulse);
 	$("flipbtn").addEventListener("click", flip);
+	$("listenbtn").addEventListener("click", () => {
+		void toggleListening().then(() => {
+			setListenLabel();
+			syncAudio(collectAudioPods());
+		});
+	});
 	document.addEventListener("click", (e) => {
 		const el = (e.target as HTMLElement).closest<HTMLElement>("[data-act]");
 		if (el?.dataset.act) handleAction(el.dataset.act);
