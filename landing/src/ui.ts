@@ -1818,7 +1818,15 @@ function handleAction(act: string): void {
 			break;
 		}
 		case "scenario-stop": stopScenario(); break;
+		case "close-about": closeAbout(); break;
 	}
+}
+
+/** Closes the "about kubernetes3d" modal and its shared backdrop. */
+function closeAbout(): void {
+	$("aboutModal").hidden = true;
+	$("modalBackdrop").hidden = true;
+	$("aboutbtn").setAttribute("aria-expanded", "false");
 }
 
 function flip(): void {
@@ -1883,9 +1891,18 @@ export function initUi(simulator: Sim): void {
 			syncAudio(collectAudioPods());
 		});
 	});
+	$("aboutbtn").addEventListener("click", () => {
+		const open = $("aboutModal").hidden;
+		$("aboutModal").hidden = !open;
+		$("modalBackdrop").hidden = !open;
+		$("aboutbtn").setAttribute("aria-expanded", String(open));
+	});
 	document.addEventListener("click", (e) => {
 		const el = (e.target as HTMLElement).closest<HTMLElement>("[data-act]");
 		if (el?.dataset.act) handleAction(el.dataset.act);
+	});
+	document.addEventListener("keydown", (e) => {
+		if (e.key === "Escape" && !$("aboutModal").hidden) closeAbout();
 	});
 	setupKnobs();
 	window.addEventListener("resize", () => requestAnimationFrame(drawCables));

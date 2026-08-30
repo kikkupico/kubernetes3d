@@ -59,6 +59,34 @@ h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-si
 #flipbtn .amb-button-cap,#flipbtn .arrow{display:none;}   /* legacy spans hidden */
 #listenbtn.on{background:var(--accent);color:var(--accent-ink);}
 
+/* the round '?' button that opens .infomodal on the server room */
+.qbtn{border:1px solid var(--ink-mute);border-radius:50%;width:20px;height:20px;
+  display:inline-flex;align-items:center;justify-content:center;padding:0;
+  background:none;cursor:pointer;line-height:1;}
+.qbtn:hover{color:var(--accent);border-color:var(--accent);}
+.qbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+
+/* ---------- modals: shared chrome for anything that floats over a page
+   (the about modal on both pages, plus the server room's own cart/info) ---------- */
+.modal-backdrop{position:fixed;inset:0;z-index:40;background:rgba(12,11,9,.6);}
+.modal{position:fixed;z-index:41;left:50%;top:50%;transform:translate(-50%,-50%);
+  max-width:min(94vw,1080px);max-height:86vh;overflow:auto;border-radius:8px;
+  box-shadow:0 24px 60px rgba(0,0,0,.55);}
+.modal-close{position:absolute;top:10px;right:12px;border:none;background:none;
+  color:var(--ink-mute);font-size:20px;line-height:1;cursor:pointer;padding:6px;}
+.modal-close:hover{color:var(--ink);}
+.modal-close:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+
+.modal.aboutmodal{width:min(94vw,640px);padding:26px 28px 22px;
+  background:var(--panel-s);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 24px 60px rgba(0,0,0,.55);}
+.modal.aboutmodal h2{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;
+  font-size:14px;letter-spacing:.1em;text-transform:uppercase;margin:0 0 14px;color:var(--ink);}
+.modal.aboutmodal p{font-size:11px;line-height:1.6;color:var(--ink-dim);margin:0 0 12px;}
+.modal.aboutmodal p:last-child{margin-bottom:0;}
+.modal.aboutmodal a{color:var(--steel);}
+.modal.aboutmodal a:hover{color:var(--accent);}
+.modal.aboutmodal code{font-family:var(--mono);color:var(--ink-line);}
+
 /* ---------- machine assembly ---------- */
 .rackscroll{overflow-x:auto;margin:0 -24px;padding:4px 24px 0;}
 .assembly{width:var(--machine-w);margin:0 auto;}
@@ -471,6 +499,7 @@ h1{font-family:"Share Tech Mono","Courier New",monospace;font-weight:400;font-si
 .apphead .headlink{font-family:var(--mono);font-size:10px;letter-spacing:.12em;
   text-transform:uppercase;color:var(--ink-mute);text-decoration:none;padding:10px 4px;}
 .apphead .headlink:hover{color:var(--accent);}
+.apphead button.headlink{appearance:none;border:none;background:none;cursor:pointer;}
 
 @media (prefers-reduced-motion:reduce){
   .blink,.fan,.platter.spin,.rolling .reel::after,

@@ -27,13 +27,17 @@ pnpm deploy
 ```
 
 ## The Server Room
-`/serverroom.html` (`landing/serverroom.html`, `landing/src/serverroom.ts`) is the same
-live cluster under a second metaphor, taken from the studies and built: **a rack is a
+`/` (`landing/index.html`, `landing/src/serverroom.ts`) is the default view: **a rack is a
 node and a server is a pod**. Every machine is already bolted in and powered down, so
 scheduling is pressing a power button and an unscheduled pod is a boot request with no
 machine against its name; every cable is a dependency and is drawn from the real port
 to the real socket. The bezel buttons are wired to the simulator — shut a machine down
 to delete its pod, or take the scheduler off `auto` and boot a pending pod by hand.
+
+The header's **about** modal explains the whole project (webernetes, ambientcss); the
+**?** button explains just this room. `/rack.html` (`landing/rack.html`,
+`landing/src/main.ts`) is the alternate metaphor over the same live cluster — a synth
+rack, where an image is a tape and a pod is a deck playing one.
 
 Everything the cluster does to a packet is a box you can point at, and the boxes report
 real state from the simulator:
@@ -65,7 +69,8 @@ dims every cable except the ones that machine depends on.
 ## Design Options
 `/concepts.html` (`landing/concepts.html`) explores the cluster as a **retro computer
 system** rather than audio gear. Two families of study, both drawing the same fixed
-cluster snapshot (`src/snapshot.ts`); neither is wired to the simulator.
+cluster snapshot (`src/snapshot.ts`); neither is wired to the simulator. It isn't linked
+from the main header anymore — it's a record of the studies, not one of the two live views.
 
 - **same rack, no audio** — the existing rack layout, cables and cassettes kept exactly
   as they are, with only the audio parts replaced by the parts of a tape-driven home
@@ -79,7 +84,7 @@ cluster snapshot (`src/snapshot.ts`); neither is wired to the simulator.
 - **panels off** — three concepts for what is behind a plate: the hatch on a bay, the
   slide-out on a services unit, and an x-ray of the control plane board.
 - **server racks** — a rack is a node and a server is a pod, at four zoom levels plus
-  the boot sequence. This is the family `/serverroom.html` was built from.
+  the boot sequence. This is the family the server room (`/`) was built from.
 
 ## Project Structure
 - `landing/` — Landing page application (Vite + TypeScript + Webernetes + AmbientCSS)

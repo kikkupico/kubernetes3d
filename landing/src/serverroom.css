@@ -41,30 +41,17 @@ body.hall .apphead{flex:none;margin-bottom:10px;}
 .halllede{max-width:96ch;margin:0 0 10px;font-size:10.5px;line-height:1.5;color:var(--ink-dim);}
 .halllede b{color:var(--ink);font-weight:600;}
 
-/* the '?' button in the header that opens .infomodal */
-.qbtn{border:1px solid var(--ink-mute);border-radius:50%;width:20px;height:20px;
-  display:inline-flex;align-items:center;justify-content:center;padding:0;
-  background:none;cursor:pointer;line-height:1;}
-.qbtn:hover{color:var(--accent);border-color:var(--accent);}
-.qbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
-
 /* ==========================================================================
    modals — the crash cart and the "how this room works" note used to sit in
    the room's own flow; now both float over it, opened on demand, so the
-   room and the whiteboard keep the floor and the wall to themselves.
+   room and the whiteboard keep the floor and the wall to themselves. The
+   backdrop, .modal base, .modal-close and .qbtn are shared chrome and live
+   in style.css; only this room's own cart/info skins stay here.
    ========================================================================== */
-.modal-backdrop{position:fixed;inset:0;z-index:40;background:rgba(12,11,9,.6);}
-.modal{position:fixed;z-index:41;left:50%;top:50%;transform:translate(-50%,-50%);
-  max-width:min(94vw,1080px);max-height:86vh;overflow:auto;border-radius:8px;
-  box-shadow:0 24px 60px rgba(0,0,0,.55);}
 .modal.cartmodal{padding:0;background:none;}
 .modal.cartmodal .cart{margin-top:0;}
 .modal.infomodal{width:min(94vw,760px);padding:26px 28px 22px;
   background:var(--panel-s);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 24px 60px rgba(0,0,0,.55);}
-.modal-close{position:absolute;top:10px;right:12px;border:none;background:none;
-  color:var(--ink-mute);font-size:20px;line-height:1;cursor:pointer;padding:6px;}
-.modal-close:hover{color:var(--ink);}
-.modal-close:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
 
 .room{display:flex;gap:18px;flex:1 1 auto;min-height:320px;}
 .floor{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;}

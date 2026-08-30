@@ -14,9 +14,13 @@ Three pages:
 
 | page | what it is |
 | --- | --- |
-| `/` | the rack — the audio metaphor, live |
-| `/serverroom.html` | the same cluster as a room full of racks, live |
-| `/concepts.html` | the design studies, frozen on a fixed snapshot |
+| `/` | the server room — a rack is a node, a server is a pod, live (default) |
+| `/rack.html` | the same cluster as the audio metaphor, live — the header's alternate |
+| `/concepts.html` | the design studies, frozen on a fixed snapshot — not linked from the header |
+
+Each live page's header carries an **about** modal explaining the whole project
+(webernetes, ambientcss, the two metaphors); the server room's **?** button is separate
+and explains just that room.
 
 ## The metaphor
 
@@ -70,7 +74,7 @@ primary key of a group, a running transport, and the leads.
 
 ## The server room
 
-`/serverroom.html` is the same simulator under the other metaphor the studies turned
+`/` is the same simulator under the other metaphor the studies turned
 up: **a rack is a node and a server is a pod**. It is barely a metaphor — Kubernetes
 really does run on racks of servers — and the only liberty it takes is scale, which
 promotes a pod from a process to a box you can put your hands on. Three rules do the

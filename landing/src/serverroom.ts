@@ -87,6 +87,8 @@ let eastWest = 0;
 let selMachine: string | null = null;
 /** Whether the "how this room works" modal is open. */
 let infoOpen = false;
+/** Whether the "about kubernetes3d" modal is open. */
+let aboutOpen = false;
 /** Whether packets are drawn riding the cables — off by default, since a busy room is a lot of dots. */
 let pulsesEnabled = false;
 let renderQueued = false;
@@ -1261,8 +1263,10 @@ function syncModals(): void {
 	const cartOpen = !!selMachine;
 	$("cartModal").hidden = !cartOpen;
 	$("infoModal").hidden = !infoOpen;
-	$("modalBackdrop").hidden = !(cartOpen || infoOpen);
+	$("aboutModal").hidden = !aboutOpen;
+	$("modalBackdrop").hidden = !(cartOpen || infoOpen || aboutOpen);
 	$("infobtn").setAttribute("aria-expanded", String(infoOpen));
+	$("aboutbtn").setAttribute("aria-expanded", String(aboutOpen));
 }
 
 function scheduleRender(): void {
@@ -1305,7 +1309,7 @@ function handleAction(act: string): void {
 			break;
 		}
 		case "rps": sim.setRps(Math.max(0, sim.rps + Number(a))); break;
-		case "close-modals": selMachine = null; infoOpen = false; render(); break;
+		case "close-modals": selMachine = null; infoOpen = false; aboutOpen = false; render(); break;
 		case "pulses": pulsesEnabled = !pulsesEnabled; scheduleRender(); break;
 	}
 }
@@ -1330,11 +1334,18 @@ function initRoom(simulator: Sim): void {
 	});
 	$("infobtn").addEventListener("click", () => {
 		infoOpen = !infoOpen;
+		aboutOpen = false;
+		selMachine = null;
+		render();
+	});
+	$("aboutbtn").addEventListener("click", () => {
+		aboutOpen = !aboutOpen;
+		infoOpen = false;
 		selMachine = null;
 		render();
 	});
 	document.addEventListener("keydown", (e) => {
-		if (e.key === "Escape" && (selMachine || infoOpen)) handleAction("close-modals");
+		if (e.key === "Escape" && (selMachine || infoOpen || aboutOpen)) handleAction("close-modals");
 	});
 	window.addEventListener("resize", () => requestAnimationFrame(drawCables));
 	// a lead measured before the row is scrolled is a lead in the wrong place
