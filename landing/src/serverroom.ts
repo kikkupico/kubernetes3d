@@ -1,49 +1,33 @@
 // ==========================================================================
-// the server room — a rack is a node, a server is a pod
+// kubernetes3d — a live Kubernetes cluster, illustrated as a server room
 //
-// This page draws a live webernetes cluster as the room it would run in, and
-// it is barely a metaphor at all. Kubernetes does run on racks of servers. The only liberty taken is one
-// of scale: a node is actually one machine, and here it is a whole rack, which
-// promotes a pod from a process to a box you can put your hands on.
+// The room is a drawing style, not a metaphor. Every box, label and cable on
+// screen is a real Kubernetes object or component, named the way kubectl and
+// the docs name it: Nodes, Pods, kubelet, kube-proxy, containerd, cni0, the
+// pod network, Services and their EndpointSlices, kube-apiserver, etcd,
+// kube-scheduler, kube-controller-manager. Racks, rack units, bezels, lamps
+// and patch cables are only how they are drawn, so the state reads as a place
+// you can point at.
 //
-// Three rules make the room carry information rather than merely look like a
-// datacentre, and all three are load-bearing here because the state is live:
+// The rules the drawing keeps:
 //
-//   1. Every server is already racked. Hardware does not appear when you
-//      schedule; capacity is bolted in, powered down and waiting. Scheduling a
-//      pod is picking one of those machines and pressing its power button, so
-//      an unscheduled pod is a boot request with no server against its name,
-//      cordon means "no more power-ons in this rack", and drain means "shut
-//      these down".
+//   1. A node is drawn as a rack, and its pods are the units in it. The rack's
+//      node components (cni0, kubelet, kube-proxy, containerd) sit above the
+//      pods. Empty rack space is blanking panel with nothing written on it,
+//      because the simulator has no resource capacity to show.
 //
-//   2. Every cable is a dependency, and it is drawn from the real port to the
-//      real socket. Cables inside a rack are dressed through its vertical
-//      manager; cables that leave one run on the overhead ladder, one tier per
-//      fabric, exactly as a room with two networks in it is actually wired.
+//   2. Every cable is a real relationship, drawn from one component to the
+//      other: a pod's veth into cni0, cni0 onto the pod network, the kubelet
+//      and kube-proxy watching kube-apiserver, containerd pulling from the
+//      registry, the client reaching the NodePort.
 //
-//   3. Everything Kubernetes does to a packet is done by a box you can point
-//      at. The way in is a router. Policy is a firewall. Pod-to-pod is a core
-//      switch that routes the per-node pod CIDRs. Names are a DNS appliance.
-//      A Service is a board of jumpers: a VIP port, and a lead to every
-//      endpoint currently ready. And because a rack IS a node, the per-node
-//      kit is rack furniture: the bridge every pod on that node lands on, the
-//      kube-proxy that programs it, and the kubelet that answers to the
-//      control plane. Both agents talk to the apiserver over a second,
-//      separate management network, because neither is in the data path and
-//      drawing them as if they were would be the easiest lie in the room.
+//   3. Traffic is drawn where it goes. A request from the client lands on a
+//      node's NodePort, kube-proxy's rules send it to a ready endpoint, and it
+//      crosses the pod network only if that pod is on another node. A web pod
+//      calling api-svc never leaves the cluster.
 //
-//   4. Traffic is drawn where it goes. A request from outside comes in through
-//      the router as a white packet; a pod calling another pod is amber and
-//      never goes near the router or the firewall, because east-west traffic
-//      does not — it leaves the calling machine, hits that rack's bridge, and
-//      crosses the fabric only if the pod that answers is in another rack.
-//      Two pods on the same node never leave the bridge, which is the cheapest
-//      hop in Kubernetes and looks it.
-//
-// One thing here is not a box, and it says so where it is drawn: the zones are
-// this room's own arrangement, because the simulator's nodes carry no topology
-// labels. The one lead that carries nothing is drawn dashed — kube-proxy
-// programs the bridge, it does not forward through it.
+// One thing is simulated, and the room says so where it shows: stopping a node
+// is this page's stand-in for a node failure, done as cordon + drain.
 // ==========================================================================
 
 import "@ambientcss/css/ambient.css";
@@ -57,102 +41,123 @@ import { presets } from "./manifests";
 import { scenarios, type Scenario } from "./scenarios";
 import { btn, esc, led, mdot, rocker, seg } from "./widgets";
 
-/** Machines bolted into every rack. Capacity is hardware, present whether used or not. */
-const SERVERS_PER_RACK = 8;
+/** Rack units drawn for pods in every node rack. A drawing size, not a Kubernetes limit. */
+const POD_SLOTS = 8;
 
-/**
- * Which zone a rack stands in. A zone is a failure domain and a failure domain
- * is a scheduling input, so it belongs on the plate — but the simulator's nodes
- * carry no topology labels, so the two rows are this room's own arrangement.
- */
-const zoneOf = (idx: number): string => (idx < 2 ? "eu-1a" : "eu-1b");
+/** The manifests on the board, by preset id. */
+const MANIFEST: Record<string, { file: string; what: string }> = {
+	p1: { file: "web.yaml", what: "Deployment web ×3 · Service web-svc NodePort" },
+	p2: { file: "api.yaml", what: "Deployment api ×2 · Service api-svc ClusterIP" },
+	p3: { file: "stack.yaml", what: "both: web ×3 · api ×2" },
+};
 
-/** An idle machine still draws; a working one draws a great deal more. */
-const IDLE_WATTS = 12;
-const BUSY_WATTS = 190;
-
-/** The ports on the front of the core switch, in the order they are cabled. */
-const CORE_PORTS = 12;
-
-type SrvState = "up" | "boot" | "fault" | "halt" | "off";
+type Tone = "up" | "boot" | "fault" | "halt";
 
 let sim: Sim;
 let selDeploy = "web";
 let lastHitPod = "—";
-/** How many pod-to-pod calls the room has drawn — east-west traffic is not front-door load. */
+/** How many pod-to-pod calls have been drawn — east-west traffic is not client load. */
 let eastWest = 0;
-/** The machine the crash cart is parked at, as "<node>|<slot>". */
-let selMachine: string | null = null;
-/** Whether the "how this room works" modal is open. */
+/** The pod the inspector is open on. */
+let selPod: string | null = null;
 let infoOpen = false;
-/** Whether the "about kubernetes3d" modal is open. */
 let aboutOpen = false;
-/** Whether packets are drawn riding the cables — off by default, since a busy room is a lot of dots. */
+/** Whether requests are drawn riding the cables — off by default, a busy cluster is a lot of dots. */
 let pulsesEnabled = false;
-/** Which printout the whiteboard's screen shows. */
+/** Which output the board's screen shows. */
 let readout: "pods" | "events" = "pods";
-/** The runbook entry playing out, and the step it is on. */
+/** The scenario playing out, and the step it is on. */
 let scenarioRunning: string | null = null;
 let scenarioStepLabel = "";
 let scenarioStepIdx = 0;
 let scenarioToken = 0;
 let scenarioCancelSleep: (() => void) | null = null;
-/** On a narrow screen the room and the whiteboard are two views behind a tab bar. */
+/** On a narrow screen the cluster and kubectl are two views behind a tab bar. */
 let view: "room" | "board" = "room";
-/** The rack nearest the middle of the room's scroll view, lit in the jump strip. */
+/** The rack nearest the middle of the scroll view, lit in the jump strip. */
 let jumpActive = "";
 let lastJumpHtml = "";
-/** The pod the crash cart's terminal is attached to; a different pod gets a fresh session. */
+/** The pod the inspector's terminal is attached to; a different pod gets a fresh session. */
 let termPod: string | null = null;
 let renderQueued = false;
 let lastRender = 0;
 
-/** Sticky machine assignment per rack, so a pod does not hop U to U on re-render. */
+/** Sticky rack-unit assignment per node, so a pod does not hop unit to unit on re-render. */
 const slotMaps = new Map<string, Array<string | null>>();
-/** Cable paths by key, so a packet can be animated along the leads it really used. */
+/** Cable paths by key, so a request can be animated along the cables it really used. */
 const pathByKey = new Map<string, SVGPathElement>();
 
 const $ = (id: string) => document.getElementById(id)!;
 
-/** "web-657f695b77-xk2p9" → "web·xk2p9" — the RS hash is noise, the suffix is identity. */
+/** "web-657f695b77-xk2p9" → "web·xk2p9", for the tight spots (jumper labels, prompt). */
 function short(name: string): string {
 	const parts = name.split("-");
 	if (parts.length < 2) return name;
 	return `${parts[0]}·${parts[parts.length - 1]}`;
 }
 
-/** The asset tag on a machine with nothing running on it. It is still a machine. */
-function assetTag(nodeName: string, u: number): string {
-	return `srv-${nodeName.replace("node-", "")}${String(u).padStart(2, "0")}`;
-}
-
 const nodeNames = (): string[] => [...sim.nodes.keys()].sort();
 const serverOf = (nodeName: string) => sim.cluster?.servers?.find((s) => s.name === nodeName);
-/** The pod subnet the core switch has a route to for this rack. */
 const podCidrOf = (nodeName: string): string => serverOf(nodeName)?.podCIDR ?? "—";
-/** The machine address the top-of-rack switch sees. */
 const nodeIpOf = (nodeName: string): string => serverOf(nodeName)?.ipAddresses?.[0] ?? "—";
+const nodePort = (): number | undefined => sim.services.get("web-svc")?.spec?.ports?.[0]?.nodePort;
+
+function nodeReady(nodeName: string): boolean {
+	return !!sim.nodes.get(nodeName)?.status?.conditions?.some((c) => c.type === "Ready" && c.status === "True");
+}
+
+/** The STATUS column kubectl would print for this pod. */
+function podStatus(p: V1Pod): string {
+	if (sim.podUiState(p) === "terminating") return "Terminating";
+	if (!p.spec?.nodeName) return "Pending";
+	const cs = p.status?.containerStatuses?.[0];
+	if (cs?.state?.waiting?.reason) return cs.state.waiting.reason;
+	if (cs?.state?.running) return "Running";
+	if (cs?.state?.terminated?.reason) return cs.state.terminated.reason;
+	return "ContainerCreating";
+}
+
+/** The READY column: ready containers / containers. */
+function podReadyCol(p: V1Pod): string {
+	const all = p.spec?.containers?.length ?? 1;
+	const ready = (p.status?.containerStatuses ?? []).filter((c) => c.ready).length;
+	return `${ready}/${all}`;
+}
+
+function toneOf(p: V1Pod): Tone {
+	const st = sim.podUiState(p);
+	if (st === "ready") return "up";
+	if (st === "crashloop") return "fault";
+	if (st === "terminating") return "halt";
+	return "boot";
+}
+
+const serviceOf = (podName: string): string | undefined =>
+	[...sim.services.keys()].find((s) => sim.endpointsOf(s).some((e) => e.podName === podName));
+
+/** Pods whose image is still being pulled: containerd reading from the registry. */
+const pullingPods = (): V1Pod[] =>
+	[...sim.pods.values()].filter((p) => p.spec?.nodeName && sim.podUiState(p) === "creating");
 
 // ==========================================================================
-// which machine a pod is running on
+// which rack unit a pod is drawn in
 //
-// The scheduler picks a node; nothing in Kubernetes picks a U. The assignment
-// below is this page's own, and it is sticky for the life of the pod so the
-// room behaves like a room: a machine keeps its occupant until the pod dies.
+// The scheduler picks a node; nothing in Kubernetes picks a unit. The
+// assignment below is this page's own, sticky for the life of the pod.
 // ==========================================================================
 
 function slotsFor(nodeName: string): Array<string | null> {
-	const slots = slotMaps.get(nodeName) ?? Array<string | null>(SERVERS_PER_RACK).fill(null);
+	const slots = slotMaps.get(nodeName) ?? Array<string | null>(POD_SLOTS).fill(null);
 	const live = new Set(sim.podsOnNode(nodeName).map((p) => p.metadata?.name ?? ""));
-	for (let i = 0; i < SERVERS_PER_RACK; i++) {
-		if (slots[i] && !live.has(slots[i]!)) slots[i] = null; // the pod is gone; the machine stays
+	for (let i = 0; i < POD_SLOTS; i++) {
+		if (slots[i] && !live.has(slots[i]!)) slots[i] = null;
 	}
 	const seated = new Set(slots.filter((s): s is string => s !== null));
 	for (const pod of sim.podsOnNode(nodeName)) {
 		const name = pod.metadata?.name;
 		if (!name || seated.has(name)) continue;
 		const free = slots.indexOf(null);
-		if (free === -1) break; // the rack is full: 8U is 8 pods, and that is the point
+		if (free === -1) break;
 		slots[free] = name;
 		seated.add(name);
 	}
@@ -160,8 +165,7 @@ function slotsFor(nodeName: string): Array<string | null> {
 	return slots;
 }
 
-/** node + slot of the machine a pod is running on, if it is on one. */
-function machineOf(podName: string): { node: string; slot: number } | null {
+function slotOf(podName: string): { node: string; slot: number } | null {
 	for (const [node, slots] of slotMaps) {
 		const slot = slots.indexOf(podName);
 		if (slot >= 0) return { node, slot };
@@ -169,747 +173,538 @@ function machineOf(podName: string): { node: string; slot: number } | null {
 	return null;
 }
 
-function tagOf(podName: string): string {
-	const m = machineOf(podName);
-	return m ? assetTag(m.node, SERVERS_PER_RACK - m.slot) : "—";
-}
-
-function srvState(pod: V1Pod | undefined, powered: boolean): SrvState {
-	if (!pod || !powered) return "off";
-	const st = sim.podUiState(pod);
-	if (st === "ready") return "up";
-	if (st === "crashloop") return "fault";
-	if (st === "terminating") return "halt";
-	return "boot";
-}
-
-const STATE_WORD: Record<SrvState, string> = {
-	up: "running",
-	boot: "posting",
-	fault: "fault",
-	halt: "shutting down",
-	off: "off",
-};
-
-/** Pods still coming up: the machines reading their image off the array. */
-const pullingPods = (): V1Pod[] =>
-	[...sim.pods.values()].filter((p) => p.spec?.nodeName && sim.podUiState(p) === "creating");
-
 // ==========================================================================
-// the network rack — everything Kubernetes does to a packet, as a box
+// the parts every rack is built from
 // ==========================================================================
 
-/** One 1U appliance: the same bezel as a server, with its own front. */
-function applianceHtml(opts: {
+/** One rack-mounted component: the same bezel as a pod, with its own face. */
+function unitHtml(opts: {
 	cls: string;
-	/** A second class for a state the base one does not carry, e.g. "busy". */
-	cls2?: string;
-	name: string;
-	sub: string;
 	state: "up" | "off" | "boot";
-	ports: string;
-	/** A port on the left cheek, for a lead that arrives from that side. */
-	lead?: string;
-	u?: number;
-	lab?: string;
+	name: string;
+	/** Printed on the bezel: what the component is. Never changes. */
+	sub?: string;
+	/** Lit display: live state. */
+	readout?: string;
+	ports?: string;
+	title?: string;
+	lampId?: string;
 }): string {
 	return `
-	<div class="ru ${opts.u && opts.u > 1 ? "tall" : ""}" ${opts.u && opts.u > 1 ? `style="height:${opts.u * 40 + (opts.u - 1) * 2}px;"` : ""}>
-		<span class="ulab">${opts.lab ?? ""}</span>
-		<div class="srv appl ${opts.cls} ${opts.state} ${opts.cls2 ?? ""}">
+	<div class="ru">
+		<span class="ulab"></span>
+		<div class="srv appl ${opts.cls} ${opts.state}" ${opts.title ? `title="${esc(opts.title)}"` : ""}>
 			<i class="ear l"></i>
-			${opts.lead ?? ""}
 			<div class="srvface">
 				<span class="sname">${opts.name}</span>
-				<span class="simg">${opts.sub}</span>
+				${opts.sub ? `<span class="simg">${opts.sub}</span>` : ""}
+				${opts.readout ? `<span class="disp">${opts.readout}</span>` : ""}
 			</div>
-			<div class="lamps"><i class="pwr"></i><i class="st"></i></div>
-			${opts.ports}
+			<div class="lamps"><i class="pwr"></i><i class="st" ${opts.lampId ? `id="${opts.lampId}"` : ""}></i></div>
+			${opts.ports ? `<div class="ports3 wide">${opts.ports}</div>` : ""}
 			<i class="ear r"></i>
 		</div>
 	</div>`;
 }
 
-/** The way in from outside. Nothing in Kubernetes is this box. */
-function edgeRouterHtml(): string {
-	const svc = sim.services.get("web-svc");
-	const port = svc?.spec?.ports?.[0]?.nodePort;
-	const range = sim.cluster?.nodePortRange;
-	const target = sim.ingressNode();
-	const fwd = port && target ? `:${port} → ${target}:${port}` : "no nodeport published";
-	return applianceHtml({
-		cls: "rtr",
-		name: `rtr-0 <span class="dim">edge router</span>`,
-		sub: `${esc(fwd)} · ${sim.rps > 0 ? `${sim.rps} req/s` : "idle"} · range ${range ? `${range.from}–${range.to}` : "30000–32767"}`,
-		state: "up",
-		cls2: sim.rps > 0 ? "busy" : "",
-		lead: `<i class="pt wan" id="rtr-wan" title="wan · from outside"></i>`,
-		ports: `<div class="ports3 wide">
-			<i class="pt lan" id="rtr-lan" title="lan · to the firewall"></i>
-		</div>`,
-	});
-}
-
-/** Policy. There are no NetworkPolicies here, and saying so is the point. */
-function firewallHtml(): string {
-	return applianceHtml({
-		cls: "fw",
-		name: `fw-0 <span class="dim">firewall</span>`,
-		sub: `no networkpolicies · default allow, any pod to any pod`,
-		state: "up",
-		ports: `<div class="ports3 wide">
-			<i class="pt lan" id="fw-in" title="in · from the edge router"></i>
-			<i class="pt lan" id="fw-out" title="out · to the core switch"></i>
-		</div>`,
-	});
-}
-
-/** The fabric: one route per rack, and the routes are the real pod CIDRs. */
-function coreSwitchHtml(): string {
-	const names = nodeNames();
-	const ports = Array.from({ length: CORE_PORTS }, (_, i) => {
-		if (i < names.length) {
-			const on = sim.isPowered(names[i]);
-			return `<i class="${on ? "on" : ""}" id="core-${i}" title="${esc(names[i])} uplink · ${esc(podCidrOf(names[i]))}"></i>`;
-		}
-		if (i === 8) return `<i class="on" id="core-fw" title="firewall"></i>`;
-		if (i === 9) return `<i class="on" id="core-dns" title="dns"></i>`;
-		if (i === 10) return `<i class="stor" id="core-nas0" title="array head a"></i>`;
-		if (i === 11) return `<i class="stor" id="core-nas1" title="array head b"></i>`;
-		return `<i></i>`;
-	}).join("");
-	const routes = names
-		.map((n) => `${esc(podCidrOf(n))} <span class="dim">via</span> ${esc(nodeIpOf(n))}`)
-		.join("<br>");
+/** A taller unit: a heading, then whatever its face carries. */
+function tallUnitHtml(cls: string, height: number, name: string, sub: string, body: string, readout = ""): string {
 	return `
-	<div class="ru tall" style="height:176px;">
+	<div class="ru tall" style="height:${height}px;">
 		<span class="ulab"></span>
-		<div class="srv appl sw up">
+		<div class="srv appl ${cls} up">
 			<i class="ear l"></i>
 			<div class="swface">
-				<div class="swtop">
-					<span class="sname">sw-core <span class="dim">l3 fabric</span></span>
-					<span class="simg">pod network · every pod subnet is a route in this box</span>
-				</div>
-				<div class="swports">${ports}</div>
-				<div class="lcd swroutes">${routes || `<span class="dim">no racks up</span>`}</div>
+				<div class="swtop"><span class="sname">${name}</span>${sub ? `<span class="simg">${sub}</span>` : ""}${readout ? `<span class="disp">${readout}</span>` : ""}</div>
+				${body}
 			</div>
 			<i class="ear r"></i>
 		</div>
 	</div>`;
 }
 
-/**
- * A Service, as the only object in a room that has ever meant "one name, and
- * a jumper to whatever is answering today": a patch panel. The VIP is a port
- * on the left; every ready endpoint is a port on the right with a lead to it.
- */
-function servicePanelHtml(): string {
-	const svcRow = (svcName: string, kind: "web" | "api"): string => {
-		const svc = sim.services.get(svcName);
-		if (!svc) return "";
-		const eps = sim.endpointsOf(svcName);
-		const vip = svc.spec?.clusterIP ?? "—";
-		const port = svc.spec?.ports?.[0]?.port ?? "—";
-		const W = 292;
-		const H = 40;
-		const vx = 92; // the VIP jack, just right of its engraved plate
-		const vy = 18;
-		const jacks = eps
-			.slice(0, 6)
-			.map((ep, i) => {
-				const x = 122 + i * 27;
-				const jumper = ep.ready
-					? `<path class="jump ${kind}" d="M${vx + 6} ${vy} C ${vx + 26} ${vy}, ${x - 20} 16, ${x} 16"/>`
-					: "";
-				return `${jumper}<circle class="epad ${ep.ready ? "on" : "down"}" id="vip-${esc(ep.podName)}" cx="${x}" cy="16" r="4.5"/>
-					<text class="eplab" x="${x}" y="33" text-anchor="middle">${esc(ep.podName ? (short(ep.podName).split("·")[1] ?? "") : "")}</text>`;
-			})
-			.join("");
-		return `
-		<div class="vrow">
-			<svg class="vsvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
-				<rect class="vipad" x="2" y="4" width="84" height="30" rx="2"/>
-				<text class="viplab" x="8" y="17">${esc(svcName.replace("-svc", ""))} <tspan class="dim">${eps.filter((e) => e.ready).length}/${eps.length}</tspan></text>
-				<text class="viplab dim" x="8" y="29">${esc(String(vip))}:${esc(String(port))}</text>
-				<circle class="epad vip ${eps.some((e) => e.ready) ? "on" : "down"}" cx="${vx}" cy="${vy}" r="4.5"/>
-				${jacks || `<text class="eplab" x="200" y="20" text-anchor="middle">no endpoints · nothing patched</text>`}
-			</svg>
-		</div>`;
-	};
-	const rows = svcRow("web-svc", "web") + svcRow("api-svc", "api");
+/** Unused rack space. Blanking panel, nothing written on it. */
+function blankHtml(u: number | string = "", inner = ""): string {
+	return `<div class="ru"><span class="ulab">${u}</span><div class="srv blank">${inner}</div></div>`;
+}
+
+function rackShell(opts: {
+	cls: string;
+	attrs?: string;
+	head: string;
+	zone: string;
+	ctl: string;
+	stack: string;
+	foot: [string, string];
+}): string {
 	return `
-	<div class="ru tall" style="height:176px;">
-		<span class="ulab"></span>
-		<div class="srv appl vip up">
-			<i class="ear l"></i>
-			<div class="swface">
-				<div class="swtop">
-					<span class="sname">service board <span class="dim">endpointslices</span></span>
-					<span class="simg">what the control plane says is ready · no leads out: the copy that forwards is the kube-proxy in each rack</span>
-				</div>
-				${rows || `<div class="lcd" style="margin:6px 8px;">no services · apply a card</div>`}
-			</div>
-			<i class="ear r"></i>
+	<div class="rack ${opts.cls}" ${opts.attrs ?? ""}>
+		<div class="rkhead"><span class="rknm">${opts.head}</span><span class="rkz">${opts.zone}</span></div>
+		<div class="rkctl">${opts.ctl}</div>
+		<div class="rkbody">
+			<div class="rkpost l"></div>
+			<div class="rkstack">${opts.stack}</div>
+			<div class="rkpost r"></div>
+			<div class="rkmgr"></div>
 		</div>
+		<div class="rkfoot">${opts.foot.map((f) => (f.startsWith("~") ? `<span>${f.slice(1)}</span>` : `<span class="disp">${f}</span>`)).join("")}</div>
 	</div>`;
 }
 
-/** Names. The one appliance whose whole job is answering questions about the others. */
-function dnsHtml(): string {
-	const rows = [...sim.services.values()]
-		.map((s) => `${esc(s.metadata?.name ?? "")}.default.svc → ${esc(String(s.spec?.clusterIP ?? "—"))}`)
-		.slice(0, 2)
-		.join(" · ");
-	return applianceHtml({
-		cls: "dns",
-		name: `ns-0 <span class="dim">coredns</span>`,
-		sub: rows || "cluster.local · no records",
-		state: "up",
-		ports: `<div class="ports3 wide"><i class="pt lan" id="dns-p" title="to the core switch"></i></div>`,
-	});
-}
+// ==========================================================================
+// the control plane
+// ==========================================================================
 
-/** The second network. Not in the data path, which is exactly why it is separate. */
-function mgmtSwitchHtml(): string {
+function controlPlaneHtml(): string {
+	const live = !sim.frozen;
 	const names = nodeNames();
-	const ports =
-		`<i class="on acc" id="mgsw-cp" title="control plane"></i>` +
+	const pending = sim.pendingPods().length;
+	const watchers = 2 + names.filter((n) => sim.isPowered(n)).length * 2;
+	const apiPorts =
+		`<i class="on acc" id="api-sch" title="kube-scheduler"></i><i class="on acc" id="api-cm" title="kube-controller-manager"></i>` +
 		names
 			.map((n, i) => {
 				const on = sim.isPowered(n) ? "on acc" : "";
-				return `<i class="${on}" id="mgsw-${i}" title="${esc(n)} kubelet"></i><i class="${on}" id="mgsw-kp-${i}" title="${esc(n)} kube-proxy"></i>`;
+				return `<i class="${on}" id="api-kl-${i}" title="${esc(n)} kubelet"></i><i class="${on}" id="api-kp-${i}" title="${esc(n)} kube-proxy"></i>`;
 			})
 			.join("") +
-		Array.from({ length: Math.max(0, 9 - names.length * 2 - 1) }, () => `<i></i>`).join("");
-	return `
-	<div class="ru tall" style="height:86px;">
-		<span class="ulab"></span>
-		<div class="srv appl sw mg up">
-			<i class="ear l"></i>
-			<div class="swface">
-				<div class="swtop">
-					<span class="sname">sw-mgmt <span class="dim">out of band</span></span>
-					<span class="simg">kubelet and kube-proxy ↔ apiserver · watches and status, never your traffic</span>
-				</div>
-				<div class="swports">${ports}</div>
-			</div>
-			<i class="ear r"></i>
-		</div>
-	</div>`;
+		`<i class="stor" id="api-etcd" title="etcd"></i>`;
+	const apiserver = tallUnitHtml(
+		"cpc",
+		96,
+		`kube-apiserver`,
+		`the only component that talks to etcd`,
+		`<div class="swports">${apiPorts}</div>`,
+		live ? `${watchers} watches open` : "clock stopped",
+	);
+	const etcd = unitHtml({
+		cls: "cpc etcd",
+		state: live ? "up" : "off",
+		name: `etcd <span class="dim">key-value store</span>`,
+		readout: `revision ${sim.etcdRev}`,
+		ports: `<i class="pt hba" id="etcd-p" title="to kube-apiserver"></i>`,
+	});
+	const scheduler = unitHtml({
+		cls: "cpc",
+		state: !live ? "off" : pending > 0 ? "boot" : "up",
+		name: `kube-scheduler`,
+		readout: sim.schedAuto
+			? `${pending > 0 ? `${pending} Pending · binding` : "no Pending pods"} · auto`
+			: `off · ${pending} Pending, bind them yourself`,
+		ports: `<i class="mgport" id="sch-p" title="watches kube-apiserver"></i>`,
+	});
+	const cm = unitHtml({
+		cls: "cpc",
+		state: live ? "up" : "off",
+		name: `kube-controller-manager`,
+		sub: `Deployment · ReplicaSet · EndpointSlice · Node controllers`,
+		ports: `<i class="mgport" id="cm-p" title="watches kube-apiserver"></i>`,
+	});
+	return rackShell({
+		cls: `cprack ${live ? "" : "dark"}`,
+		attrs: `data-jump-key="cp"`,
+		head: `${mdot("var(--accent)")}control plane`,
+		zone: `kube-system`,
+		ctl: `<div class="lcd" style="flex:1;">${live ? `${watchers} watches · ${sim.events.length} recent events` : `<span class="dim">clock stopped · nothing reconciles</span>`}</div>`,
+		stack: apiserver + etcd + scheduler + cm + blankHtml() + blankHtml() + blankHtml() + blankHtml(),
+		foot: ["~4 components", live ? "reconciling" : "paused"],
+	});
 }
 
-function networkRackHtml(): string {
+// ==========================================================================
+// the cluster network: pod network, Services, kube-dns
+// ==========================================================================
+
+function podNetworkHtml(): string {
+	const names = nodeNames();
+	const ports = names
+		.map((n, i) => `<i class="${sim.isPowered(n) ? "on" : ""}" id="pn-${i}" title="${esc(n)} · ${esc(podCidrOf(n))}"></i>`)
+		.join("");
+	const routes = names.map((n) => `${esc(podCidrOf(n))} <span class="dim">via</span> ${esc(nodeIpOf(n))} <span class="dim">${esc(n)}</span>`).join("<br>");
+	return tallUnitHtml(
+		"sw",
+		150,
+		`pod network <span class="dim">CNI</span>`,
+		`every pod gets an IP from its node's podCIDR`,
+		`<div class="swports">${ports}</div><div class="lcd swroutes">${routes || `<span class="dim">no nodes</span>`}</div>`,
+	);
+}
+
+/** A Service, drawn as a patch panel: its ClusterIP on the left, a jumper to every ready endpoint. */
+function serviceHtml(svcName: string, kind: "web" | "api"): string {
+	const svc = sim.services.get(svcName);
+	if (!svc) return "";
+	const eps = sim.endpointsOf(svcName);
+	const ready = eps.filter((e) => e.ready).length;
+	const vip = svc.spec?.clusterIP ?? "—";
+	const p = svc.spec?.ports?.[0];
+	const type = svc.spec?.type ?? "ClusterIP";
+	const W = 300;
+	const H = 44;
+	const vx = 92;
+	const vy = 18;
+	const jacks = eps
+		.slice(0, 6)
+		.map((ep, i) => {
+			const x = 122 + i * 32;
+			const jumper = ep.ready ? `<path class="jump ${kind}" d="M${vx + 6} ${vy} C ${vx + 26} ${vy}, ${x - 20} 16, ${x} 16"/>` : "";
+			return `${jumper}<circle class="epad ${ep.ready ? "on" : "down"}" id="vip-${esc(ep.podName)}" cx="${x}" cy="16" r="4.5"/>
+				<text class="eplab" x="${x}" y="34" text-anchor="middle">${esc(ep.podName ? (short(ep.podName).split("·")[1] ?? "") : "")}</text>`;
+		})
+		.join("");
+	const portLine = `${esc(String(vip))}:${p?.port ?? "—"} → :${p?.targetPort ?? "—"}${p?.nodePort ? ` · nodePort ${p.nodePort}` : ""}`;
+	return tallUnitHtml(
+		`vip ${kind}`,
+		112,
+		`${esc(svcName)} <span class="npill ${type === "NodePort" ? "" : "steel"}">${esc(type)}</span>`,
+		"",
+		`<div class="vrow">
+			<svg class="vsvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
+				<rect class="vipad" x="2" y="4" width="84" height="30" rx="2"/>
+				<text class="viplab" x="8" y="17">EndpointSlice</text>
+				<text class="viplab dim" x="8" y="29">${ready}/${eps.length} ready</text>
+				<circle class="epad vip ${ready > 0 ? "on" : "down"}" cx="${vx}" cy="${vy}" r="4.5"/>
+				${jacks || `<text class="eplab" x="200" y="20" text-anchor="middle">no endpoints</text>`}
+			</svg>
+		</div>`,
+		portLine,
+	);
+}
+
+function clusterNetworkHtml(): string {
 	const cidr = sim.cluster?.serviceCIDR ?? "10.96.0.0/12";
-	return `
-	<div class="rack netrack">
-		<div class="rkhead">
-			<span class="rknm">${mdot("var(--accent)")}network</span>
-			<span class="rkz">core</span>
-		</div>
-		<div class="rkctl">
-			<div class="lcd" style="flex:1;">svc ${esc(cidr)} <span class="dim">·</span> dns ${esc(sim.cluster?.dnsServiceIp ?? "—")}</div>
-		</div>
-		<div class="rkbody">
-			<div class="rkpost l"></div>
-			<div class="rkstack">
-				${edgeRouterHtml()}
-				${firewallHtml()}
-				${coreSwitchHtml()}
-				${servicePanelHtml()}
-				${dnsHtml()}
-				${mgmtSwitchHtml()}
-				<div class="rkpdu"><span class="pdunm">pdu</span><div class="outlets"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div><span class="pduval">310w</span></div>
-			</div>
-			<div class="rkpost r"></div>
-			<div class="rkmgr"></div>
-		</div>
-		<div class="rkfoot"><span>6 appliances</span><span>two fabrics</span></div>
-	</div>`;
+	const range = sim.cluster?.nodePortRange;
+	const records = [...sim.services.values()]
+		.map((s) => `${esc(s.metadata?.name ?? "")}.default.svc → ${esc(String(s.spec?.clusterIP ?? "—"))}`)
+		.join(" · ");
+	const dns = unitHtml({
+		cls: "dns",
+		state: "up",
+		name: `kube-dns <span class="dim">Service</span>`,
+		readout: `${esc(sim.cluster?.dnsServiceIp ?? "10.96.0.10")} · ${records || "no records"}`,
+	});
+	const svcs = serviceHtml("web-svc", "web") + serviceHtml("api-svc", "api");
+	return rackShell({
+		cls: "netrack",
+		attrs: `data-jump-key="net"`,
+		head: `${mdot("var(--steel)")}cluster network`,
+		zone: `Services ${esc(cidr)}`,
+		ctl: `<div class="lcd" style="flex:1;">NodePort range ${range ? `${range.from}–${range.to}` : "30000–32767"} <span class="dim">·</span> ${sim.services.size} Services</div>`,
+		stack: podNetworkHtml() + (svcs || blankHtml("", `<span class="blanknote">no Services · kubectl apply one</span>`)) + dns + blankHtml() + blankHtml(),
+		foot: [`${sim.services.size} Services`, `${[...sim.services.keys()].reduce((n, s) => n + sim.endpointsOf(s).filter((e) => e.ready).length, 0)} ready endpoints`],
+	});
 }
 
 // ==========================================================================
-// the racks — a rack is a node, a server is a pod
+// a node: its components, then its pods
 // ==========================================================================
 
-/**
- * One 1U server. It is always here — bezel, drive bays, lamps, the three ports
- * every server has on it, and a power button that does something. What changes
- * is whether it is switched on.
- */
-function serverHtml(nodeName: string, i: number, powered: boolean, cordoned: boolean): string {
-	const u = SERVERS_PER_RACK - i;
+function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: boolean): string {
+	const u = POD_SLOTS - i;
 	const podName = slotsFor(nodeName)[i];
 	const pod = podName ? sim.pods.get(podName) : undefined;
-	const st = srvState(pod, powered);
-	const id = `${nodeName}-${i}`;
-	const tag = assetTag(nodeName, u);
-	const restarts = pod?.status?.containerStatuses?.[0]?.restartCount ?? 0;
-	const selected = selMachine === `${nodeName}|${i}`;
-
-	const face = pod
-		? `<span class="sname">${esc(short(pod.metadata?.name ?? ""))}</span>
-		   <span class="simg">${esc(pod.spec?.containers?.[0]?.image ?? "—")}${restarts > 0 ? ` · <span class="${st === "fault" ? "rst crit" : "rst"}">↻${restarts}</span>` : ""}</span>`
-		: `<span class="sname">${tag}</span><span class="simg">powered off · no pod</span>`;
-
-	// The button is the whole of scheduling in this family: on a running machine
-	// it is a shutdown (delete the pod), on an idle one it is a boot (bind the
-	// oldest pending pod to this rack).
-	const pending = sim.pendingPods()[0];
-	const canBoot = !!pending && powered && !cordoned;
-	const power = pod
-		? `<button class="pbtn on" type="button" data-act="halt|${esc(pod.metadata?.name ?? "")}"
-			title="shut ${tag} down · deletes ${esc(pod.metadata?.name ?? "")}" aria-label="shut ${tag} down">⏻</button>`
-		: `<button class="pbtn" type="button" ${canBoot ? `data-act="boot|${esc(nodeName)}|${esc(pending!.metadata?.name ?? "")}"` : "disabled"}
-			title="${canBoot ? `boot ${esc(short(pending!.metadata?.name ?? ""))} on ${tag}` : !powered ? "rack is down" : cordoned ? "rack cordoned · no power-ons here" : "nothing waiting to boot"}"
-			aria-label="power on ${tag}">⏻</button>`;
-
+	if (!pod || !podName) {
+		// a free unit: with the scheduler off, this is where a Pending pod can be bound by hand
+		const pending = sim.pendingPods()[0];
+		const canBind = !sim.schedAuto && !!pending && powered && !cordoned;
+		return blankHtml(
+			u,
+			canBind
+				? `<button class="bindbtn" type="button" data-act="bind|${esc(nodeName)}|${esc(pending!.metadata?.name ?? "")}" title="create a Binding: ${esc(pending!.metadata?.name ?? "")} → ${esc(nodeName)}">bind ${esc(pending!.metadata?.name ?? "")} here</button>`
+				: "",
+		);
+	}
+	const tone = toneOf(pod);
+	const status = podStatus(pod);
+	const restarts = sim.restartsOf(pod);
+	const image = pod.spec?.containers?.[0]?.image ?? "—";
+	const ip = pod.status?.podIP;
 	return `
 	<div class="ru">
 		<span class="ulab">${u}</span>
-		<div class="srv ${st} ${selected ? "sel" : ""}" data-sel="${esc(nodeName)}|${i}"
-			title="${pod ? `${esc(pod.metadata?.name ?? "")} · ${tag} · ${STATE_WORD[st]}` : `${tag} · racked, powered off`} · click to park the crash cart">
+		<div class="srv pod ${tone} ${selPod === podName ? "sel" : ""}" data-sel="${esc(podName)}"
+			title="pod/${esc(podName)} · ${esc(status)} · click to inspect">
 			<i class="ear l"></i>
-			<div class="bays"><i></i><i></i></div>
-			<div class="srvface">${face}</div>
 			<div class="lamps"><i class="pwr"></i><i class="st"></i></div>
-			${power}
-			<div class="ports3">
-				<i class="pt nic" id="nic-${id}"></i>
-				<i class="pt hba" id="hba-${id}"></i>
-				<i class="pt pw" id="pwr-${id}"></i>
+			<div class="srvface">
+				<span class="sname">${esc(podName)}</span>
+				<span class="disp"><span class="pst ${tone}">${esc(status)}</span> · ${podReadyCol(pod)} · ${esc(image)}${ip ? ` · ${esc(ip)}` : ""}${restarts > 0 ? ` · <span class="${tone === "fault" ? "rst crit" : "rst"}">↻${restarts}</span>` : ""}</span>
 			</div>
+			<div class="ports3"><i class="pt nic" id="nic-${esc(nodeName)}-${i}" title="veth · into cni0"></i></div>
 			<i class="ear r"></i>
 		</div>
 	</div>`;
 }
 
-// ==========================================================================
-// the node's own network kit
-//
-// A rack is a node, so the per-node parts of Kubernetes networking are rack
-// furniture, not cluster furniture — and there is one of each in every rack
-// because there is one of each on every node:
-//
-//   the bridge — every pod on a node lands on the same bridge, gets an address
-//     out of that node's pod CIDR, and reaches the rest of the cluster through
-//     the uplink. The top-of-rack switch is that bridge exactly.
-//   kube-proxy — the Service rule table, programmed per machine. It is not in
-//     the data path, so its lead to the bridge is drawn dashed: it programs the
-//     thing that forwards, it does not forward.
-//   the kubelet — the agent that answers to the control plane. It is what the
-//     management cable is actually plugged into, and it is what a cordon and a
-//     drain are addressed to.
-// ==========================================================================
-
-/** Both node agents watch the apiserver, so both are on the management network. */
-function nodeAgentsHtml(nodeName: string, powered: boolean, cordoned: boolean): string {
+function nodeComponentsHtml(nodeName: string, powered: boolean, cordoned: boolean): string {
 	const pods = sim.podsOnNode(nodeName);
 	const running = pods.filter((p) => sim.podUiState(p) === "ready").length;
 	const crash = pods.filter((p) => sim.podUiState(p) === "crashloop").length;
-	// the rules this machine has programmed: one per service, one target per ready endpoint
 	const svcs = [...sim.services.keys()];
 	const targets = svcs.reduce((n, s) => n + sim.endpointsOf(s).filter((e) => e.ready).length, 0);
-	const nodePort = sim.services.get("web-svc")?.spec?.ports?.[0]?.nodePort;
-	const proxy = powered
-		? `${svcs.length} svc · ${targets} targets${nodePort ? ` · :${nodePort}` : ""}`
-		: "rules gone with the machine";
-	const kubelet = powered
-		? `${pods.length}/${SERVERS_PER_RACK} pods · ${running * 2} probes · sync 10s${crash > 0 ? ` · ${crash} backoff` : ""}`
-		: "not reporting · node notready";
-	return `
-	<div class="ru">
-		<span class="ulab"></span>
-		<div class="srv appl kp ${powered ? "up" : "off"}" title="kube-proxy · the service rule table on this machine">
-			<i class="ear l"></i>
-			<div class="srvface">
-				<span class="sname">kube-proxy <span class="dim">iptables</span></span>
-				<span class="simg">${esc(proxy)}</span>
-			</div>
-			<div class="lamps"><i class="pwr"></i><i class="st" id="kp-lamp-${nodeName}"></i></div>
-			<div class="ports3 wide">
-				<i class="progport" id="kp-prog-${nodeName}" title="programs the bridge · not in the data path"></i>
-				<i class="mgport" id="kp-mg-${nodeName}" title="watches the apiserver · management network"></i>
-			</div>
-			<i class="ear r"></i>
-		</div>
-	</div>
-	<div class="ru">
-		<span class="ulab"></span>
-		<div class="srv appl kl ${powered ? (cordoned ? "boot" : "up") : "off"}" title="kubelet · the agent the control plane talks to">
-			<i class="ear l"></i>
-			<div class="srvface">
-				<span class="sname">kubelet <span class="dim">node agent</span></span>
-				<span class="simg">${esc(kubelet)}${cordoned ? " · cordoned" : ""}</span>
-			</div>
-			<div class="lamps"><i class="pwr"></i><i class="st"></i></div>
-			<div class="ports3 wide">
-				<i class="mgport" id="kl-mg-${nodeName}" title="watches the apiserver · management network"></i>
-			</div>
-			<i class="ear r"></i>
-		</div>
-	</div>`;
+	const np = nodePort();
+	const kubelet = unitHtml({
+		cls: "kl",
+		state: powered ? (cordoned ? "boot" : "up") : "off",
+		name: `kubelet <span class="dim">node agent</span>`,
+		readout: powered
+			? `${pods.length} pods · ${running * 2} probes${crash > 0 ? ` · ${crash} in back-off` : ""}${cordoned ? " · SchedulingDisabled" : ""}`
+			: "stopped · simulated node failure",
+		ports: `<i class="mgport" id="kl-mg-${esc(nodeName)}" title="watches kube-apiserver"></i>`,
+	});
+	const proxy = unitHtml({
+		cls: "kp",
+		state: powered ? "up" : "off",
+		name: `kube-proxy <span class="dim">iptables</span>`,
+		readout: powered ? `${svcs.length} Services · ${targets} endpoints${np ? ` · NodePort :${np}` : ""}` : "no rules · node stopped",
+		lampId: `kp-lamp-${esc(nodeName)}`,
+		ports: `<i class="pt wan" id="kp-np-${esc(nodeName)}" title="NodePort ${np ?? ""}"></i><i class="progport" id="kp-out-${esc(nodeName)}" title="DNAT to a ready endpoint, via cni0"></i><i class="mgport" id="kp-mg-${esc(nodeName)}" title="watches kube-apiserver"></i>`,
+	});
+	// images on the node: what its pods run, plus what deleted pods left behind
+	const cached = [...new Set([...pods.map((p) => p.spec?.containers?.[0]?.image ?? ""), ...sim.cachedImages(nodeName)])]
+		.filter(Boolean)
+		.sort();
+	const runtime = unitHtml({
+		cls: "ctr",
+		state: powered ? (pods.some((p) => sim.podUiState(p) === "creating") ? "boot" : "up") : "off",
+		name: `containerd <span class="dim">container runtime</span>`,
+		readout: cached.length > 0 ? cached.map(esc).join(" · ") : "no images",
+		ports: `<i class="pt hba" id="crt-${esc(nodeName)}" title="pulls from the container registry"></i>`,
+	});
+	return kubelet + proxy + runtime;
 }
 
-function rackHtml(nodeName: string, idx: number): string {
-	const node = sim.nodes.get(nodeName);
+function nodeRackHtml(nodeName: string): string {
 	const powered = sim.isPowered(nodeName);
 	const cordoned = sim.isCordoned(nodeName);
-	const ready = node?.status?.conditions?.some((c) => c.type === "Ready" && c.status === "True");
+	const ready = nodeReady(nodeName);
 	const slots = slotsFor(nodeName);
-	const on = slots.filter(Boolean).length;
-	// IPAM: the pod CIDR is a /24 the node hands out, and most of it is spare
+	const count = sim.podsOnNode(nodeName).length;
 	const allocated = sim.podsOnNode(nodeName).filter((p) => p.status?.podIP).length;
-
-	const units = Array.from({ length: SERVERS_PER_RACK }, (_, i) => serverHtml(nodeName, i, powered, cordoned)).join("");
 	const ports = slots
 		.map((name, i) => {
 			const pod = name ? sim.pods.get(name) : undefined;
-			const st = srvState(pod, powered);
-			const cls = st === "up" ? "on" : st === "off" ? "" : "amber";
+			const cls = !pod ? "" : toneOf(pod) === "up" ? "on" : "amber";
 			const ip = pod?.status?.podIP;
-			return `<i class="${cls}" id="tor-${nodeName}-${i}" title="port ${i + 1}${ip ? ` · ${esc(ip)}` : " · nothing on it"}"></i>`;
+			return `<i class="${cls}" id="tor-${esc(nodeName)}-${i}" title="${ip ? `${esc(name ?? "")} · ${esc(ip)}` : "no veth"}"></i>`;
 		})
 		.join("");
-	const outlets = slots.map((name, i) => `<i class="${name && powered ? "on" : ""}" id="out-${nodeName}-${i}"></i>`).join("");
-	const draw = powered ? (SERVERS_PER_RACK - on) * IDLE_WATTS + on * BUSY_WATTS : 0;
-
-	return `
-	<div class="rack ${powered ? "" : "dark"} ${cordoned ? "cordoned" : ""}" data-node="${esc(nodeName)}">
-		<div class="rkhead">
-			<span class="rknm">${mdot(powered && ready ? "var(--ok)" : "var(--ink-mute)")}${esc(nodeName)}</span>
-			<span class="rkz">${zoneOf(idx)} · ${esc(podCidrOf(nodeName))}</span>
-		</div>
-		<div class="rkctl">
+	const bridge = `
+		<div class="tor bridge">
+			<div class="brname"><span class="torname">cni0 · bridge</span><span class="disp">${allocated}/254 pod IPs</span></div>
+			<div class="ports">${ports}</div>
+			<i class="progport" id="br-${esc(nodeName)}" title="Service traffic arrives here, DNATed by kube-proxy's rules"></i>
+			<i class="uplinkport" id="up-${esc(nodeName)}" title="onto the pod network"></i>
+		</div>`;
+	const units = Array.from({ length: POD_SLOTS }, (_, i) => podUnitHtml(nodeName, i, powered, cordoned)).join("");
+	const status = `${ready ? "Ready" : "NotReady"}${cordoned ? ",SchedulingDisabled" : ""}`;
+	return rackShell({
+		cls: `${powered ? "" : "dark"} ${cordoned ? "cordoned" : ""}`,
+		attrs: `data-node="${esc(nodeName)}"`,
+		head: `${mdot(powered && ready ? "var(--ok)" : "var(--ink-mute)")}${esc(nodeName)} <span class="npill ${cordoned || !ready ? "warn" : ""}">${status}</span>`,
+		zone: esc(podCidrOf(nodeName)),
+		ctl: `
 			<div class="cl">${led(powered ? "g blink" : "")}<span class="lbl">kubelet</span></div>
-			${btn("cordon", { act: `cordon|${nodeName}`, on: cordoned, tiny: true })}
-			${btn("drain", { act: `drain|${nodeName}`, tiny: true, disabled: on === 0 })}
-			<div class="cl">${rocker(powered, `power|${nodeName}`, "i", "o", `${nodeName} rack power`)}<span class="lbl">mains</span></div>
-		</div>
-		<div class="rkbody">
-			<div class="rkpost l"></div>
-			<div class="rkstack">
-				<div class="tor bridge">
-					<div class="brname">
-						<span class="torname">tor · cni0</span>
-						<span class="brsub">${allocated}/254 addresses out</span>
-					</div>
-					<div class="ports">${ports}</div>
-					<i class="progport" id="br-${nodeName}" title="the rules kube-proxy programs into it"></i>
-					<i class="uplinkport" id="up-${nodeName}" title="uplink · to sw-core"></i>
-				</div>
-				${nodeAgentsHtml(nodeName, powered, cordoned)}
-				${units}
-				<div class="rkpdu">
-					<span class="pdunm">pdu</span>
-					<div class="outlets">${outlets}</div>
-					<span class="pduval">${draw}w</span>
-				</div>
-			</div>
-			<div class="rkpost r"></div>
-			<div class="rkmgr"></div>
-		</div>
-		<div class="rkfoot">
-			<span>${on}/${SERVERS_PER_RACK} powered</span>
-			<span>${cordoned ? "cordoned · no power-ons" : `${SERVERS_PER_RACK - on} idle, ready to boot`}</span>
-		</div>
-	</div>`;
-}
-
-/** The control plane is a rack like any other, and it hangs off the management net. */
-function controlRackHtml(): string {
-	const live = !sim.frozen;
-	const units = ["cp-0", "cp-1", "cp-2"]
-		.map(
-			(n, i) => `
-		<div class="ru">
-			<span class="ulab">${3 - i}</span>
-			<div class="srv ${live ? "up" : "off"}" title="${n} · apiserver + etcd">
-				<i class="ear l"></i>
-				<div class="bays"><i></i><i></i></div>
-				<div class="srvface"><span class="sname">${n}</span><span class="simg">${i === 0 ? "apiserver · etcd leader" : "apiserver · etcd"}</span></div>
-				<div class="lamps"><i class="pwr"></i><i class="st"></i></div>
-				<div class="ports3"><i class="pt nic"></i><i class="pt none"></i><i class="pt pw"></i></div>
-				<i class="ear r"></i>
-			</div>
-		</div>`,
-		)
-		.join("");
-	return `
-	<div class="rack cprack ${live ? "" : "dark"}">
-		<div class="rkhead"><span class="rknm">control</span><span class="rkz">eu-1a</span></div>
-		<div class="rkctl">
-			<div class="lcd" style="flex:1;">etcd rev ${sim.etcdRev} <span class="dim">·</span> leader cp-0${sim.frozen ? ` <span class="dim">· clock stopped</span>` : ""}</div>
-		</div>
-		<div class="rkbody">
-			<div class="rkpost l"></div>
-			<div class="rkstack">
-				<div class="tor">
-					<span class="torname">mgmt</span>
-					<div class="ports"><i class="on"></i><i class="on"></i><i class="on"></i></div>
-					<i class="mgport" id="cp-mg" title="management · to sw-mgmt"></i>
-				</div>
-				${units}
-				<div class="rkpdu"><span class="pdunm">pdu</span><div class="outlets"><i class="on"></i><i class="on"></i><i class="on"></i></div><span class="pduval">640w</span></div>
-			</div>
-			<div class="rkpost r"></div>
-			<div class="rkmgr"></div>
-		</div>
-		<div class="rkfoot"><span>3/3 powered</span><span>${live ? "quorum" : "clock stopped"}</span></div>
-	</div>`;
+			${btn(cordoned ? "uncordon" : "cordon", { act: `cordon|${nodeName}`, on: cordoned, tiny: true })}
+			${btn("drain", { act: `drain|${nodeName}`, tiny: true, disabled: count === 0 })}
+			<div class="cl">${rocker(powered, `power|${nodeName}`, "run", "stop", `${nodeName}: stop simulates a node failure (cordon + drain)`)}<span class="lbl">node</span></div>`,
+		stack: bridge + nodeComponentsHtml(nodeName, powered, cordoned) + units,
+		foot: [
+			`${count} pod${count === 1 ? "" : "s"} · ${esc(nodeIpOf(nodeName))}`,
+			!powered ? "stopped · cordoned + drained" : cordoned ? "SchedulingDisabled" : "schedulable",
+		],
+	});
 }
 
 // ==========================================================================
-// the array — storage is not inside a node, and drawing it inside one is a lie
+// outside the cluster: the client, and the container registry
 // ==========================================================================
 
-function nasHtml(): string {
-	const pulling = pullingPods();
-	const images = [...WEB_VERSIONS, "go-api:2.4"];
+function outsideHtml(): string {
+	const target = sim.ingressNode();
+	const np = nodePort();
 	const inUse = new Set([...sim.pods.values()].map((p) => p.spec?.containers?.[0]?.image));
-	const exports = images
+	const images = [...WEB_VERSIONS, "go-api:2.4"]
 		.map(
 			(im) =>
-				`<span class="exrow ${inUse.has(im) ? "on" : ""}"><i class="pt ${inUse.has(im) ? "hba" : "none"}"></i>${esc(im)}<span class="exsz">${inUse.has(im) ? "serving" : "at rest"}</span></span>`,
+				`<span class="exrow ${inUse.has(im) ? "on" : ""}"><i class="pt ${inUse.has(im) ? "hba" : "none"}"></i>${esc(im)}${inUse.has(im) ? `<span class="exsz disp">in use</span>` : ""}</span>`,
 		)
 		.join("");
-	const warm = nodeNames()
-		.map((n) => {
-			const cached = sim.cachedImages(n);
-			return cached.length > 0 ? `${esc(n)} <span class="dim">${cached.length} warm</span>` : "";
-		})
-		.filter(Boolean)
-		.join(" · ");
-	const head = (n: string, id: string, active: boolean) => `
-	<div class="ru">
-		<span class="ulab"></span>
-		<div class="srv appl nas ${active ? "up" : "idle"}">
-			<i class="ear l"></i>
-			<div class="bays"><i></i><i></i></div>
-			<div class="srvface"><span class="sname">${n}</span><span class="simg">${active ? "serving reads" : "standby"}</span></div>
-			<div class="lamps"><i class="pwr"></i><i class="st"></i></div>
-			<div class="ports3"><i class="pt hba" id="${id}" title="to the core switch"></i></div>
-			<i class="ear r"></i>
-		</div>
-	</div>`;
+	const pulling = pullingPods().length;
 	return `
-	<div class="rack nasrack">
-		<div class="rkhead"><span class="rknm">${mdot("var(--steel)")}array</span><span class="rkz">nas · csi</span></div>
-		<div class="rkctl"><div class="lcd" style="flex:1;">${pulling.length > 0 ? `${pulling.length} machine${pulling.length > 1 ? "s" : ""} reading` : "idle · no reads"}</div></div>
-		<div class="rkbody">
-			<div class="rkpost l"></div>
-			<div class="rkstack">
-				${head("nas-a", "nas-p0", pulling.length > 0)}
-				${head("nas-b", "nas-p1", false)}
-				<div class="ru tall" style="height:262px;">
-					<span class="ulab"></span>
-					<div class="srv appl shelf up">
-						<i class="ear l"></i>
-						<div class="swface">
-							<div class="swtop">
-								<span class="sname">shelf-0 <span class="dim">24 spindles</span></span>
-								<span class="simg">/exports</span>
-							</div>
-							<div class="disks">${Array.from({ length: 24 }, (_, i) => `<i class="${i < 9 ? "on" : ""}"></i>`).join("")}</div>
-							<div class="exports">
-								<span class="exhd">image registry · a pull copies</span>
-								${exports}
-								<span class="exhd">volume pool</span>
-								<span class="exrow"><i class="pt none"></i>no pvcs claimed<span class="exsz">0 bound</span></span>
-							</div>
-						</div>
-						<i class="ear r"></i>
-					</div>
-				</div>
-				<div class="rkpdu"><span class="pdunm">pdu</span><div class="outlets"><i class="on"></i><i class="on"></i><i class="on"></i></div><span class="pduval">180w</span></div>
+	<div class="outcol">
+		<span class="outlab">outside the cluster</span>
+		<div class="demarc">
+			<div class="rkhead"><span class="rknm">client</span></div>
+			<div class="dmbody">
+				<span class="dmlab">sends requests to the NodePort</span>
+				<i class="pt wan" id="client-p"></i>
+				<span class="disp">${target && np ? `GET http://${esc(target)}:${np}/` : `<span class="dim">no NodePort to call</span>`}</span>
+				<span class="disp">${sim.rps > 0 ? `${sim.rps} req/s` : "idle"}</span>
 			</div>
-			<div class="rkpost r"></div>
-			<div class="rkmgr"></div>
 		</div>
-		<div class="rkfoot"><span>${warm || "no warm copies"}</span><span>0 volumes bound</span></div>
-	</div>`;
-}
-
-/** The way in from outside the building. The load generator on the desk is the client. */
-function demarcHtml(): string {
-	return `
-	<div class="demarc">
-		<div class="rkhead"><span class="rknm">demarc</span></div>
-		<div class="rkctl"></div>
-		<div class="dmbody">
-			<span class="dmlab">from outside</span>
-			<i class="pt wan" id="demarc-p"></i>
-			<span class="dmnote">${sim.rps > 0 ? `${sim.rps} req/s inbound` : "no traffic"}</span>
-			<div class="dmwall"></div>
-			<span class="dmnote dim">the load generator on the desk is the client; everything to the right of this plate is the cluster</span>
+		<div class="demarc">
+			<div class="rkhead"><span class="rknm">container registry</span></div>
+			<div class="dmbody">
+				<span class="dmlab">images containerd pulls</span>
+				<i class="pt hba" id="reg-p"></i>
+				<div class="exports">${images}</div>
+				<span class="disp">${pulling > 0 ? `${pulling} pull${pulling > 1 ? "s" : ""} in progress` : "no pulls in progress"}</span>
+			</div>
 		</div>
 	</div>`;
 }
 
 // ==========================================================================
-// boot requests, and the crash cart
+// the status bar, and the pod inspector
 // ==========================================================================
 
-/**
- * The strip across the top of the room: what a duty engineer glances at first.
- * Cluster vitals on the left, boot requests (pods with no machine yet) in the
- * middle, and the three switches that change how the room behaves on the right.
- */
 function statusBarHtml(): string {
 	const pods = [...sim.pods.values()];
 	const running = pods.filter((p) => p.spec?.nodeName && sim.podUiState(p) === "ready").length;
 	const faults = pods.filter((p) => sim.podUiState(p) === "crashloop").length;
 	const pending = sim.pendingPods();
-	const racksUp = nodeNames().filter((n) => sim.isPowered(n) && !sim.isCordoned(n)).length;
+	const readyNodes = nodeNames().filter((n) => sim.isPowered(n) && nodeReady(n)).length;
+	const schedulable = nodeNames().filter((n) => sim.isPowered(n) && !sim.isCordoned(n)).length;
 	const rate = sim.successRate();
 	const okPct = rate === undefined ? undefined : Math.floor(rate * 100);
-	const idle = nodeNames()
-		.filter((n) => sim.isPowered(n) && !sim.isCordoned(n))
-		.reduce((n, name) => n + SERVERS_PER_RACK - slotsFor(name).filter(Boolean).length, 0);
 
 	const vital = (label: string, value: string, tone = "") =>
 		`<div class="vital ${tone}"><span class="vv">${value}</span><span class="vl">${label}</span></div>`;
 	const vitals = [
-		vital("racks schedulable", `${racksUp}<small>/${sim.nodes.size}</small>`, racksUp < sim.nodes.size ? "warn" : ""),
-		vital("pods running", `${running}<small>/${pods.length}</small>`),
-		vital("crashlooping", String(faults), faults > 0 ? "crit" : "quiet"),
-		vital("req/s in", sim.qps().toFixed(1)),
-		vital("success · 10s", okPct === undefined ? "—" : `${okPct}<small>%</small>`, okPct === undefined ? "quiet" : okPct < 95 ? "crit" : ""),
+		vital("nodes Ready", `${readyNodes}<small>/${sim.nodes.size}</small>`, readyNodes < sim.nodes.size ? "warn" : ""),
+		vital("pods Running", `${running}<small>/${pods.length}</small>`),
+		vital("Pending", String(pending.length), pending.length > 0 ? "warn" : "quiet"),
+		vital("CrashLoopBackOff", String(faults), faults > 0 ? "crit" : "quiet"),
+		vital("req/s to NodePort", sim.qps().toFixed(1)),
+		vital("2xx · last 10s", okPct === undefined ? "—" : `${okPct}<small>%</small>`, okPct === undefined ? "quiet" : okPct < 95 ? "crit" : ""),
 		vital("avg latency", `${sim.avgLatency().toFixed(0)}<small>ms</small>`),
 	].join("");
 
 	const chips = pending
 		.slice(0, 3)
-		.map((p) => `<span class="bq"><i></i>${esc(short(p.metadata?.name ?? ""))}</span>`)
+		.map((p) => `<span class="bq"><i></i>${esc(p.metadata?.name ?? "")}</span>`)
 		.join("");
-	const boot =
+	const why = !sim.schedAuto
+		? "kube-scheduler is off · bind each one to a node by hand"
+		: schedulable === 0
+			? `0/${sim.nodes.size} nodes are available: ${sim.nodes.size} node(s) were unschedulable`
+			: "kube-scheduler is binding them";
+	const pend =
 		pending.length === 0
-			? `<div class="bootreq quiet"><span class="bqlab">boot requests</span><span class="bqnote">none · ${idle} idle machines ready</span></div>`
-			: `<div class="bootreq"><span class="bqlab">boot requests · ${pending.length}</span>${chips}${pending.length > 3 ? `<span class="bq more">+${pending.length - 3}</span>` : ""}<span class="bqnote">${
-					sim.schedAuto
-						? idle > 0
-							? "the scheduler is placing them"
-							: "no idle machine in a schedulable rack"
-						: "press ⏻ on an idle machine to boot one"
-				}</span></div>`;
+			? `<div class="bootreq quiet"><span class="bqlab">Pending</span><span class="bqnote">no Pending pods · ${schedulable}/${sim.nodes.size} nodes schedulable</span></div>`
+			: `<div class="bootreq"><span class="bqlab">Pending · ${pending.length}</span>${chips}${pending.length > 3 ? `<span class="bq more">+${pending.length - 3}</span>` : ""}<span class="bqnote">${why}</span></div>`;
 
-	// the switch shows its throw, and the word under it says which way it is set
 	const sw = (on: boolean, act: string, a: string, b: string, label: string, aria: string, warnOff = false) =>
 		`<div class="sbsw">${rocker(on, act, a, b, aria)}<span class="lbl">${label} · <b class="${!on && warnOff ? "off" : ""}">${on ? a : b}</b></span></div>`;
 	const playing = scenarios.find((x) => x.id === scenarioRunning);
-	// on a phone the whiteboard is a different view, so the room carries its own line
 	const scen = playing
 		? `<div class="sbscen"><span class="rbdot"></span><b>${esc(playing.title)}</b><span class="dim">${scenarioStepIdx + 1}/${playing.steps.length}</span><span class="sbstep">${esc(scenarioStepLabel)}</span><button class="wblink" type="button" data-act="scenario-stop">stop</button></div>`
 		: "";
 	return `
 	<div class="vitals">${vitals}</div>
 	${scen}
-	${boot}
+	${pend}
 	<div class="sbctl">
-		${sw(sim.schedAuto, "schedmode", "auto", "man", "scheduler", "scheduler: auto places pods, man means you press the buttons", true)}
-		${sw(pulsesEnabled, "pulses", "on", "off", "packets", "draw packets riding the cables")}
-		${sw(!sim.frozen, "freeze", "run", "stop", "clock", "simulation clock: stop freezes the whole cluster", true)}
+		${sw(sim.schedAuto, "schedmode", "auto", "off", "kube-scheduler", "kube-scheduler: auto binds Pending pods; off means you bind them", true)}
+		${sw(pulsesEnabled, "pulses", "shown", "hidden", "requests", "draw requests riding the cables")}
+		${sw(!sim.frozen, "freeze", "run", "stop", "cluster clock", "simulation clock: stop pauses the whole cluster", true)}
 	</div>`;
 }
 
-/**
- * The crash cart: the trolley with a screen and a keyboard on it that gets
- * wheeled to whichever machine is misbehaving. Parking it at a machine is how
- * you find out what that one box is doing, and lights the cables it depends on.
- */
-function crashCartHtml(): string {
-	const [nodeName, slotStr] = selMachine!.split("|");
-	const slot = Number(slotStr);
-	const u = SERVERS_PER_RACK - slot;
-	const tag = assetTag(nodeName, u);
-	const powered = sim.isPowered(nodeName);
-	const podName = slotsFor(nodeName)[slot];
-	const pod = podName ? sim.pods.get(podName) : undefined;
-	const st = srvState(pod, powered);
-	const ip = pod?.status?.podIP;
-	const image = pod?.spec?.containers?.[0]?.image;
+/** The pod inspector: kubectl describe pod, the cables it depends on, and kubectl exec. */
+function inspectorHtml(): string {
+	const podName = selPod!;
+	const pod = sim.pods.get(podName);
+	if (!pod) {
+		return `
+		<div class="carthd"><span class="carttag">pod/${esc(podName)}</span></div>
+		<div class="cscreen"><span class="err">Error from server (NotFound): pods "${esc(podName)}" not found</span>
+		<div class="dim" style="margin-top:6px;">it was deleted · its ReplicaSet has made a replacement if it still wants one</div></div>`;
+	}
+	const nodeName = pod.spec?.nodeName;
+	const ip = pod.status?.podIP;
+	const image = pod.spec?.containers?.[0]?.image;
 	const restarts = sim.restartsOf(pod);
 	const last = sim.lastTermination(pod);
-	const cs = pod?.status?.containerStatuses?.[0];
-	const ready = pod?.status?.conditions?.some((c) => c.type === "Ready" && c.status === "True");
-	const svc = podName
-		? [...sim.services.keys()].find((s) => sim.endpointsOf(s).some((e) => e.podName === podName))
-		: undefined;
+	const cs = pod.status?.containerStatuses?.[0];
+	const tone = toneOf(pod);
+	const ready = pod.status?.conditions?.some((c) => c.type === "Ready" && c.status === "True");
+	const svc = serviceOf(podName);
+	const rs = pod.metadata?.ownerReferences?.[0];
+	const app = pod.metadata?.labels?.app;
+	const c0 = pod.spec?.containers?.[0];
+	const lp = c0?.livenessProbe;
+	const rp = c0?.readinessProbe;
+	const lpDesc = lp?.exec?.command ? `exec [${lp.exec.command.join(" ")}] period=${lp.periodSeconds ?? 10}s #failure=${lp.failureThreshold ?? 3}` : "none";
+	const rpDesc = rp?.httpGet ? `http-get :${rp.httpGet.port}${rp.httpGet.path ?? "/"}` : "none";
 	const row = (k: string, v: string) => `<span class="ck">${k}</span><span class="cv">${v}</span>`;
-	const rows = pod
-		? [
-				row("pod", esc(podName ?? "")),
-				row("image", esc(image ?? "—")),
-				row("state", `<b class="st-${st}">${STATE_WORD[st]}</b>${cs?.state?.waiting?.reason ? ` <span class="dim">· ${esc(cs.state.waiting.reason)}</span>` : ""}`),
-				row("address", `${esc(ip ?? "not assigned")} <span class="dim">in ${esc(podCidrOf(nodeName))}</span>`),
-				row("readiness", ready ? "passing <span class=\"dim\">· httpGet /healthz, gets traffic</span>" : `<span class="warnt">failing</span> <span class="dim">· no traffic sent here</span>`),
-				row(
-					"liveness",
-					podName && sim.livenessFailing(podName)
-						? `<span class="warnt">failing</span> <span class="dim">· exec cat /tmp/healthy · the kubelet will restart it</span>`
-						: cs?.state?.running
-							? "passing <span class=\"dim\">· exec cat /tmp/healthy</span>"
-							: `<span class="warnt">container not running</span>`,
-				),
-				row("restarts", `${restarts}${last ? ` <span class="dim">· last: ${esc(last)}</span>` : ""}`),
-				row("service", svc ? `${esc(svc)} <span class="dim">· an endpoint</span>` : `<span class="dim">not an endpoint</span>`),
-			]
-		: [
-				row("machine", `${powered ? "powered off, racked, plugged in" : "rack mains open"}`),
-				row("draw", powered ? `${IDLE_WATTS}w idle` : "0w"),
-				row("link", `<span class="dim">down · not in the data path</span>`),
-				row("", `<span class="dim">this machine is capacity. it costs money and runs nothing.</span>`),
-			];
+	const rows = [
+		row("Status", `<b class="st-${tone}">${esc(podStatus(pod))}</b>`),
+		row("Node", nodeName ? `${esc(nodeName)} <span class="dim">/ ${esc(nodeIpOf(nodeName))}</span>` : `<span class="warnt">&lt;none&gt;</span> <span class="dim">· not bound yet</span>`),
+		row("Controlled By", rs ? `${esc(rs.kind)}/${esc(rs.name)}` : "<span class=\"dim\">none</span>"),
+		row("Image", esc(image ?? "—")),
+		row("IP", ip ? `${esc(ip)} <span class="dim">in podCIDR ${esc(nodeName ? podCidrOf(nodeName) : "—")}</span>` : "<span class=\"dim\">not assigned</span>"),
+		row("Ready", ready ? `True <span class="dim">· readiness ${esc(rpDesc)}</span>` : `<span class="warnt">False</span> <span class="dim">· readiness ${esc(rpDesc)} · not an endpoint</span>`),
+		row(
+			"Liveness",
+			sim.livenessFailing(podName)
+				? `<span class="warnt">failing</span> <span class="dim">· ${esc(lpDesc)} · the kubelet will restart it</span>`
+				: cs?.state?.running
+					? `passing <span class="dim">· ${esc(lpDesc)}</span>`
+					: `<span class="warnt">container not running</span>`,
+		),
+		row("Restart Count", `${restarts}${last ? ` <span class="dim">· Last State: ${esc(last)}</span>` : ""}`),
+		row("Endpoint of", svc ? `Service/${esc(svc)}` : `<span class="dim">no Service</span>`),
+	];
 	const events = sim.events
-		.filter((e) => !!podName && e.object === podName)
+		.filter((e) => e.object === podName)
 		.slice(0, 5)
 		.map((e) => `<li class="${e.type === "Warning" ? "warnev" : ""}"><span class="evr">${esc(e.reason)}</span>${esc(e.message)}</li>`)
 		.join("");
 	const deps = [
-		`<span class="dep pw"><i></i>power · pdu outlet ${slot + 1}${powered ? "" : " · rack mains open"}</span>`,
-		pod
-			? `<span class="dep net"><i></i>link · tor port ${slot + 1} → sw-core</span>`
-			: `<span class="dep off"><i></i>link · down, nothing running</span>`,
-		`<span class="dep mg"><i></i>management · kubelet → sw-mgmt → apiserver</span>`,
+		nodeName
+			? `<span class="dep net"><i></i>veth → cni0 on ${esc(nodeName)}</span>`
+			: `<span class="dep off"><i></i>no node yet · no network</span>`,
 		svc
-			? `<span class="dep prog"><i></i>kube-proxy · a rule sends ${esc(svc)} here</span>`
-			: `<span class="dep off"><i></i>kube-proxy · no rule points here</span>`,
-		podName?.startsWith("web")
-			? `<span class="dep ew"><i></i>east-west · calls api-svc for every page</span>`
-			: podName?.startsWith("api")
-				? `<span class="dep ew"><i></i>east-west · web calls it through api-svc</span>`
-				: `<span class="dep off"><i></i>east-west · nothing to call</span>`,
+			? `<span class="dep svc"><i></i>${esc(svc)} → this endpoint, by kube-proxy's rules</span>`
+			: `<span class="dep off"><i></i>no Service sends traffic here</span>`,
+		podName.startsWith("web")
+			? `<span class="dep ew"><i></i>calls api-svc over the pod network</span>`
+			: podName.startsWith("api")
+				? `<span class="dep ew"><i></i>called by web pods through api-svc</span>`
+				: "",
+		nodeName ? `<span class="dep mg"><i></i>kubelet on ${esc(nodeName)} reports its status</span>` : "",
+		`<span class="dep stor"><i></i>image ${esc(image ?? "")} from the container registry</span>`,
 	].join("");
+	const chain = app && rs ? `Deployment/${esc(app)}<br>└ ${esc(rs.kind)}/${esc(rs.name)}<br>&nbsp;&nbsp;└ Pod/${esc(podName)}` : `Pod/${esc(podName)}`;
 	return `
 	<div class="carthd">
-		<span class="carttag">${tag}</span>
-		<span class="cartsub">${esc(nodeName)} · u${u}</span>
-		<span class="cartbtns">
-			${pod ? btn("shut down · delete pod", { act: `halt|${podName}`, tiny: true }) : ""}
-		</span>
+		<span class="carttag">pod/${esc(podName)}</span>
+		<span class="cartsub">namespace default${nodeName ? ` · ${esc(nodeName)}` : ""}</span>
+		<span class="cartbtns">${btn("kubectl delete pod", { act: `delete-pod|${podName}`, tiny: true })}</span>
 	</div>
 	<div class="cart">
-		<div class="cscreen"><div class="kv">${rows.join("")}</div>${events ? `<div class="evhd">events</div><ul class="evs">${events}</ul>` : ""}</div>
+		<div class="cscreen"><div class="kv">${rows.join("")}</div>${events ? `<div class="evhd">Events</div><ul class="evs">${events}</ul>` : ""}</div>
 		<div class="cartnote">
-			<span class="cnhd">depends on</span>
+			<span class="cnhd">how it is wired</span>
 			<div class="deps">${deps}</div>
+			<span class="cnhd" style="margin-top:14px;">owner chain</span>
+			<div class="chain">${chain}</div>
 		</div>
 	</div>`;
 }
 
-/** The terminal is not re-rendered with the room, so typing survives every tick. It is only reset when the cart moves to a different pod. */
+/** The terminal is not re-rendered with the room, so typing survives every tick. */
 function syncTerminal(): void {
-	if (!selMachine) return;
-	const [nodeName, slotStr] = selMachine.split("|");
-	const podName = slotsFor(nodeName)[Number(slotStr)] ?? null;
-	const pod = podName ? sim.pods.get(podName) : undefined;
+	if (!selPod) return;
+	const pod = sim.pods.get(selPod);
+	const podName = pod ? selPod : null;
 	const live = !!pod?.status?.containerStatuses?.[0]?.state?.running;
 	const input = $("termcmd") as HTMLInputElement;
-	if (podName !== termPod) {
-		termPod = podName;
-		$("termout").innerHTML = podName
-			? `<span class="dim">attached to ${esc(podName)} · commands run inside its container</span>\n`
-			: `<span class="dim">no pod on this machine · nothing to exec into</span>\n`;
+	if (selPod !== termPod) {
+		termPod = selPod;
+		$("termout").innerHTML = `<span class="dim">kubectl exec -it ${esc(selPod)} -- · commands run inside its container</span>\n`;
 		input.value = "";
 	}
 	$("termprompt").textContent = podName ? `${short(podName)} $` : "$";
@@ -918,7 +713,7 @@ function syncTerminal(): void {
 		? "type a command · cat, env, printenv, rm, sh -c, test, touch"
 		: podName
 			? "container not running · wait for it to come back"
-			: "no pod on this machine";
+			: "pod not found";
 	$("termquick").querySelectorAll<HTMLButtonElement>("button").forEach((b) => (b.disabled = !live));
 }
 
@@ -950,31 +745,26 @@ async function runInTerminal(line: string): Promise<void> {
 	const argv = splitWords(line.trim());
 	if (!pod || argv.length === 0) return;
 	const out = $("termout");
-	out.insertAdjacentHTML("beforeend", `<span class="cmd">$ kubectl exec ${esc(short(pod))} -- ${esc(line.trim())}</span>\n`);
+	out.insertAdjacentHTML("beforeend", `<span class="cmd">$ ${esc(line.trim())}</span>\n`);
 	const res = await sim.exec(pod, argv);
-	if (pod !== termPod) return; // the cart moved on while the command ran
+	if (pod !== termPod) return;
 	const raw = res.stdout + res.stderr;
 	const body = esc(res.stdout) + (res.stderr ? `<span class="err">${esc(res.stderr)}</span>` : "");
-	out.insertAdjacentHTML(
-		"beforeend",
-		`${body}${raw && !raw.endsWith("\n") ? "\n" : ""}<span class="dim">exit ${res.exitCode}</span>\n`,
-	);
+	out.insertAdjacentHTML("beforeend", `${body}${raw && !raw.endsWith("\n") ? "\n" : ""}<span class="dim">exit ${res.exitCode}</span>\n`);
 	if (argv[0] === "rm" && argv.includes("/tmp/healthy") && res.exitCode === 0) {
 		out.insertAdjacentHTML(
 			"beforeend",
-			`<span class="note">the liveness probe reads that file every 2s · after 2 misses the kubelet restarts this container</span>\n`,
+			`<span class="note">the liveness probe runs cat /tmp/healthy every 2s · after 2 failures the kubelet restarts this container</span>\n`,
 		);
 	}
 	out.scrollTop = out.scrollHeight;
 }
 
 // ==========================================================================
-// the whiteboard — mounted on the wall to the left, and not part of the
-// cluster. It is where the state of it gets read and written: the same
-// apply/scale/load controls the desk used to hold, now pinned to a board.
+// the board on the wall — kubectl, written up where everyone can see it
 // ==========================================================================
 
-function runbookHtml(): string {
+function scenariosHtml(): string {
 	const running = scenarios.find((x) => x.id === scenarioRunning);
 	const status = running
 		? `<div class="rbnow">
@@ -995,72 +785,67 @@ function runbookHtml(): string {
 		.join("");
 	return `
 	<div class="wbsec">
-		<div class="wbtitle">runbook <span class="dim">· press one and watch it play out</span></div>
+		<div class="wbtitle">scenarios <span class="dim">· press one and watch the cluster react</span></div>
 		${status}
 		<div class="rblist">${items}</div>
 	</div>`;
 }
 
-function deploymentsHtml(): string {
+function deploymentHtml(): string {
 	const dep = sim.deployments.get(selDeploy);
 	const replicas = dep?.spec?.replicas ?? 0;
 	const ro = sim.rolloutOf(selDeploy);
 	const strategy = sim.strategyOf(selDeploy);
 	const image = dep?.spec?.template?.spec?.containers?.[0]?.image ?? "—";
 	const roLine = !dep
-		? `<span class="dim">no deployment named ${esc(selDeploy)} · apply a work order</span>`
+		? `<span class="dim">Error from server (NotFound): deployments "${esc(selDeploy)}" not found</span>`
 		: ro && !ro.done
-			? `<span class="warnt">rolling out</span> · ${ro.updated}/${ro.desired} updated · ${ro.available} available`
-			: `<span class="okt">rolled out</span> · ${ro?.available ?? 0}/${ro?.desired ?? 0} available`;
+			? `<span class="warnt">Waiting for rollout to finish:</span> ${ro.updated} of ${ro.desired} updated replicas, ${ro.available} available`
+			: `<span class="okt">successfully rolled out</span> · ${ro?.available ?? 0}/${ro?.desired ?? 0} available`;
 	const images =
 		selDeploy === "web" && dep
 			? `<div class="wbfield"><span class="wbk">image</span><span class="seg3">${WEB_VERSIONS.map(
 					(v) =>
-						`<button class="segb ${v === image ? "on" : ""} ${v.includes("rc") ? "risky" : ""}" type="button" data-act="setimg|${v}" ${v === image ? 'aria-pressed="true"' : ""} title="${v.includes("rc") ? "a broken release candidate: it crashes on start" : `roll web to ${v}`}">${esc(v.split(":")[1])}</button>`,
+						`<button class="segb ${v === image ? "on" : ""} ${v.includes("rc") ? "risky" : ""}" type="button" data-act="setimg|${v}" ${v === image ? 'aria-pressed="true"' : ""} title="${v.includes("rc") ? "a broken release candidate: it exits on start" : `kubectl set image deployment/web web=${v}`}">${esc(v)}</button>`,
 				).join("")}</span></div>`
 			: dep
-				? `<div class="wbfield"><span class="wbk">image</span><span class="wbv">${esc(image)}</span></div>`
+				? `<div class="wbfield"><span class="wbk">image</span><span class="disp">${esc(image)}</span></div>`
 				: "";
 	return `
 	<div class="wbsec">
-		<div class="wbtitle">deployments</div>
-		<div class="wbfield"><span class="wbk">deploy</span><span class="seg3">
+		<div class="wbtitle">deployment/<span class="seg3 inline">
 			<button class="segb ${selDeploy === "web" ? "on" : ""}" type="button" data-act="seldep|web">web</button>
 			<button class="segb ${selDeploy === "api" ? "on" : ""}" type="button" data-act="seldep|api">api</button>
 		</span></div>
 		<div class="wbfield"><span class="wbk">replicas</span>
 			<span class="wbstepper">
-				<button class="wbstep" type="button" data-act="replicas|-1" aria-label="fewer replicas" ${!dep || replicas <= 0 ? "disabled" : ""}>−</button>
-				<b>${replicas}</b>
-				<button class="wbstep" type="button" data-act="replicas|1" aria-label="more replicas" ${!dep || replicas >= 8 ? "disabled" : ""}>+</button>
+				<button class="wbstep" type="button" data-act="replicas|-1" aria-label="scale down" ${!dep || replicas <= 0 ? "disabled" : ""}>−</button>
+				<b class="disp num">${replicas}</b>
+				<button class="wbstep" type="button" data-act="replicas|1" aria-label="scale up" ${!dep || replicas >= 8 ? "disabled" : ""}>+</button>
 			</span>
 		</div>
 		${images}
 		${dep ? `<div class="wbfield"><span class="wbk">strategy</span><span class="seg3">
-			<button class="segb ${strategy === "RollingUpdate" ? "on" : ""}" type="button" data-act="strategy|RollingUpdate" title="replace pods a few at a time: maxSurge 1, maxUnavailable 1">rolling</button>
-			<button class="segb ${strategy === "Recreate" ? "on" : ""}" type="button" data-act="strategy|Recreate" title="stop every old pod before starting any new one">recreate</button>
+			<button class="segb ${strategy === "RollingUpdate" ? "on" : ""}" type="button" data-act="strategy|RollingUpdate" title="maxSurge 1, maxUnavailable 1">RollingUpdate</button>
+			<button class="segb ${strategy === "Recreate" ? "on" : ""}" type="button" data-act="strategy|Recreate" title="delete every old pod before creating any new one">Recreate</button>
 		</span></div>` : ""}
-		<div class="wbstatus">${roLine}</div>
+		<div class="disp wide">${roLine}</div>
 		${dep ? `<div class="wbrow"><button class="wblink" type="button" data-act="roll">kubectl rollout restart</button></div>` : ""}
 	</div>`;
 }
 
-function whiteboardHtml(): string {
-	const orders = presets
+function boardHtml(): string {
+	const files = presets
 		.map((p) => {
-			const titles: Record<string, string> = { p1: "web app", p2: "api only", p3: "full stack" };
-			const lines: Record<string, string> = {
-				p1: "web ×3 · nodeport :31000",
-				p2: "api ×2 · clusterip",
-				p3: "web ×3 · api ×2",
-			};
+			const m = MANIFEST[p.id] ?? { file: p.id, what: "" };
 			const active = p.id === sim.activePreset;
 			return `
 			<button class="wborder ${active ? "active" : ""}" type="button" data-act="card|${p.id}" aria-pressed="${active}">
-				<span class="wbmark">${active ? "●" : "○"}</span>${titles[p.id]} <span class="dim">${lines[p.id]}</span>
+				<span class="wbmark">${active ? "●" : "○"}</span>${m.file} <span class="dim">${m.what}</span>
 			</button>`;
 		})
 		.join("");
+	const file = MANIFEST[sim.activePreset]?.file ?? "stack.yaml";
 
 	const avg = sim.avgLatency();
 	const segs = [0.1, 20, 40, 80, 120].map((threshold, i) => seg(avg > threshold, i >= 3 ? "a" : "g"));
@@ -1072,59 +857,57 @@ function whiteboardHtml(): string {
 			.slice(0, 24)
 			.map((p) => {
 				const st = sim.podUiState(p);
-				const status = p.spec?.nodeName
-					? { ready: "Running", creating: "Starting", crashloop: "CrashLoop", terminating: "Terminating" }[st]
-					: "Pending";
+				const status = podStatus(p);
 				const podName = p.metadata?.name ?? "";
-				const machine = p.spec?.nodeName ? tagOf(podName) : "—";
 				const cls = st === "crashloop" ? "err" : !p.spec?.nodeName || st === "creating" ? "warnt" : st === "terminating" ? "dim" : "";
-				return `<tr class="${cls}"><td>${esc(short(podName))}</td><td>${status}</td><td>${sim.restartsOf(p)}</td><td>${esc(machine)}</td></tr>`;
+				return `<tr class="${cls}" data-sel="${esc(podName)}"><td>${esc(podName)}</td><td>${podReadyCol(p)}</td><td>${esc(status)}</td><td>${sim.restartsOf(p)}</td><td>${esc(p.spec?.nodeName ?? "<none>")}</td></tr>`;
 			})
 			.join("");
 		screen = rows
-			? `<table class="podt"><thead><tr><th>pod</th><th>status</th><th>rst</th><th>machine</th></tr></thead><tbody>${rows}</tbody></table>${
+			? `<table class="podt"><thead><tr><th>NAME</th><th>READY</th><th>STATUS</th><th>RESTARTS</th><th>NODE</th></tr></thead><tbody>${rows}</tbody></table>${
 					sim.pods.size > 24 ? `<div class="dim">… +${sim.pods.size - 24} more</div>` : ""
 				}`
-			: `<span class="dim">no resources found · apply a work order</span>`;
+			: `<span class="dim">No resources found in default namespace.</span>`;
 	} else {
 		const evs = sim.events
 			.slice(0, 30)
 			.map(
 				(e) =>
-					`<li class="${e.type === "Warning" ? "warnev" : ""}"><span class="evr">${esc(e.reason)}</span><span class="evo">${esc(short(e.object ?? ""))}</span><span class="evm">${esc(e.message)}</span></li>`,
+					`<li class="${e.type === "Warning" ? "warnev" : ""}"><span class="evr">${esc(e.reason)}</span><span class="evo">${esc(e.object ?? "")}</span><span class="evm">${esc(e.message)}</span></li>`,
 			)
 			.join("");
-		screen = evs ? `<ul class="evs wide">${evs}</ul>` : `<span class="dim">no events yet</span>`;
+		screen = evs ? `<ul class="evs wide">${evs}</ul>` : `<span class="dim">No events found in default namespace.</span>`;
 	}
 
+	const np = nodePort();
 	return `
 	<div class="wallboard">
 		<div class="wbhead">
-			<span class="wbname">the whiteboard</span>
-			<span class="wbsub">where the cluster's state is read and written</span>
+			<span class="wbname">kubectl</span>
+			<span class="wbsub">context webernetes · namespace default</span>
 		</div>
-		${runbookHtml()}
+		${scenariosHtml()}
 		<div class="wbsec">
-			<div class="wbtitle">work orders <span class="dim">· kubectl apply -f</span></div>
-			<div class="wblist">${orders}</div>
+			<div class="wbtitle">manifests <span class="dim">· kubectl apply -f</span></div>
+			<div class="wblist">${files}</div>
 			<div class="wbactions">
-				<button class="wblink accent" type="button" data-act="apply">apply -f</button>
+				<button class="wblink accent" type="button" data-act="apply">kubectl apply -f ${file}</button>
 				<button class="wblink" type="button" data-act="delete-f">delete -f</button>
 			</div>
 		</div>
-		${deploymentsHtml()}
+		${deploymentHtml()}
 		<div class="wbsec">
-			<div class="wbtitle">load <span class="dim">· in through rtr-0</span></div>
+			<div class="wbtitle">client <span class="dim">· requests to NodePort${np ? ` :${np}` : ""}</span></div>
 			<div class="wbfield"><span class="wbk">rate</span>
 				<span class="wbstepper">
 					<button class="wbstep" type="button" data-act="rps|-1" aria-label="fewer requests per second" ${sim.rps <= 0 ? "disabled" : ""}>−</button>
-					<b>${sim.rps}</b> req/s
+					<b class="disp num">${sim.rps}</b> req/s
 					<button class="wbstep" type="button" data-act="rps|1" aria-label="more requests per second" ${sim.rps >= 20 ? "disabled" : ""}>+</button>
 				</span>
 				<button class="wblink accent" type="button" data-act="burst">burst ×25</button>
 			</div>
-			<div class="wbfield"><span class="wbk">latency</span><div class="hbar">${segs.join("")}</div><span class="wbv">${avg.toFixed(0)}ms</span></div>
-			<div class="wbfield"><span class="wbk">served</span><span class="wbv">${sim.stats.ok} ok · <span class="${sim.stats.err > 0 ? "err" : "dim"}">${sim.stats.err} err</span> · <span class="dim">${eastWest} east-west · last ${esc(lastHitPod === "—" ? "—" : short(lastHitPod))}</span></span></div>
+			<div class="wbfield"><span class="wbk">latency</span><div class="hbar">${segs.join("")}</div><span class="disp">${avg.toFixed(0)}ms</span></div>
+			<div class="wbfield"><span class="wbk">served</span><span class="disp">${sim.stats.ok} 2xx · <span class="${sim.stats.err > 0 ? "err" : "dim"}">${sim.stats.err} errors</span> · <span class="dim">${eastWest} pod→pod · last ${esc(lastHitPod === "—" ? "—" : short(lastHitPod))}</span></span></div>
 		</div>
 		<div class="wbscreen">
 			<div class="wbtabs" role="tablist">
@@ -1137,60 +920,49 @@ function whiteboardHtml(): string {
 }
 
 // ==========================================================================
-// cabling — measured off the DOM, because a lead that misses its port is noise
+// cabling — measured off the DOM, because a cable that misses its port is noise
 //
-// Two kinds of run. A lead that stays inside one rack is dressed out to that
-// rack's vertical manager and back in at the height it is wanted. A lead that
-// leaves goes out to the manager, up to the overhead ladder, along its own
-// tier — one per fabric, so the bundles do not merge — and down the manager of
-// the rack it is going to.
+// A cable that stays inside one rack is dressed out to that rack's vertical
+// manager and back. A cable that leaves goes up to the overhead ladder, along
+// its own tier (one per kind, so the bundles do not merge) and down the
+// manager of the rack it is going to.
 // ==========================================================================
 
-type LeadKind = "net" | "fab" | "mgmt" | "stor" | "wan" | "pw" | "prog";
+type LeadKind = "net" | "fab" | "watch" | "pull" | "ext" | "svc" | "etcd";
 
 interface Lead {
 	key: string;
 	from: string;
 	to: string;
 	kind: LeadKind;
-	/** Cross-rack leads ride the ladder; the rest are dressed inside one rack. */
 	tray?: boolean;
 }
 
-/** Which tier of the ladder each fabric runs on, counting upward from the racks. */
-const TIER: Record<LeadKind, number> = { fab: 0, mgmt: 1, stor: 2, wan: 3, net: 0, pw: 0, prog: 0 };
+const TIER: Record<LeadKind, number> = { fab: 0, watch: 1, pull: 2, ext: 3, net: 0, svc: 0, etcd: 0 };
 
 function leads(): Lead[] {
 	const out: Lead[] = [];
-	// the network rack's own patching: in at the router, through the firewall,
-	// into the core switch, with the name server hanging off it
-	out.push({ key: "wan", from: "demarc-p", to: "rtr-wan", kind: "wan" });
-	out.push({ key: "rtr", from: "rtr-lan", to: "fw-in", kind: "wan" });
-	out.push({ key: "fw", from: "fw-out", to: "core-fw", kind: "wan" });
-	out.push({ key: "dns", from: "dns-p", to: "core-dns", kind: "fab" });
-	// the array is on the fabric like everything else: reads ride the same wires
-	out.push({ key: "stor:0", from: "nas-p0", to: "core-nas0", kind: "stor", tray: true });
-	out.push({ key: "stor:1", from: "nas-p1", to: "core-nas1", kind: "stor", tray: true });
-	// the control plane is on the management network only
-	out.push({ key: "mgmt:cp", from: "cp-mg", to: "mgsw-cp", kind: "mgmt", tray: true });
-
+	out.push({ key: "etcd", from: "etcd-p", to: "api-etcd", kind: "etcd" });
+	out.push({ key: "watch:sch", from: "sch-p", to: "api-sch", kind: "watch" });
+	out.push({ key: "watch:cm", from: "cm-p", to: "api-cm", kind: "watch" });
+	const ingress = sim.ingressNode();
+	if (ingress && sim.services.has("web-svc")) {
+		out.push({ key: "ext", from: "client-p", to: `kp-np-${ingress}`, kind: "ext", tray: true });
+	}
 	nodeNames().forEach((nodeName, idx) => {
 		const powered = sim.isPowered(nodeName);
 		const slots = slotsFor(nodeName);
-		for (let i = 0; i < SERVERS_PER_RACK; i++) {
-			// power is on every machine whether it is running or not — that is the point
-			out.push({ key: `pw:${nodeName}:${i}`, from: `pwr-${nodeName}-${i}`, to: `out-${nodeName}-${i}`, kind: "pw" });
+		for (let i = 0; i < POD_SLOTS; i++) {
 			const name = slots[i];
-			if (!name || !powered) continue;
+			if (!name) continue;
 			out.push({ key: `net:${name}`, from: `nic-${nodeName}-${i}`, to: `tor-${nodeName}-${i}`, kind: "net" });
 		}
+		out.push({ key: `pull:${nodeName}`, from: "reg-p", to: `crt-${nodeName}`, kind: "pull", tray: true });
 		if (powered) {
-			out.push({ key: `fab:${nodeName}`, from: `up-${nodeName}`, to: `core-${idx}`, kind: "fab", tray: true });
-			// both node agents watch the apiserver, and neither is in the data path
-			out.push({ key: `mgmt:${nodeName}`, from: `kl-mg-${nodeName}`, to: `mgsw-${idx}`, kind: "mgmt", tray: true });
-			out.push({ key: `mgmt:kp:${nodeName}`, from: `kp-mg-${nodeName}`, to: `mgsw-kp-${idx}`, kind: "mgmt", tray: true });
-			// kube-proxy programs the bridge; it does not forward through it
-			out.push({ key: `prog:${nodeName}`, from: `kp-prog-${nodeName}`, to: `br-${nodeName}`, kind: "prog" });
+			out.push({ key: `fab:${nodeName}`, from: `up-${nodeName}`, to: `pn-${idx}`, kind: "fab", tray: true });
+			out.push({ key: `watch:kl:${nodeName}`, from: `kl-mg-${nodeName}`, to: `api-kl-${idx}`, kind: "watch", tray: true });
+			out.push({ key: `watch:kp:${nodeName}`, from: `kp-mg-${nodeName}`, to: `api-kp-${idx}`, kind: "watch", tray: true });
+			out.push({ key: `svc:${nodeName}`, from: `kp-out-${nodeName}`, to: `br-${nodeName}`, kind: "svc" });
 		}
 	});
 	return out;
@@ -1234,13 +1006,19 @@ function drawCables(): void {
 		const el = document.getElementById(id);
 		return el ? rel(el) : null;
 	};
-	/** The vertical manager belonging to whatever rack this port is bolted into. */
+	/** The vertical manager of the rack this port is in; a wall plate's run is its own right edge. */
 	const mgrOf = (id: string): number | null => {
-		const holder = document.getElementById(id)?.closest(".rack, .demarc");
-		const m = holder?.querySelector(".rkmgr") ?? holder;
-		return m ? rel(m).x : null;
+		const el = document.getElementById(id);
+		const rack = el?.closest(".rack");
+		if (rack) {
+			const m = rack.querySelector(".rkmgr");
+			return m ? rel(m).x : rel(rack).x;
+		}
+		const plate = el?.closest(".demarc");
+		if (!plate) return null;
+		const b = plate.getBoundingClientRect();
+		return b.right - r.left + 10;
 	};
-	// the overhead ladder: one tier per fabric, in the clear space above the racks
 	const firstRack = root.querySelector(".rack");
 	const ladderBase = firstRack ? firstRack.getBoundingClientRect().top - r.top - 12 : 14;
 
@@ -1256,52 +1034,41 @@ function drawCables(): void {
 			const y = ladderBase - TIER[l.kind] * 9;
 			d = dressed([a, { x: mxA, y: a.y }, { x: mxA, y }, { x: mxB, y }, { x: mxB, y: b.y }, b]);
 		} else if (mxA !== null) {
-			// short slack lead through the manager, with the sag a cable actually has
 			const drop = 6 + Math.abs(a.y - b.y) * 0.12;
 			d = `M${a.x.toFixed(1)} ${a.y.toFixed(1)} C ${mxA.toFixed(1)} ${(a.y + drop).toFixed(1)}, ${mxA.toFixed(1)} ${(b.y + drop).toFixed(1)}, ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
 		} else {
 			d = dressed([a, b]);
 		}
-		const lit = selMachine ? litFor(l.key) : false;
+		const lit = selPod ? litFor(l.key) : false;
 		frag.push(`<path class="lead ${l.kind} ${lit ? "lit" : ""}" data-lead="${l.key}" d="${d}"/>`);
 	}
 	svg.innerHTML = frag.join("");
-	svg.classList.toggle("focus", selMachine !== null);
+	svg.classList.toggle("focus", selPod !== null);
 	svg.querySelectorAll<SVGPathElement>("path[data-lead]").forEach((el) => {
 		pathByKey.set(el.getAttribute("data-lead")!, el);
 	});
 }
 
-/** The leads the machine under the crash cart depends on, and nothing else. */
+/** The cables the inspected pod depends on, and nothing else. */
 function litFor(key: string): boolean {
-	if (!selMachine) return false;
-	const [nodeName, slotStr] = selMachine.split("|");
-	const slot = Number(slotStr);
-	const podName = slotsFor(nodeName)[slot];
-	if (key === `pw:${nodeName}:${slot}`) return true;
-	if (key === `mgmt:${nodeName}` || key === `mgmt:kp:${nodeName}`) return true;
-	if (!podName) return false;
-	return (
-		key === `net:${podName}` ||
-		key === `fab:${nodeName}` ||
-		key === `prog:${nodeName}` ||
-		key === "fw" ||
-		key === "rtr" ||
-		key === "wan"
-	);
+	if (!selPod) return false;
+	const node = sim.pods.get(selPod)?.spec?.nodeName;
+	if (!node) return false;
+	if (key === `net:${selPod}` || key === `fab:${node}` || key === `svc:${node}`) return true;
+	if (key === `watch:kl:${node}` || key === `pull:${node}`) return true;
+	return key === "ext" && selPod.startsWith("web");
 }
 
 // ==========================================================================
-// pulses — a request, followed through every box it actually passes through
+// requests — followed through every component they actually pass through
 // ==========================================================================
 
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
- * One dot, along one lead. `reverse` runs it against the direction it was drawn.
- * The lead is looked up by key on every frame rather than held: the room
- * re-renders while a packet is still crossing it, and a packet should not be
- * cancelled just because the cable it is on was redrawn under it.
+ * One dot, along one cable. `reverse` runs it against the direction it was
+ * drawn. The cable is looked up by key every frame: the room re-renders while
+ * a request is still crossing it.
  */
 function spawnPulse(key: string, reverse: boolean, delayMs: number, color: string, dur = 150): void {
 	if (reduceMotion || !pulsesEnabled) return;
@@ -1332,7 +1099,6 @@ function spawnPulse(key: string, reverse: boolean, delayMs: number, color: strin
 	}, delayMs);
 }
 
-/** A packet down a series of leads, one hop after the other. Returns the end time. */
 function pulseChain(hops: Array<[string, boolean]>, startMs: number, color: string, hop = 150): number {
 	let t = startMs;
 	for (const [key, reverse] of hops) {
@@ -1349,7 +1115,7 @@ function flash(id: string, ms = 220): void {
 	window.setTimeout(() => el.classList.remove("hot"), ms);
 }
 
-/** A packet from outside: white. One pod calling another: amber. */
+/** From the client: white. One pod calling another: amber. */
 const NORTH_SOUTH = "#ffffff";
 const EAST_WEST = "#ffd79a";
 
@@ -1365,41 +1131,40 @@ function onPulse(info: PulseInfo): void {
 }
 
 /**
- * In off the street: through the router, past the firewall, across the fabric,
- * down the rack it landed in, and into the machine that answered.
+ * From the client: onto the NodePort, through kube-proxy's rules into cni0,
+ * across the pod network if the chosen endpoint is on another node, and into
+ * the pod that answered.
  */
 function northSouthHops(info: PulseInfo): Array<[string, boolean]> {
 	lastHitPod = info.podName!;
-	const node = info.nodeName ?? sim.pods.get(info.podName!)?.spec?.nodeName;
-	const podNode = machineOf(info.podName!)?.node;
+	const node = info.nodeName ?? sim.ingressNode();
+	const podNode = slotOf(info.podName!)?.node;
 	if (!node) return [];
+	flash(`kp-lamp-${node}`, 260);
 	const hops: Array<[string, boolean]> = [
-		["wan", false],
-		["rtr", false],
-		["fw", false],
-		[`fab:${node}`, true],
+		["ext", false],
+		[`svc:${node}`, false],
 	];
-	// kube-proxy may send it on to a pod in a different rack, which is the whole
-	// reason the fabric is drawn: that hop is a real one across the room.
-	if (podNode && podNode !== node) hops.push([`fab:${podNode}`, false]);
+	if (podNode && podNode !== node) {
+		hops.push([`fab:${node}`, false]);
+		hops.push([`fab:${podNode}`, true]);
+	}
 	hops.push([`net:${info.podName}`, true]);
 	return hops;
 }
 
 /**
- * East-west: one pod calling another through a Service. It never goes near the
- * router or the firewall — it leaves the calling machine, hits its own rack's
- * bridge, and if the pod that answers is in another rack it crosses the fabric
- * to get there. Two pods on the same node never leave the bridge at all, which
- * is the cheapest hop in Kubernetes and looks it.
+ * Pod to pod through a Service. It never leaves the cluster: out of the calling
+ * pod into its node's cni0, across the pod network only if the endpoint is on
+ * another node. Two pods on the same node never leave the bridge.
  */
 function eastWestHops(info: PulseInfo): Array<[string, boolean]> {
 	eastWest++;
 	const from = info.fromPodName!;
-	const fromNode = machineOf(from)?.node;
-	const toNode = machineOf(info.podName!)?.node;
+	const fromNode = slotOf(from)?.node;
+	const toNode = slotOf(info.podName!)?.node;
 	if (!fromNode || !toNode) return [];
-	// the rule that picked the endpoint is programmed on the calling pod's machine
+	// the rule that picked the endpoint is programmed on the calling pod's node
 	flash(`kp-lamp-${fromNode}`, 260);
 	const hops: Array<[string, boolean]> = [[`net:${from}`, false]];
 	if (fromNode !== toNode) {
@@ -1410,28 +1175,11 @@ function eastWestHops(info: PulseInfo): Array<[string, boolean]> {
 	return hops;
 }
 
-/** A machine reading its image off the array, across the fabric that serves it. */
+/** containerd pulling an image from the registry. */
 function pulsePulls(): void {
-	for (const pod of pullingPods()) {
-		const name = pod.metadata?.name;
-		const node = pod.spec?.nodeName;
-		if (!name || !node || !pathByKey.has(`net:${name}`)) continue;
-		pulseChain(
-			[
-				["stor:0", false],
-				[`fab:${node}`, false],
-				[`net:${name}`, false],
-			],
-			0,
-			"#7089a0",
-			170,
-		);
-	}
+	const nodes = new Set(pullingPods().map((p) => p.spec?.nodeName).filter((n): n is string => !!n));
+	for (const node of nodes) pulseChain([[`pull:${node}`, false]], 0, "#7089a0", 420);
 }
-
-// ==========================================================================
-// render loop
-// ==========================================================================
 
 // ==========================================================================
 // the jump strip — the row is far wider than any screen, a phone most of all
@@ -1439,17 +1187,17 @@ function pulsePulls(): void {
 
 function jumpTargets(): Array<{ key: string; label: string }> {
 	return [
-		{ key: "net", label: "network" },
-		{ key: "cp", label: "control" },
+		{ key: "out", label: "client · registry" },
+		{ key: "cp", label: "control plane" },
+		{ key: "net", label: "cluster network" },
 		...nodeNames().map((n) => ({ key: n, label: n })),
-		{ key: "nas", label: "array" },
 	];
 }
 
 function jumpEl(key: string): HTMLElement | null {
-	if (key === "net") return document.querySelector(".netrack");
+	if (key === "out") return document.querySelector(".outcol");
 	if (key === "cp") return document.querySelector(".cprack");
-	if (key === "nas") return document.querySelector(".nasrack");
+	if (key === "net") return document.querySelector(".netrack");
 	return document.querySelector(`.rack[data-node="${CSS.escape(key)}"]`);
 }
 
@@ -1468,7 +1216,9 @@ function scrollToRack(key: string): void {
 	const el = jumpEl(key);
 	const sc = document.querySelector<HTMLElement>(".hallscroll");
 	if (!el || !sc) return;
-	const left = el.offsetLeft - Math.max(0, (sc.clientWidth - el.offsetWidth) / 2);
+	const sr = sc.getBoundingClientRect();
+	const er = el.getBoundingClientRect();
+	const left = sc.scrollLeft + er.left - sr.left - Math.max(0, (sc.clientWidth - er.width) / 2);
 	sc.scrollTo({ left, behavior: reduceMotion ? "auto" : "smooth" });
 }
 
@@ -1476,13 +1226,15 @@ function scrollToRack(key: string): void {
 function updateJumpActive(): void {
 	const sc = document.querySelector<HTMLElement>(".hallscroll");
 	if (!sc) return;
-	const mid = sc.scrollLeft + sc.clientWidth / 2;
+	const sr = sc.getBoundingClientRect();
+	const mid = sr.left + sc.clientWidth / 2;
 	let best = "";
 	let bestD = Infinity;
 	for (const t of jumpTargets()) {
 		const el = jumpEl(t.key);
 		if (!el) continue;
-		const d = Math.abs(el.offsetLeft + el.offsetWidth / 2 - mid);
+		const b = el.getBoundingClientRect();
+		const d = Math.abs(b.left + b.width / 2 - mid);
 		if (d < bestD) {
 			bestD = d;
 			best = t.key;
@@ -1501,45 +1253,50 @@ function setView(next: "room" | "board"): void {
 	document.querySelectorAll<HTMLElement>(".mobtab").forEach((b) => {
 		b.setAttribute("aria-pressed", String(b.dataset.act === `view|${next}`));
 	});
-	// the room was display:none while hidden, so every lead has to be measured again
-	if (next === "room") requestAnimationFrame(() => {
-		drawCables();
-		updateJumpActive();
-	});
+	// the room was display:none while hidden, so every cable has to be measured again
+	if (next === "room")
+		requestAnimationFrame(() => {
+			drawCables();
+			updateJumpActive();
+		});
 }
+
+// ==========================================================================
+// render loop
+// ==========================================================================
 
 function render(): void {
 	if (sim.nodes.size === 0) return;
-	$("wall").innerHTML = whiteboardHtml();
+	$("wall").innerHTML = boardHtml();
 	$("statusbar").innerHTML = statusBarHtml();
 	$("dcrow").innerHTML =
-		demarcHtml() +
-		networkRackHtml() +
-		controlRackHtml() +
-		nodeNames().map((n, i) => rackHtml(n, i)).join("") +
-		nasHtml();
+		outsideHtml() +
+		`<div class="cluster"><span class="clusterlab">cluster</span>` +
+		controlPlaneHtml() +
+		clusterNetworkHtml() +
+		nodeNames().map((n) => nodeRackHtml(n)).join("") +
+		`</div>`;
 	$("dcrow").classList.toggle("frozen", sim.frozen);
 	const jh = jumpHtml();
 	if (jh !== lastJumpHtml) {
 		$("jump").innerHTML = jh;
 		lastJumpHtml = jh;
 	}
-	if (selMachine) {
-		$("cart").innerHTML = crashCartHtml();
+	if (selPod) {
+		$("cart").innerHTML = inspectorHtml();
 		syncTerminal();
 	}
 	syncModals();
 	requestAnimationFrame(drawCables);
 }
 
-/** Shows/hides the crash-cart and info modals, and the shared backdrop behind them. */
 function syncModals(): void {
-	const cartOpen = !!selMachine;
-	$("cartModal").hidden = !cartOpen;
+	const podOpen = !!selPod;
+	$("cartModal").hidden = !podOpen;
 	$("infoModal").hidden = !infoOpen;
 	$("aboutModal").hidden = !aboutOpen;
-	$("modalBackdrop").hidden = !(cartOpen || infoOpen || aboutOpen);
-	if (!cartOpen) termPod = null;
+	$("modalBackdrop").hidden = !(podOpen || infoOpen || aboutOpen);
+	if (!podOpen) termPod = null;
 	$("infobtn").setAttribute("aria-expanded", String(infoOpen));
 	$("aboutbtn").setAttribute("aria-expanded", String(aboutOpen));
 }
@@ -1556,12 +1313,8 @@ function scheduleRender(): void {
 }
 
 // ==========================================================================
-// interactions
-// ==========================================================================
-
-// ==========================================================================
-// the runbook — each entry is a list of steps calling the same Sim methods the
-// whiteboard's own controls call; nothing here is a scenario-only API
+// scenarios — each is a list of steps calling the same Sim methods the board's
+// own controls call; nothing here is a scenario-only API
 // ==========================================================================
 
 function scenarioSleep(ms: number): Promise<void> {
@@ -1582,8 +1335,8 @@ function stopScenario(): void {
 	scenarioRunning = null;
 	scenarioStepLabel = "";
 	scheduleRender();
-	// an interruption must not leave its half-finished effects (a dark rack, a
-	// broken image) as hidden state for whatever the user does next
+	// an interruption must not leave its half-finished effects (a stopped node,
+	// a broken image) as hidden state for whatever the user does next
 	if (interrupted?.restore) {
 		void Promise.resolve()
 			.then(() => interrupted.restore!(sim))
@@ -1641,18 +1394,16 @@ function handleAction(act: string): void {
 		case "cordon": void sim.setCordon(a, !sim.isCordoned(a)); break;
 		case "drain": void sim.drainNode(a); break;
 		case "power": void sim.setNodePower(a, !sim.isPowered(a)); break;
-		// pressing the button on the bezel: a shutdown, or a boot
-		case "halt": void sim.killPod(a); break;
-		case "boot": if (a && b) void sim.bindPod(b, a); break;
+		case "delete-pod": void sim.killPod(a); break;
+		case "bind": if (a && b) void sim.bindPod(b, a); break;
 		case "burst": sim.burst(); break;
-		case "deselect": selMachine = null; render(); break;
 		case "replicas": {
 			const cur = sim.deployments.get(selDeploy)?.spec?.replicas ?? 0;
 			void sim.setReplicas(selDeploy, Math.max(0, Math.min(8, cur + Number(a))));
 			break;
 		}
 		case "rps": sim.setRps(Math.max(0, sim.rps + Number(a))); break;
-		case "close-modals": selMachine = null; infoOpen = false; aboutOpen = false; render(); break;
+		case "close-modals": selPod = null; infoOpen = false; aboutOpen = false; render(); break;
 		case "pulses": pulsesEnabled = !pulsesEnabled; scheduleRender(); break;
 	}
 }
@@ -1668,10 +1419,12 @@ function initRoom(simulator: Sim): void {
 			handleAction(act.dataset.act);
 			return;
 		}
-		// clicking the machine itself wheels the crash cart to it
-		const machine = target.closest<HTMLElement>("[data-sel]");
-		if (machine?.dataset.sel) {
-			selMachine = selMachine === machine.dataset.sel ? null : machine.dataset.sel;
+		// clicking a pod (in a rack, or a row of get pods) opens the inspector on it
+		const pod = target.closest<HTMLElement>("[data-sel]");
+		if (pod?.dataset.sel) {
+			selPod = selPod === pod.dataset.sel ? null : pod.dataset.sel;
+			infoOpen = false;
+			aboutOpen = false;
 			render();
 		}
 	});
@@ -1685,20 +1438,19 @@ function initRoom(simulator: Sim): void {
 	$("infobtn").addEventListener("click", () => {
 		infoOpen = !infoOpen;
 		aboutOpen = false;
-		selMachine = null;
+		selPod = null;
 		render();
 	});
 	$("aboutbtn").addEventListener("click", () => {
 		aboutOpen = !aboutOpen;
 		infoOpen = false;
-		selMachine = null;
+		selPod = null;
 		render();
 	});
 	document.addEventListener("keydown", (e) => {
-		if (e.key === "Escape" && (selMachine || infoOpen || aboutOpen)) handleAction("close-modals");
+		if (e.key === "Escape" && (selPod || infoOpen || aboutOpen)) handleAction("close-modals");
 	});
 	window.addEventListener("resize", () => requestAnimationFrame(drawCables));
-	// a lead measured before the row is scrolled is a lead in the wrong place
 	document.querySelector(".hallscroll")?.addEventListener("scroll", () =>
 		requestAnimationFrame(() => {
 			drawCables();
@@ -1707,11 +1459,10 @@ function initRoom(simulator: Sim): void {
 	);
 	setView(view);
 	if (document.fonts) void document.fonts.ready.then(() => requestAnimationFrame(drawCables));
-	// booting machines tick their own progress; keep the room moving while they do
+	// pods coming up tick their own progress; keep the room moving while they do
 	window.setInterval(() => {
 		if ([...sim.pods.values()].some((p) => sim.podUiState(p) !== "ready")) scheduleRender();
 	}, 500);
-	// and while one is reading its image, show the reads crossing the fabric
 	window.setInterval(pulsePulls, 700);
 }
 
@@ -1719,8 +1470,8 @@ async function main(): Promise<void> {
 	const simulator = new Sim();
 	initRoom(simulator);
 	await simulator.boot();
-	// Start with the full stack racked, and only open the front door once the
-	// web tier can answer — otherwise the first second is all errors.
+	// Start with the full stack, and only start the client once the web tier
+	// can answer — otherwise the first second is all errors.
 	await simulator.applyPreset("p3");
 	await simulator.waitForEndpoints("web-svc");
 	simulator.setRps(2);

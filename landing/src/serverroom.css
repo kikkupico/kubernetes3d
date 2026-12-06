@@ -1,5 +1,6 @@
 /* ==========================================================================
-   the server room — a rack is a node, a server is a pod
+   the server room — a live cluster, illustrated: a rack is drawn per node,
+   and the units in it are that node's components and pods
 
    The material is the machine's own (style.css): graphite, one Braun accent,
    engraved legends, amber screens. What is new here is the vocabulary of a
@@ -55,7 +56,7 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
 /* a rack has a real minimum height (ten 1U bays plus its switch and pdu);
    below that the row scrolls vertically instead of crushing the hardware */
 .hallscroll{flex:1;min-height:0;overflow-x:auto;overflow-y:auto;}
-.floorplate{position:relative;min-width:2640px;min-height:100%;display:flex;flex-direction:column;}
+.floorplate{position:relative;width:max-content;min-width:100%;min-height:100%;display:flex;flex-direction:column;}
 .booting{padding:70px 0;text-align:center;font-family:var(--mono);
   font-size:12px;letter-spacing:.14em;color:var(--ink-dim);}
 
@@ -67,7 +68,7 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
    rest. It stays mostly text: a marker checklist and underlined words to
    press, not the room's own beveled hardware.
    ========================================================================== */
-.wall{width:360px;flex:none;overflow-y:auto;scrollbar-width:thin;}
+.wall{width:384px;flex:none;overflow-y:auto;scrollbar-width:thin;}
 .wallboard{position:relative;min-height:100%;display:flex;flex-direction:column;gap:14px;
   padding:20px 18px 16px;border-radius:8px;color:#26241f;
   background:linear-gradient(180deg,#ece7da,#dfd9c9);
@@ -80,7 +81,9 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
 .wallboard::before{left:9px;} .wallboard::after{right:9px;}
 
 .wbhead{flex:none;display:flex;flex-direction:column;gap:2px;padding:0 4px;}
-.wbname{font-size:16px;font-weight:600;color:#1d1b15;}
+.wbname{font-family:var(--mono);font-size:17px;font-weight:600;color:#1d1b15;}
+.wbtitle .seg3.inline{display:inline-flex;vertical-align:middle;margin-left:2px;}
+.wbtitle .seg3.inline .segb{padding:1px 8px;text-transform:none;letter-spacing:0;font-size:11.5px;}
 .wbsub{font-size:12px;color:#6b6553;}
 
 /* ---------- a section of the board ---------- */
@@ -164,7 +167,9 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
   font-family:var(--mono);font-size:12px;color:#6b6553;background:rgba(0,0,0,.06);}
 .wbtab.on{background:var(--screen-bg);color:var(--screen-ink);}
 .wallboard .biglcd.wbtable{flex:1;min-height:140px;border-top-left-radius:0;}
-.podt{width:100%;border-collapse:collapse;font-size:11.5px;}
+.podt{width:100%;border-collapse:collapse;font-size:10.5px;}
+.podt tbody tr{cursor:pointer;}
+.podt tbody tr:hover td{background:rgba(255,255,255,.04);}
 .podt th{text-align:left;font-weight:500;color:var(--screen-dim);padding:0 6px 4px 0;
   border-bottom:1px solid rgba(255,255,255,.08);}
 .podt td{padding:2px 6px 2px 0;white-space:nowrap;}
@@ -208,7 +213,16 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
 .sbsw .lbl b.off{color:var(--warn);}
 
 /* ---------- the row, with the cable layer over it ---------- */
-.dcrow{position:relative;display:flex;gap:24px;align-items:stretch;flex:1;min-height:880px;padding:66px 0 26px;}
+.dcrow{position:relative;display:flex;gap:28px;align-items:stretch;flex:1;min-height:900px;padding:66px 12px 26px 0;}
+/* the cluster boundary: everything inside the dashed line is the cluster */
+.cluster{position:relative;display:flex;gap:24px;align-items:stretch;padding:30px 18px 16px;
+  border-radius:10px;border:1.5px dashed rgba(232,105,42,.32);}
+.clusterlab{position:absolute;left:16px;top:8px;font-size:10.5px;font-weight:600;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--accent);}
+/* outside the cluster: the client and the registry are wall plates, not racks */
+.outcol{width:200px;flex:none;display:flex;flex-direction:column;gap:22px;padding-top:30px;position:relative;}
+.outlab{position:absolute;left:2px;top:8px;font-size:10.5px;font-weight:600;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-mute);}
 .dcrow.frozen{filter:saturate(.5) brightness(.86);}
 .rowcab{position:absolute;left:0;top:0;pointer-events:none;z-index:5;overflow:visible;}
 /* packets live on their own layer, so redrawing the cables never wipes one
@@ -217,12 +231,11 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
 .rowcab .lead{fill:none;stroke-linecap:round;stroke-linejoin:round;}
 .rowcab .lead.net{stroke:var(--ok);stroke-width:1.6;opacity:.85;}
 .rowcab .lead.fab{stroke:var(--ok);stroke-width:2.4;opacity:.7;}
-.rowcab .lead.mgmt{stroke:var(--accent);stroke-width:1.8;opacity:.8;}
-.rowcab .lead.stor{stroke:var(--steel);stroke-width:2.2;opacity:.8;}
-.rowcab .lead.wan{stroke:#b9b4a9;stroke-width:2.4;opacity:.7;}
-.rowcab .lead.pw{stroke:#4a453e;stroke-width:1;opacity:.75;}
-/* a lead that programs rather than carries: dashed, because no packet uses it */
-.rowcab .lead.prog{stroke:#6f6b62;stroke-width:1.2;stroke-dasharray:3 4;opacity:.8;}
+.rowcab .lead.watch{stroke:var(--accent);stroke-width:1.8;opacity:.8;}
+.rowcab .lead.pull{stroke:var(--steel);stroke-width:2.2;opacity:.75;}
+.rowcab .lead.ext{stroke:#d6d1c7;stroke-width:2.4;opacity:.75;}
+.rowcab .lead.svc{stroke:#9fd3ad;stroke-width:1.6;opacity:.85;}
+.rowcab .lead.etcd{stroke:var(--steel);stroke-width:2;opacity:.85;}
 .rowpulse .pulsedot{filter:drop-shadow(0 0 4px rgba(255,255,255,.7));}
 /* the crash cart is parked: only the leads that machine depends on stay lit */
 .rowcab.focus .lead{opacity:.13;}
@@ -234,11 +247,10 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
 .cablekey span{display:flex;align-items:center;gap:7px;}
 .cablekey .k{width:20px;height:2px;flex:none;border-radius:2px;background:var(--ok);}
 .cablekey .k.fab{background:var(--ok);height:3px;}
-.cablekey .k.mgmt{background:var(--accent);}
-.cablekey .k.stor{background:var(--steel);}
-.cablekey .k.wan{background:#b9b4a9;}
-.cablekey .k.pw{background:#6a6359;}
-.cablekey .k.prog{background:none;border-top:1.5px dashed #6f6b62;height:0;}
+.cablekey .k.watch{background:var(--accent);}
+.cablekey .k.pull{background:var(--steel);}
+.cablekey .k.ext{background:#d6d1c7;}
+.cablekey .k.svc{background:#9fd3ad;}
 .cablekey .pk{gap:5px;}
 .cablekey .dot{width:6px;height:6px;border-radius:50%;flex:none;margin-left:9px;background:#fff;}
 .cablekey .pk .dot:first-child{margin-left:0;}
@@ -251,16 +263,16 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
 /* the row stretches every rack to the room's full height; the unit rows
    (not the tor switch, the pdu, or the disk shelf) absorb the difference,
    so a taller room reads as more headroom around the same hardware */
-.rack{width:352px;flex:none;position:relative;z-index:1;
+.rack{width:388px;flex:none;position:relative;z-index:1;
   display:flex;flex-direction:column;}
-.rack.cprack{width:310px;}
+.rack.cprack{width:352px;}
 .rack.cprack .rknm{color:var(--accent);}
 .rack.dark{opacity:.55;}
 .rack.cordoned .rkbody{box-shadow:inset 0 0 0 1px rgba(210,154,61,.35),
   inset 0 1px 0 rgba(255,255,255,.05), 0 14px 26px rgba(0,0,0,.45);}
 
 .rkhead{display:flex;align-items:baseline;gap:10px;padding:0 2px 7px;}
-.rknm{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;color:var(--ink);}
+.rknm{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;color:var(--ink);white-space:nowrap;}
 .rkz{font-family:var(--mono);font-size:11px;letter-spacing:.04em;
   color:var(--ink-mute);margin-left:auto;white-space:nowrap;}
 
@@ -335,6 +347,32 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
 /* a failed box gets its identify lamp lit, which is how you find it in a row */
 .srv.fault{box-shadow:inset 0 0 0 1px rgba(204,85,57,.55), 0 1px 2px rgba(0,0,0,.4);}
 
+/* ---------- a pod: lamps, its name and kubectl status, one veth port ---------- */
+.srv.pod::before{inset:3px 20px 3px 26px;opacity:.28;}
+.srv.pod .srvface{padding-left:2px;}
+.srv .simg .pst.up{color:var(--ok);}
+.srv .simg .pst.boot,.srv .simg .pst.halt{color:var(--warn);}
+.srv .simg .pst.fault{color:#f0907a;font-weight:600;}
+.srv.halt{opacity:.7;}
+.srv.pod.up .pt.nic{background:#2c3a30;box-shadow:inset 0 0 0 1px var(--ok);}
+
+/* ---------- unused rack space: blanking panel, nothing written on it ---------- */
+.srv.blank{justify-content:center;padding:0 8px;
+  background:repeating-linear-gradient(90deg,#211f1c 0 6px,#1d1b18 6px 7px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.04), inset 0 -1px 0 rgba(0,0,0,.35);}
+.srv.blank::before{display:none;}
+.blanknote{font-family:var(--mono);font-size:11px;color:var(--ink-mute);}
+.bindbtn{appearance:none;cursor:pointer;border:1px dashed rgba(224,164,70,.6);background:rgba(224,164,70,.08);
+  color:#f2c27a;border-radius:3px;padding:4px 10px;font-family:var(--mono);font-size:11px;
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.bindbtn:hover{background:rgba(224,164,70,.18);border-style:solid;}
+
+/* ---------- status pills: the words kubectl prints, lit ---------- */
+.npill{display:inline-block;font-family:var(--mono);font-size:10.5px;font-weight:500;line-height:1.5;
+  padding:0 7px;border-radius:9px;background:#2c3a30;color:#9fd3ad;letter-spacing:0;text-transform:none;vertical-align:1px;}
+.npill.warn{background:#3a3222;color:#f2c27a;}
+.npill.steel{background:#26313a;color:#a9c0d4;}
+
 /* ---------- the power button, which is the whole of scheduling here ---------- */
 .pbtn{appearance:none;border:0;cursor:pointer;flex:none;width:22px;height:22px;
   border-radius:50%;position:relative;z-index:1;font-size:11px;line-height:1;
@@ -371,12 +409,16 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
 .brsub{font-family:var(--mono);font-size:10px;color:var(--ink-mute);white-space:nowrap;}
 .progport{width:9px;height:9px;border-radius:50%;flex:none;background:#1d1b18;
   box-shadow:inset 0 0 0 1px #6f6b62;}
-.srv.appl.kp,.srv.appl.kl{background:linear-gradient(180deg,#302d29,#252320);}
+.srv.appl.kp,.srv.appl.kl,.srv.appl.ctr,.srv.appl.cpc{background:linear-gradient(180deg,#302d29,#252320);}
+.srv.appl.ctr.up .lamps .st{background:var(--steel);}
+.srv.appl.ctr.boot .lamps .st{background:var(--steel);animation:blink .7s steps(1,end) infinite;}
+.srv.appl.cpc.boot .lamps .st{background:var(--warn);animation:blink 1.15s steps(1,end) infinite;}
+.srv.appl.etcd.up .lamps .st{background:var(--steel);}
 .srv.appl.kp::before,.srv.appl.kl::before{inset:3px 52px 3px 8px;opacity:.3;}
 .srv.appl.kp.up .lamps .st{background:var(--steel);}
 .srv.appl.kl.up .lamps .st{background:var(--ok);animation:blink 2s steps(1,end) infinite;}
 .srv.appl.kl.boot .lamps .st{background:var(--warn);}
-.rack.dark .srv.appl.kp,.rack.dark .srv.appl.kl{background:linear-gradient(180deg,#262421,#1e1c19);}
+.rack.dark .srv.appl.kp,.rack.dark .srv.appl.kl,.rack.dark .srv.appl.ctr{background:linear-gradient(180deg,#262421,#1e1c19);}
 
 /* ---------- top of rack, and the pdu at the bottom ---------- */
 /* fixed fixtures, not units — they never share in the row's stretch or
@@ -412,7 +454,7 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
    management switch that carries kubelet↔apiserver and nothing else.
    ========================================================================== */
 .rack.netrack{width:452px;}
-.rack.netrack .rknm{color:var(--accent);}
+.rack.netrack .rknm{color:var(--ink);}
 .rack.nasrack{width:350px;}
 .rack.nasrack .rknm{color:var(--steel);}
 
@@ -489,13 +531,15 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
 /* ---------- the demarc: where the building's wiring stops ---------- */
 /* the demarc is a wall plate, not a rack — it stays its own short height
    even though the row around it now stretches floor to ceiling */
-.demarc{width:168px;flex:none;align-self:flex-start;position:relative;z-index:1;}
+.demarc{width:100%;flex:none;position:relative;z-index:1;}
 .dmbody{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:9px;
-  padding:14px 12px;border-radius:2px;background:#161412;min-height:200px;
+  padding:14px 12px;border-radius:2px;background:#161412;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 14px 26px rgba(0,0,0,.45);}
 .dmlab{font-size:10px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-mute);}
 .dmnote{font-size:12px;line-height:1.5;color:var(--ink-dim);}
 .dmnote.dim{color:var(--ink-mute);font-size:11.5px;}
+.dmnote.mono{font-family:var(--mono);font-size:11.5px;color:var(--ink-line);overflow-wrap:anywhere;}
+.demarc .exports{width:100%;}
 .dmwall{width:100%;height:34px;border-radius:1px;background:#1d1b18;
   background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.04) 0 1px,transparent 1px 9px);
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.04);}
@@ -521,6 +565,8 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
 .kv .st-up{color:var(--ok);} .kv .st-fault{color:#f0907a;} .kv .st-boot,.kv .st-halt{color:#f2c27a;}
 .evhd{margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,.07);color:var(--screen-dim);}
 .cscreen .evs{margin-top:4px;}
+.cscreen .evs li{display:block;}
+.cscreen .evs .evr{margin-right:8px;}
 .cartnote{width:330px;flex:none;display:flex;flex-direction:column;}
 .cnhd{font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;
   color:var(--ink-mute);margin-bottom:9px;}
@@ -532,6 +578,9 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
 .dep.stor i{background:var(--steel);}
 .dep.prog i{background:none;border-top:1.5px dashed #8a857b;height:0;}
 .dep.ew i{background:#ffd79a;}
+.dep.svc i{background:#9fd3ad;}
+.chain{font-family:var(--mono);font-size:12px;line-height:1.7;color:var(--ink-line);}
+.cscreen .err{color:#f0907a;}
 .dep.off{color:var(--ink-faint);}
 .dep.off i{background:#3a3631;}
 
@@ -640,10 +689,11 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
 
   /* the row: rack-by-rack, snapping, with room left under the last one */
   .hallscroll{scroll-snap-type:x proximity;overscroll-behavior-x:contain;}
-  .rack,.demarc{scroll-snap-align:center;}
-  .rack{width:min(352px,calc(100vw - 40px));}
+  .rack,.outcol{scroll-snap-align:center;}
+  .rack{width:min(388px,calc(100vw - 40px));}
   .rack.netrack{width:min(452px,calc(100vw - 30px));}
   .dcrow{gap:16px;padding:50px 12px 20px;}
+  .cluster{gap:16px;padding:30px 12px 14px;}
   .floorplate{min-width:0;width:max-content;}
   .jump{padding-bottom:8px;}
 
@@ -686,3 +736,60 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
   .mobtabs{padding-top:4px;padding-bottom:max(4px,env(safe-area-inset-bottom));}
   .mobtab{padding:6px 8px;font-size:13px;}
 }
+
+/* ==========================================================================
+   printed vs lit
+
+   The rule: what never changes is printed on the hardware (names, what a
+   component is, legends), and anything live is on a display — a small
+   recessed amber screen, the same VFD as the bigger readouts. You can tell at
+   a glance which words the cluster is writing.
+   ========================================================================== */
+.disp{display:block;width:fit-content;max-width:100%;margin-top:2px;
+  padding:1px 6px 1px;border-radius:2px;
+  background:var(--screen-bg);color:var(--screen-ink);
+  font-family:var(--mono);font-size:10.5px;line-height:1.4;font-weight:400;
+  font-variant-numeric:tabular-nums;letter-spacing:0;text-transform:none;
+  white-space:normal;overflow-wrap:anywhere;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.75), inset 0 0 0 1px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.05);}
+.disp .dim{color:var(--screen-dim);}
+.disp .err{color:#f0907a;}
+.disp .warnt{color:#f2c27a;}
+.disp .okt{color:var(--ok);}
+.disp .rst{color:#f2c27a;} .disp .rst.crit{color:#f0907a;font-weight:600;}
+.disp .pst.up{color:#8fd49f;}
+/* a stopped component's display is dark glass with nothing lit behind it */
+.srv.off .disp,.rack.dark .disp{color:var(--screen-dim);opacity:.6;}
+
+/* inside a 1U bezel the display sits under the printed name, one line if it fits */
+.srv .srvface .disp{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.srv.appl.kp .srvface .disp,.srv.appl.ctr .srvface .disp,.srv.appl.dns .srvface .disp{white-space:normal;}
+.swtop .disp{margin-top:4px;}
+.tor.bridge .brname .disp{margin-top:1px;font-size:10px;padding:0 5px;}
+
+/* rack footers: printed legend left as plain text, live values lit */
+.rkfoot{align-items:center;}
+.rkfoot .disp{margin:0;}
+
+/* the plates outside the cluster */
+.dmbody .disp{font-size:11px;}
+.exrow .exsz.disp{margin:0 0 0 auto;padding:0 5px;font-size:10px;}
+
+/* the board: marker for the words, a small screen wherever the cluster writes back */
+.wallboard .disp{font-size:11.5px;margin:0;}
+.wallboard .disp.wide{width:auto;padding:6px 9px;font-size:12px;line-height:1.45;}
+.wallboard .disp.num{min-width:26px;text-align:center;font-size:13px;font-weight:600;padding:2px 6px;}
+
+/* the Service panel's EndpointSlice tally is live too */
+.vsvg .vipad{fill:var(--screen-bg);stroke:rgba(0,0,0,.6);}
+.vsvg .viplab{fill:var(--screen-ink);}
+.vsvg .viplab.dim{fill:var(--screen-dim);}
+
+/* status bar vitals: a row of readouts */
+.vital .vv{padding:2px 8px;border-radius:3px;background:var(--screen-bg);color:var(--screen-ink);
+  box-shadow:inset 0 1px 3px rgba(0,0,0,.75), inset 0 0 0 1px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.05);}
+.vital .vv small{color:var(--screen-dim);}
+.vital.quiet .vv{color:var(--screen-dim);}
+.vital .vl{margin-top:3px;}
+.vital{align-items:flex-start;}
+.wbstepper b.disp.num{color:var(--screen-ink);}

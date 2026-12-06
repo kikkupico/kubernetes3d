@@ -1,131 +1,91 @@
-# kubernetes3d · the server room
+# kubernetes3d · a live cluster, illustrated
 
-A live Kubernetes cluster drawn as the room it would run in. It is a skeuomorphic,
-Braun-disciplined interface over [webernetes](https://github.com/ngrok/webernetes), a real
-Kubernetes simulator running entirely in the browser (pods, ReplicaSets, Deployments,
-Services, EndpointSlices, events, readiness and liveness probes, DNS, round-robin
-routing). It is lit with [ambientcss](https://github.com/kikkupico/ambientcss).
+A live Kubernetes cluster illustrated as a server room. Every box, label and cable is a
+real Kubernetes object or component, named the way kubectl names it; racks, bezels,
+lamps and patch cables are only the drawing style. It runs on
+[webernetes](https://github.com/ngrok/webernetes), a real Kubernetes simulator running
+entirely in the browser, and is lit with [ambientcss](https://github.com/kikkupico/ambientcss).
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-One page, `/`. Its header has **how to read the room** (the room's own legend and cable
-key) and **about** (the project). Both modals, and the crash cart, float over the room
-on ambientcss's frosted `.amb-mat-glass`.
+One page, `/`. Its header has **how to read it** (the legend and cable key) and
+**about**. Both, and the pod inspector, float over the room on ambientcss's frosted
+`.amb-mat-glass`.
 
 ## The layout
 
-- **Status bar.** Racks schedulable, pods running, crashlooping, req/s, success rate over
-  the last 10s, and average latency. Then the boot requests (pods with no machine yet),
-  and three switches: **scheduler** auto/man, **packets** on/off, **clock** run/stop.
-- **The whiteboard** on the left wall is not part of the cluster. It is where the
-  cluster's state is read and written:
-  - the **runbook** of scenarios;
-  - **work orders** (`kubectl apply -f` / `delete -f` presets);
-  - **deployments**: replicas, the web image (`1.27` healthy, `1.28-rc` crashes on
-    start, `1.29` healthy), the rollout strategy (rolling or recreate), live rollout
-    status, and `kubectl rollout restart`;
-  - **load**: req/s, burst ×25, latency, counters;
-  - a screen that flips between `get pods` and `get events`.
-- **The room**: the demarc, the network rack, the control plane, one rack per node,
-  and the storage array.
-- **The jump strip** above the room has one button per rack. The rack nearest the
-  middle of the view is lit, and a rack with crashlooping pods shows a count.
+- **Status bar.** Nodes Ready, pods Running, Pending, CrashLoopBackOff, req/s to the
+  NodePort, 2xx rate over the last 10s, average latency. Then the Pending pods with the
+  reason (kube-scheduler binding them, off, or no schedulable node), and three switches:
+  **kube-scheduler** auto/off, **requests** shown/hidden, **cluster clock** run/stop.
+- **The kubectl board** on the left wall:
+  - **scenarios**;
+  - **manifests**: `kubectl apply -f` / `delete -f` for web.yaml, api.yaml, stack.yaml;
+  - **deployment/web|api**: replicas, the web image (`web:1.27` healthy, `web:1.28-rc`
+    exits on start, `web:1.29` healthy), strategy RollingUpdate or Recreate, the
+    `kubectl rollout status` line, and `kubectl rollout restart`;
+  - **client**: req/s to the NodePort, burst ×25, latency, counters;
+  - a screen that flips between `get pods` and `get events` (click a row to inspect it).
+- **The room**: outside the cluster, the client and the container registry; inside the
+  dashed cluster boundary, the control plane rack, the cluster network rack and one rack
+  per node.
+- **The jump strip** has one button per rack; the one nearest the middle of the view is
+  lit, and a node with CrashLoopBackOff pods shows a count.
 
-On screens up to 900px wide (phones, small tablets) the room and the whiteboard become
-two views behind a bottom tab bar. The racks scroll one at a time and snap into place.
-The status bar folds into a swipeable row of vitals. While a runbook entry plays, the
-status bar shows its step and a stop button, and starting one switches to the room so
-you can watch it. Modals become bottom sheets. Phones held sideways get a one-row
-status bar.
+On screens up to 900px wide the room and the kubectl board become two views behind a
+bottom tab bar (**cluster** / **kubectl**). Racks scroll one at a time and snap. While a
+scenario plays, the status bar shows its step and a stop button, and starting one
+switches to the cluster view. Modals become bottom sheets.
 
-## The runbook
+## Scenarios
 
-Each entry is a list of steps that call the same `Sim` methods the whiteboard's own
-controls call. Starting one stops whatever was running, and stopping one partway runs
-its `restore()`, so a dark rack or a broken image never lingers.
+Each is a list of steps that call the same `Sim` methods the board's own controls call.
+Starting one stops whatever was running; stopping one partway runs its `restore()`, so a
+stopped node or a broken image never lingers.
 
 | scenario | what it shows |
 | --- | --- |
-| cold start | empty cluster → full stack: scheduling, image reads, first readiness |
-| scale out | web 3 → 8 → 3; idle machines boot and join the service |
-| good rollout | web 1.27 → 1.29 one machine at a time, and back |
-| bad rollout | web → 1.28-rc crashloops; maxUnavailable keeps 1.27 serving; rollback |
-| recreate vs rolling | the same image change under Recreate (errors) then RollingUpdate (none) |
-| liveness failure | `kubectl exec <api pod> -- rm /tmp/healthy`, then the kubelet restarts it |
-| node failure | a rack loses mains, its pods reschedule, then it comes back |
-| traffic burst | req/s up, a burst of 25, back down |
+| cold start | empty cluster → full stack: scheduling, image pulls, first readiness |
+| scale out | web 3 → 8 → 3; new pods schedule, start and join the EndpointSlice |
+| good rollout | web:1.27 → web:1.29 one pod at a time, and back |
+| bad rollout | web:1.28-rc goes CrashLoopBackOff; maxUnavailable keeps 1.27 serving; rollout undo |
+| Recreate vs RollingUpdate | the same image change under Recreate (errors), then RollingUpdate (none) |
+| liveness probe failure | `kubectl exec <api pod> -- rm /tmp/healthy`, then the kubelet restarts it |
+| node failure | a node fails (simulated as cordon + drain), its pods are recreated elsewhere, then it comes back |
+| load spike | req/s up, a burst of 25, back down |
 
 ## The room
 
-- **Every server is already racked.** Capacity is hardware, bolted in and powered down,
-  so scheduling is pressing a power button and an unscheduled pod is a boot request
-  with no machine against its name. The buttons on the bezels are wired: press one on a
-  running machine and the pod is deleted; hand the scheduler over to `man`, ask for a
-  replica, and press one on an idle machine to bind the boot request to that rack.
-- **Every cable is a dependency, and it is drawn** from the real port to the real
-  socket. Leads that stay in a rack are dressed through its vertical manager; leads that
-  leave run on the overhead ladder, one tier per fabric.
-- **Everything done to a packet is done by a box you can point at**, and every box
-  reports live state:
-
-In the network rack, once for the cluster:
-
-| appliance | what it is | what it shows |
+| rack | units | what they show |
 | --- | --- | --- |
-| `rtr-0` | edge router | the published NodePort, and the machine it forwards to |
-| `fw-0` | firewall | NetworkPolicy: there are none, so default allow, and it says so |
-| `sw-core` | l3 fabric | one route per rack, at the node's real pod CIDR |
-| service board | endpointslices | a VIP port and a jumper to every ready endpoint |
-| `ns-0` | coredns | the records for the services that exist |
-| `sw-mgmt` | management net | both node agents ↔ apiserver, deliberately off the data path |
-| the array | nas + shelf | image reads across the fabric; an idle volume pool |
+| control plane | kube-apiserver, etcd, kube-scheduler, kube-controller-manager | open watches, etcd revision, Pending pods, the controllers that run |
+| cluster network | pod network, one panel per Service, kube-dns | podCIDR routes, ClusterIP/NodePort and a jumper per ready endpoint, DNS records |
+| node-N | cni0, kubelet, kube-proxy, containerd, then pods | pod IPs in use, probes and back-off, Services and the NodePort, images on the node, each pod's STATUS/READY/image/IP/restarts |
 
-And in **every rack**, because a rack is a node and there is one of each on every
-node:
+Cables, by colour: white is the client reaching the NodePort; pale green is Service
+traffic leaving kube-proxy's rules into cni0; green is pod veth → cni0 and cni0 → pod
+network; orange is a watch on kube-apiserver; steel is containerd pulling from the
+registry, and etcd ↔ kube-apiserver. Requests (white from the client, amber pod to pod)
+are drawn along the cables they really take; a request crosses the pod network only
+when the pod that answers is on another node, and the kube-proxy lamp on the node whose
+rules chose the endpoint flashes.
 
-| unit | what it is | what it shows |
-| --- | --- | --- |
-| `tor · cni0` | the pod bridge | every pod on this node lands here and takes an address; how much of the /24 is out |
-| `kube-proxy` | the rule table | services and targets programmed *on this machine*, and the NodePort it opens |
-| `kubelet` | the node agent | pods, probes, sync, cordon — and the box the management cable is really plugged into |
+**The pod inspector.** Click any pod. It shows Status, Node, Controlled By, Image, IP in
+the node's podCIDR, readiness and liveness probes, Restart Count and Last State, the
+Service it is an endpoint of, its events and the owner chain, and dims every cable but
+the ones it depends on. Below is a real **`kubectl exec`** terminal (`cluster.exec`). It
+runs the base image's commands: `cat`, `env`, `printenv`, `rm`, `sh -c`, `sleep`,
+`test`, `touch`. Every healthy image writes `/tmp/healthy` at start, and its liveness
+probe is `exec: cat /tmp/healthy`. Run `rm /tmp/healthy` and the probe fails twice, the
+kubelet restarts the container (exit 143, restarts +1), and the new container writes
+the file again.
 
-kube-proxy's lead to the bridge is drawn **dashed**: it programs the thing that
-forwards, it does not forward. The service board in the network rack is what the
-control plane says is ready; the copy that actually moves a packet is the kube-proxy
-in the rack, which is why the board has no leads out of it.
-
-Requests are followed as light through every hop they really take — demarc, router,
-firewall, fabric, top-of-rack, machine, and back — and a pod in a different rack from
-the one traffic entered gets the extra fabric hop drawn, because it is a real one.
-
-**East-west traffic.** The web tier calls the api tier for every page it serves, by
-name, through `api-svc` — so the room carries pod-to-pod traffic as well, in amber.
-It never goes near the router or the firewall, because east-west traffic does not: it
-leaves the calling machine, hits that rack's bridge, and crosses the fabric only if the
-api pod that answers is in another rack. Two pods on the same node never leave the
-bridge at all, which is the cheapest hop in Kubernetes and looks it. The rule that chose
-the endpoint is programmed on the *calling* pod's machine, so that rack's kube-proxy
-lamp is what flashes. The call is best effort: with no api deployed, the front end
-degrades and still answers — scale `api` to zero and watch the amber stop while the
-white keeps flowing.
-
-**The crash cart.** Click any machine to park it there. The screen shows the pod, image,
-address inside the rack's pod CIDR, readiness and liveness, restarts and last exit, the
-service it is patched into, and that pod's own events. The room dims every cable except
-the ones that machine depends on. Below the screen is a real **`kubectl exec`** terminal
-into the pod's container (`cluster.exec`). It runs the base image's commands: `cat`,
-`env`, `printenv`, `rm`, `sh -c`, `sleep`, `test`, `touch`. Every healthy image writes
-`/tmp/healthy` at start, and its liveness probe is `exec: cat /tmp/healthy`. Run
-`rm /tmp/healthy` and the probe fails twice, the kubelet restarts the container
-(exit 143, restarts +1), and the new container writes the file again.
-
-Two things in the room are not really boxes, and both say so where they are drawn:
-kube-proxy is a rule table on every machine rather than the panel it is given here, and
-the zones are the room's own arrangement, since the simulator's nodes carry no topology
-labels.
+One thing is simulated, and it says so where it shows: stopping a node is this page's
+stand-in for a node failure, done as cordon + drain. The rack units a pod is drawn in
+are the page's own layout; nothing in Kubernetes picks a unit.
 
 ## Simulator settings
 
@@ -140,7 +100,7 @@ labels.
 - `seed`: add `?seed=N` to the URL for repeatable simulation randomness (pod names,
   scheduling ties).
 
-webernetes' scheduler ignores `node.spec.unschedulable`, so cordon and power-off are
+webernetes' scheduler ignores `node.spec.unschedulable`, so cordon and node stop are
 enforced by a small gate on `createNamespacedPodBinding` (`installSchedulerGate`).
 
 ## Architecture
@@ -148,15 +108,15 @@ enforced by a small gate on `createNamespacedPodBinding` (`installSchedulerGate`
 - `src/sim.ts` — the engine. It boots a 3-node webernetes cluster and mirrors pods,
   deployments, services, nodes, events and endpointslices through informers. It exposes
   every action: scale, set image, strategy, rollout restart, delete pod, bind, cordon,
-  drain, power, traffic, `exec`.
+  drain, node stop, traffic, `exec`.
 - `src/images.ts` — the container images. `web:1.27` and `web:1.29` are healthy and
   call `api-svc` for every page (the east-west traffic). `web:1.28-rc` exits 1, so it
   crashloops. `go-api:2.4` is the api.
-- `src/manifests.ts` — the Deployments, Services and work-order presets, with readiness
+- `src/manifests.ts` — the Deployments, Services and manifest presets, with readiness
   (`httpGet /healthz`) and liveness (`exec cat /tmp/healthy`) probes.
-- `src/scenarios.ts` — the runbook.
+- `src/scenarios.ts` — the scenarios.
 - `src/serverroom.ts` · `src/serverroom.css` — the room, cabling measured off the DOM,
-  packet animation, the crash cart and terminal, the whiteboard and the status bar.
+  request animation, the pod inspector and terminal, the kubectl board and the status bar.
 - `src/style.css` — the material: tokens, type scale, chrome, readouts, keys. The
   graphite is an ambientcss 3 `--amb-albedo`, so every key and well is lit from it.
 - `src/widgets.ts` — the ambientcss-based parts: keys, switches, lamps, meters.

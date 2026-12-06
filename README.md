@@ -1,6 +1,6 @@
 # kubernetes3d
 
-A live Kubernetes cluster drawn as a server room: a rack is a node, a server is a pod, and scheduling is pressing a power button. A skeuomorphic, Braun-disciplined interface over [webernetes](https://github.com/ngrok/webernetes), a real Kubernetes simulator running entirely in the browser, lit with [ambientcss](https://github.com/kikkupico/ambientcss).
+A live Kubernetes cluster illustrated as a server room. Every box, label and cable is a real Kubernetes object or component; the racks, bezels, lamps and patch cables are only the drawing style. A skeuomorphic, Braun-disciplined interface over [webernetes](https://github.com/ngrok/webernetes), a real Kubernetes simulator running entirely in the browser, lit with [ambientcss](https://github.com/kikkupico/ambientcss).
 
 ## Getting Started
 
@@ -27,56 +27,44 @@ pnpm deploy
 ```
 
 ## The Server Room
-`/` (`landing/index.html`, `landing/src/serverroom.ts`) is the default view: **a rack is a
-node and a server is a pod**. Every machine is already bolted in and powered down, so
-scheduling is pressing a power button and an unscheduled pod is a boot request with no
-machine against its name; every cable is a dependency and is drawn from the real port
-to the real socket. The bezel buttons are wired to the simulator — shut a machine down
-to delete its pod, or take the scheduler off `auto` and boot a pending pod by hand.
+`/` (`landing/index.html`, `landing/src/serverroom.ts`) is the only page. It is accurate
+to Kubernetes terminology, and the server room is only how it is drawn:
 
-The header's **about** modal explains the whole project (webernetes, ambientcss), and
-**how to read the room** explains the room itself. The status bar across the top shows
-the cluster's vitals, any boot requests, and the scheduler, packets and clock switches.
+- **Outside the cluster**: the **client** sending requests to the NodePort, and the
+  **container registry** containerd pulls images from.
+- **control plane** rack: `kube-apiserver` (one port per watcher), `etcd` (live
+  revision), `kube-scheduler` and `kube-controller-manager`.
+- **cluster network** rack: the **pod network** (one route per node podCIDR), each
+  **Service** as a patch panel with a jumper to every ready endpoint in its
+  EndpointSlice, and the `kube-dns` Service.
+- One rack per **Node**, with its status as kubectl prints it (`Ready`,
+  `Ready,SchedulingDisabled`): the `cni0` bridge, `kubelet`, `kube-proxy` and
+  `containerd`, then its **Pods** as units with their real names, STATUS, READY, image,
+  IP and restarts. Empty space is unlabelled blanking panel.
 
-Everything the cluster does to a packet is a box you can point at, and the boxes report
-real state from the simulator:
+Every cable is a real relationship: pod veth → cni0, cni0 → pod network, kubelet and
+kube-proxy watching kube-apiserver, containerd pulling from the registry, the client
+reaching the NodePort. With **requests** shown, client requests (white) travel the
+NodePort → kube-proxy rules → cni0 → pod path, crossing the pod network only when the
+endpoint is on another node; web pods calling `api-svc` travel pod to pod (amber).
 
-- **rtr-0** — the way in. The NodePort it forwards, and the machine it forwards to.
-- **fw-0** — policy. There are no NetworkPolicies, and the panel says so: default allow.
-- **sw-core** — the fabric, with one route per rack and the node's real pod CIDR on it.
-- **service board** — a Service as the object it has always been: a VIP port, and a
-  jumper to every endpoint currently ready. Endpoints light as they serve.
-- **ns-0** — CoreDNS, with the records for the services that exist.
-- **sw-mgmt** — the second network. Both node agents talk to the apiserver here and
-  nowhere else, because neither is in the data path.
-- **the array** — a NAS: two heads, a shelf, and what it exports. Images are read across
-  the fabric while a machine boots; the volume pool sits idle, because nothing in this
-  cluster claims one.
+Click any pod for the **pod inspector**: `kubectl describe`-style fields, its events, the
+owner chain, and a real **`kubectl exec`** terminal. Run `rm /tmp/healthy` and the
+liveness probe fails, so the kubelet restarts the container. Cordon, uncordon or drain a
+node; stop it to simulate a node failure (cordon + drain). Turn kube-scheduler off and
+bind Pending pods to a node by hand.
 
-Because a rack **is** a node, the per-node networking is rack furniture, and every rack
-has one of each: the **`tor · cni0` bridge** its pods land on and take an address from,
-the **`kube-proxy`** that programs that bridge (a dashed lead — it programs what
-forwards, it does not forward), and the **`kubelet`** the control plane talks to.
-
-Requests are followed as light through every hop they really take — demarc, router,
-firewall, fabric, top-of-rack, machine, and back. The web tier calls the api tier for
-every page it serves, so the room carries **east-west traffic** too, in amber: it never
-goes near the router or the firewall, and it crosses the fabric only when the api pod
-that answers is in another rack. Click any machine to wheel the **crash cart** to it. You get its pod, image, address,
-probe status, restarts and events. The room dims every cable except the ones that
-machine depends on. The cart also has a real **`kubectl exec`** terminal into the pod.
-Run `rm /tmp/healthy` and the liveness probe fails, so the kubelet restarts the container.
-
-The whiteboard's **runbook** plays out scenarios through the same controls you can press
-yourself: cold start, scale out, good and bad rollouts, recreate vs rolling, liveness
-failure, node failure and a traffic burst. Stopping one partway undoes its effects.
+The **kubectl** board on the left plays out **scenarios** through the same controls you
+can press yourself: cold start, scale out, good and bad rollouts, Recreate vs
+RollingUpdate, liveness probe failure, node failure and a load spike. Stopping one
+partway undoes its effects.
 
 ## Project Structure
 - `landing/` — the app (Vite + TypeScript + webernetes + ambientcss)
   - `src/sim.ts` — boots the cluster, mirrors its state, exposes every action
   - `src/serverroom.ts` · `src/serverroom.css` — the room
-  - `src/scenarios.ts` — the whiteboard's runbook
-  - `src/images.ts` · `src/manifests.ts` — the container images and the work orders
+  - `src/scenarios.ts` — the scenarios
+  - `src/images.ts` · `src/manifests.ts` — the container images and the manifests
   - `src/style.css` · `src/widgets.ts` — the material and the shared parts
 - `wrangler.toml` — Cloudflare Pages deployment configuration
 - `pnpm-workspace.yaml` — Workspace package configuration

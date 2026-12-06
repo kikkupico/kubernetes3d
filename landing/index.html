@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#131210" />
-    <title>kubernetes3d — the server room</title>
-    <meta name="description" content="A live Kubernetes cluster drawn as a server room: a rack is a node, a server is a pod, and scheduling is pressing a power button. Runs entirely in your browser on webernetes." />
+    <title>kubernetes3d — a live Kubernetes cluster, illustrated</title>
+    <meta name="description" content="A live Kubernetes cluster illustrated as a server room: nodes, pods, Services, the control plane and every cable between them, all real simulator state. Runs entirely in your browser on webernetes." />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
@@ -22,11 +22,11 @@
           <img class="mark" src="/logo-cube.png" alt="" aria-hidden="true" />
           <div class="brandtext">
             <h1>kubernetes3d</h1>
-            <span class="tagline">a live kubernetes cluster, as a server room</span>
+            <span class="tagline">a live Kubernetes cluster, illustrated as a server room</span>
           </div>
         </div>
         <div class="headctl">
-          <button class="headlink" id="infobtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="infoModal"><span class="long">how to read the room</span><span class="short">guide</span></button>
+          <button class="headlink" id="infobtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="infoModal"><span class="long">how to read it</span><span class="short">guide</span></button>
           <button class="headlink" id="aboutbtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="aboutModal">about</button>
         </div>
       </header>
@@ -36,10 +36,10 @@
       <div class="room">
         <div class="wall" id="wall"></div>
         <div class="floor">
-          <nav class="jump" id="jump" aria-label="jump to a rack"></nav>
+          <nav class="jump" id="jump" aria-label="jump to"></nav>
           <div class="hallscroll">
             <div class="floorplate">
-              <div class="dcrow" id="dcrow"><div class="booting">powering up the room…</div></div>
+              <div class="dcrow" id="dcrow"><div class="booting">starting the cluster…</div></div>
               <svg class="rowcab" id="rowcab" aria-hidden="true"></svg>
               <svg class="rowpulse" id="rowpulse" aria-hidden="true"></svg>
             </div>
@@ -49,18 +49,18 @@
     </div>
 
     <nav class="mobtabs" aria-label="view">
-      <button type="button" class="mobtab" data-act="view|room" aria-pressed="true">the room</button>
-      <button type="button" class="mobtab" data-act="view|board" aria-pressed="false">the whiteboard</button>
+      <button type="button" class="mobtab" data-act="view|room" aria-pressed="true">cluster</button>
+      <button type="button" class="mobtab" data-act="view|board" aria-pressed="false">kubectl</button>
     </nav>
 
     <div class="modal-backdrop" id="modalBackdrop" data-act="close-modals" hidden></div>
 
-    <div class="modal cartmodal ambient amb-mat-glass amb-elevation-3" id="cartModal" role="dialog" aria-label="crash cart" hidden>
+    <div class="modal cartmodal ambient amb-mat-glass amb-elevation-3" id="cartModal" role="dialog" aria-label="pod inspector" hidden>
       <button class="modal-close" type="button" data-act="close-modals" aria-label="close">×</button>
       <div id="cart"></div>
       <div class="term" id="term">
         <div class="termhd">
-          <span class="cnhd">kubectl exec</span>
+          <span class="cnhd">kubectl exec -it</span>
           <span class="termquick" id="termquick">
             <button class="chip" type="button" data-act="exec-run|printenv">printenv</button>
             <button class="chip" type="button" data-act="exec-run|cat /tmp/healthy">cat /tmp/healthy</button>
@@ -76,46 +76,46 @@
       </div>
     </div>
 
-    <div class="modal infomodal ambient amb-mat-glass amb-elevation-3" id="infoModal" role="dialog" aria-label="how this room works" hidden>
+    <div class="modal infomodal ambient amb-mat-glass amb-elevation-3" id="infoModal" role="dialog" aria-label="how to read it" hidden>
       <button class="modal-close" type="button" data-act="close-modals" aria-label="close">×</button>
-      <h2>how to read the room</h2>
+      <h2>how to read it</h2>
       <div class="infogrid">
         <section>
-          <h3>a rack is a node, a server is a pod</h3>
-          <p>Every machine is already bolted in and plugged in. Capacity is hardware, so
-          scheduling is choosing a machine and pressing its power button. A pod with no machine
-          yet shows up as a <b>boot request</b> in the status bar.</p>
+          <h3>every label is real Kubernetes</h3>
+          <p>The racks, bezels, lamps and cables are only a drawing style. Every box is a real
+          object or component: <b>Nodes</b>, <b>Pods</b>, <b>Services</b> and their
+          <b>EndpointSlices</b>, kubelet, kube-proxy, containerd, kube-apiserver, etcd,
+          kube-scheduler and kube-controller-manager. Statuses are what <code>kubectl</code> prints.</p>
         </section>
         <section>
-          <h3>every box does a real job</h3>
-          <p>The router is the way in. The firewall is policy. The core switch routes each
-          node's pod subnet. A Service is a patch panel with a jumper to every ready endpoint.
-          Each rack also holds its node's bridge, kube-proxy and kubelet.</p>
+          <h3>a node, drawn as a rack</h3>
+          <p>Each node rack holds its <b>cni0</b> bridge, kubelet, kube-proxy and containerd,
+          then its pods as units. Empty space is blanking panel. A pod no node has been chosen
+          for is <b>Pending</b> and shows in the status bar until kube-scheduler binds it.</p>
         </section>
         <section>
           <h3>traffic is drawn where it goes</h3>
-          <p>Turn on <b>packets</b> to watch requests move. White packets come in from outside.
-          Amber packets are the web tier calling the api tier. They cross the fabric only when
-          the api pod is in another rack.</p>
+          <p>Turn <b>requests</b> on to watch them. White requests come from the client to the
+          NodePort, and kube-proxy's rules send each to a ready endpoint. Amber requests are web
+          pods calling api-svc. A request crosses the pod network only when the pod that answers
+          is on another node.</p>
         </section>
         <section>
           <h3>things to try</h3>
-          <p>Run anything in the <b>runbook</b> on the whiteboard. Click a machine to park the
-          crash cart there and <code>kubectl exec</code> into it. Press a running machine's
-          power button to delete its pod. Switch the scheduler to <b>man</b> and boot pending
-          pods yourself.</p>
+          <p>Run a <b>scenario</b> from the kubectl board. Click any pod to inspect it and
+          <code>kubectl exec</code> into it. Cordon or drain a node, or stop it to simulate a
+          node failure. Turn kube-scheduler <b>off</b> and bind Pending pods yourself.</p>
         </section>
       </div>
       <h3 class="keyhd">cable key</h3>
       <div class="cablekey">
-        <span><i class="k wan"></i>outside · demarc → rtr-0 → fw-0 → sw-core</span>
-        <span><i class="k fab"></i>fabric · rack uplink ↔ sw-core, one route per pod cidr</span>
-        <span><i class="k net"></i>access · server ↔ top of rack</span>
-        <span><i class="k mgmt"></i>management · kubelet ↔ sw-mgmt ↔ apiserver</span>
-        <span><i class="k stor"></i>storage · array ↔ fabric, where an image is read from</span>
-        <span><i class="k prog"></i>programs · kube-proxy → the rack's bridge, carrying no packets</span>
-        <span><i class="k pw"></i>power · every server, running or not</span>
-        <span class="pk"><i class="dot ns"></i>packet in from outside<i class="dot ew"></i>pod to pod<i class="dot rd"></i>image read</span>
+        <span><i class="k ext"></i>client → NodePort on a node's kube-proxy</span>
+        <span><i class="k svc"></i>kube-proxy's rules → cni0, Service traffic to an endpoint</span>
+        <span><i class="k net"></i>pod veth → cni0, the node's bridge</span>
+        <span><i class="k fab"></i>cni0 → pod network, one route per node podCIDR</span>
+        <span><i class="k watch"></i>watch · kubelet, kube-proxy, scheduler, controllers ↔ kube-apiserver</span>
+        <span><i class="k pull"></i>containerd ← container registry, image pulls · etcd ↔ kube-apiserver</span>
+        <span class="pk"><i class="dot ns"></i>request from the client<i class="dot ew"></i>pod to pod<i class="dot rd"></i>image pull</span>
       </div>
     </div>
 
@@ -123,17 +123,16 @@
       <button class="modal-close" type="button" data-act="close-modals" aria-label="close">×</button>
       <h2>about kubernetes3d</h2>
       <p>
-        kubernetes3d is a real Kubernetes cluster, not a recording of one. Every rack, server,
-        pod, deployment, service and event on screen is live simulator state, drawn as the room
-        it would run in: a rack is a node, a server is a pod, and scheduling is pressing a power
-        button. Park the crash cart at any running machine and you get a real
-        <code>kubectl exec</code> into that pod.
+        kubernetes3d is a real Kubernetes cluster, not a recording of one. Every node, pod,
+        Deployment, Service, EndpointSlice and event on screen is live simulator state, and every
+        label is the name Kubernetes itself uses. The server room is only the drawing style.
+        Click any running pod and you get a real <code>kubectl exec</code> into it.
       </p>
       <p>
         The cluster itself is <a href="https://github.com/ngrok/webernetes" target="_blank" rel="noopener">webernetes</a>,
         a Kubernetes simulator that runs entirely in the browser — a real apiserver, scheduler
         and controllers, so pods actually get bound to nodes, a rollout actually respects
-        <code>maxUnavailable</code>, and a request that lands on the router is actually routed
+        <code>maxUnavailable</code>, and a request that lands on the NodePort is actually routed
         round-robin to a ready endpoint. Liveness and readiness probes are real too: delete the
         file a pod's liveness probe reads and its kubelet restarts the container.
       </p>
@@ -141,8 +140,7 @@
         The physical look — lit surfaces, bezels with real falloff, switches with travel — comes
         from <a href="https://github.com/kikkupico/ambientcss" target="_blank" rel="noopener">ambientcss</a>,
         a lighting and surface library grounded on rendered reference scenes rather than
-        hand-tuned gradients. It supplies the material; the room layout and the metaphor are
-        this project's own.
+        hand-tuned gradients. It supplies the material; the room layout is this project's own.
       </p>
     </div>
     <script type="module" src="/src/serverroom.ts"></script>
