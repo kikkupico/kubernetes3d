@@ -9,7 +9,7 @@ import {
 	type V1Service,
 	type CoreV1Event,
 } from "@ngrok/webernetes";
-import { ApiImage, WebImage127, WebImage128rc } from "./images";
+import { ApiImage, WebImage127, WebImage128rc, WebImage129 } from "./images";
 import { presets } from "./manifests";
 
 export type PodUiState = "ready" | "creating" | "crashloop" | "terminating";
@@ -31,12 +31,23 @@ export interface PulseInfo {
 export interface EventLine {
 	reason: string;
 	message: string;
+	/** "Warning" or "Normal", as the event itself says. */
+	type: string;
+	/** Wall-clock time the room saw it. */
+	at: number;
 	/** The object the event is about, so a console can show only its own machine's. */
 	object?: string;
 }
 
 const NS = "default";
-const WEB_VERSIONS = ["web:1.27", "web:1.28-rc"];
+export const WEB_VERSIONS = ["web:1.27", "web:1.28-rc", "web:1.29"];
+export type Strategy = "RollingUpdate" | "Recreate";
+
+/** The file every image writes at start and the liveness probe reads. Delete it and the kubelet restarts the container. */
+export const LIVENESS_FILE = "/tmp/healthy";
+
+/** How long a crashlooping container waits between restarts at most. Real clusters cap at 5m; a room you watch caps sooner. */
+const MAX_BACKOFF_MS = 20_000;
 
 export class Sim {
 	cluster!: Cluster;
@@ -52,13 +63,15 @@ export class Sim {
 	frozen = false;
 	/** When false, the scheduler strip is in manual mode: pods stay Pending until bound by hand. */
 	schedAuto = true;
-	/** node → images seated in a slot with no pod (kill leaves the image cached; eject discards it). */
+	/** node → images left on a node by pods that are gone: a warm copy the next pod reuses. */
 	imageCache = new Map<string, Set<string>>();
 	activePreset = "p1";
 	rps = 0;
 	stats = { ok: 0, err: 0 };
 	latencies: number[] = [];
 	requestTimes: number[] = [];
+	/** Outcomes of front-door requests over the last few seconds, for a success rate that reflects now. */
+	private recent: Array<{ t: number; ok: boolean }> = [];
 
 	private changeListeners = new Set<() => void>();
 	private pulseListeners = new Set<(p: PulseInfo) => void>();
@@ -67,7 +80,17 @@ export class Sim {
 	private blockedNodes = new Set<string>();
 
 	async boot(): Promise<void> {
+		// ?seed=N makes the simulation's own randomness repeatable (pod names,
+		// scheduling ties), which is handy when showing the same run twice.
+		const seedParam = Number(new URLSearchParams(location.search).get("seed"));
 		this.cluster = new Cluster({
+			...(Number.isFinite(seedParam) && seedParam > 0 ? { seed: seedParam } : {}),
+			kubeletConfiguration: {
+				crashLoopBackOff: { maxContainerRestartPeriodMs: MAX_BACKOFF_MS },
+				// nothing here changes only a running pod's annotations in a way the
+				// kubelet must act on, so skip those syncs and save the cycles
+				syncOnAnnotationOnlyChanges: false,
+			},
 			latencyProvider: newLatencyProvider({
 				clusterNetworkRequestLatency: () => 4 + Math.random() * 18,
 				clusterNetworkResponseLatency: () => 4 + Math.random() * 22,
@@ -75,6 +98,7 @@ export class Sim {
 		});
 		this.cluster.registerImage(WebImage127);
 		this.cluster.registerImage(WebImage128rc);
+		this.cluster.registerImage(WebImage129);
 		this.cluster.registerImage(ApiImage);
 		await this.cluster.init();
 
@@ -100,11 +124,11 @@ export class Sim {
 				const image = pod.spec?.containers?.[0]?.image;
 				if (node && image) {
 					if (type === "delete") {
-						// The pod is gone but its image stays seated in the slot (node image cache).
+						// The pod is gone but its image stays on the node (image cache).
 						if (!this.imageCache.has(node)) this.imageCache.set(node, new Set());
 						this.imageCache.get(node)!.add(image);
 					} else {
-						// A new pod reuses the cached copy — the seated cassette becomes its tape.
+						// A new pod reuses the cached copy.
 						this.imageCache.get(node)?.delete(image);
 					}
 				}
@@ -118,14 +142,16 @@ export class Sim {
 		this.cluster.informer("endpointslices", track(this.endpointSlices), { namespace: NS });
 		this.cluster.informer("events", (type, ev: CoreV1Event) => {
 			if (type === "delete") return;
-			const line = {
+			const line: EventLine = {
 				reason: ev.reason ?? "",
 				message: ev.message ?? "",
+				type: ev.type ?? "Normal",
+				at: Date.now(),
 				object: ev.involvedObject?.name,
 			};
 			if (!line.message) return;
 			this.events.unshift(line);
-			this.events.length = Math.min(this.events.length, 24);
+			this.events.length = Math.min(this.events.length, 60);
 			const rev = Number(ev.metadata?.resourceVersion ?? 0);
 			if (rev > this.etcdRev) this.etcdRev = rev;
 			this.emitChange();
@@ -244,6 +270,7 @@ export class Sim {
 		// the request that caused them, not extra load arriving at the front door.
 		if (!info.internal) {
 			this.stats[info.ok ? "ok" : "err"]++;
+			this.noteOutcome(info.ok);
 			this.latencies.push(ev.latencyMs);
 			if (this.latencies.length > 12) this.latencies.shift();
 			this.requestTimes.push(Date.now());
@@ -255,15 +282,48 @@ export class Sim {
 		this.emitChange();
 	}
 
+	/**
+	 * A restart count alone does not make a pod faulty: a liveness restart that
+	 * comes back up is a pod that recovered. It is a crashloop while the
+	 * container is not running and has already been restarted, or is backing off.
+	 */
 	podUiState(pod: V1Pod): PodUiState {
 		if (pod.metadata?.deletionTimestamp) return "terminating";
 		const cs = pod.status?.containerStatuses?.[0];
 		const waitingReason = cs?.state?.waiting?.reason ?? "";
-		if (waitingReason.includes("CrashLoop") || (cs?.restartCount ?? 0) > 1) return "crashloop";
+		if (waitingReason.includes("CrashLoop")) return "crashloop";
+		if ((cs?.restartCount ?? 0) > 0 && !cs?.state?.running) return "crashloop";
 		const ready = pod.status?.conditions?.some(
 			(c) => c.type === "Ready" && c.status === "True",
 		);
 		return ready ? "ready" : "creating";
+	}
+
+	/**
+	 * Whether the kubelet is currently failing this pod's liveness probe, read
+	 * from its own events: an Unhealthy "Liveness probe failed" in the last few
+	 * seconds with no container Started since. The status object carries no
+	 * liveness result, so the events are the honest source.
+	 */
+	livenessFailing(podName: string): boolean {
+		const recent = Date.now() - 6_000;
+		for (const e of this.events) {
+			if (e.object !== podName) continue;
+			if (e.reason === "Started") return false;
+			if (e.reason === "Unhealthy" && e.message.startsWith("Liveness")) return e.at >= recent;
+		}
+		return false;
+	}
+
+	restartsOf(pod: V1Pod | undefined): number {
+		return pod?.status?.containerStatuses?.[0]?.restartCount ?? 0;
+	}
+
+	/** Why the container last stopped, e.g. "Error (exit 1)" — what kubectl describe shows as Last State. */
+	lastTermination(pod: V1Pod | undefined): string | undefined {
+		const t = pod?.status?.containerStatuses?.[0]?.lastState?.terminated;
+		if (!t) return undefined;
+		return `${t.reason ?? "Terminated"} (exit ${t.exitCode ?? "?"})`;
 	}
 
 	podsOnNode(nodeName: string): V1Pod[] {
@@ -308,6 +368,20 @@ export class Sim {
 		return this.latencies.reduce((a, b) => a + b, 0) / this.latencies.length;
 	}
 
+	private noteOutcome(ok: boolean): void {
+		const now = Date.now();
+		this.recent.push({ t: now, ok });
+		while (this.recent.length > 0 && this.recent[0].t < now - 10_000) this.recent.shift();
+	}
+
+	/** Share of front-door requests answered OK in the last 10 seconds, or undefined if there were none. */
+	successRate(): number | undefined {
+		const cutoff = Date.now() - 10_000;
+		const live = this.recent.filter((r) => r.t >= cutoff);
+		if (live.length === 0) return undefined;
+		return live.filter((r) => r.ok).length / live.length;
+	}
+
 	qps(): number {
 		return this.requestTimes.length / 5;
 	}
@@ -317,10 +391,23 @@ export class Sim {
 		return dep?.spec?.template?.spec?.containers?.[0]?.image ?? WEB_VERSIONS[0];
 	}
 
-	nextWebImage(): string {
-		const current = this.webImage();
-		const i = WEB_VERSIONS.indexOf(current);
-		return WEB_VERSIONS[(i + 1) % WEB_VERSIONS.length];
+	strategyOf(name: string): Strategy {
+		return (this.deployments.get(name)?.spec?.strategy?.type as Strategy | undefined) ?? "RollingUpdate";
+	}
+
+	/** Rollout progress, as kubectl rollout status reads it off the Deployment's status. */
+	rolloutOf(name: string): { desired: number; updated: number; ready: number; available: number; done: boolean } | undefined {
+		const dep = this.deployments.get(name);
+		if (!dep) return undefined;
+		const desired = dep.spec?.replicas ?? 0;
+		const st = dep.status ?? {};
+		const updated = st.updatedReplicas ?? 0;
+		const ready = st.readyReplicas ?? 0;
+		const available = st.availableReplicas ?? 0;
+		const total = st.replicas ?? 0;
+		const observed = (st.observedGeneration ?? 0) >= (dep.metadata?.generation ?? 0);
+		const done = observed && updated === desired && total === desired && available === desired;
+		return { desired, updated, ready, available, done };
 	}
 
 	// ---------------------------------------------------------------- actions
@@ -367,6 +454,40 @@ export class Sim {
 		await this.cluster.api.appsv1.replaceNamespacedDeployment({ name: "web", namespace: NS, body: dep });
 	}
 
+	async setStrategy(name: string, type: Strategy): Promise<void> {
+		const dep = await this.cluster.api.appsv1.readNamespacedDeployment({ name, namespace: NS });
+		dep.spec!.strategy =
+			type === "Recreate" ? { type: "Recreate" } : { type: "RollingUpdate", rollingUpdate: { maxSurge: 1, maxUnavailable: 1 } };
+		await this.cluster.api.appsv1.replaceNamespacedDeployment({ name, namespace: NS, body: dep });
+	}
+
+	/**
+	 * kubectl exec: run a command inside a pod's container. The commands are the
+	 * image's own — every image here has the base set (cat, env, printenv, rm,
+	 * sh -c, sleep, test, touch, true, false).
+	 */
+	async exec(podName: string, argv: string[]): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+		try {
+			return await this.cluster.exec(NS, podName, undefined, argv);
+		} catch (err) {
+			return { exitCode: 126, stdout: "", stderr: `${err instanceof Error ? err.message : String(err)}\n` };
+		}
+	}
+
+	/** Remove the file the liveness probe reads, so the kubelet sees the container fail and restarts it. */
+	breakLiveness(podName: string): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+		return this.exec(podName, ["rm", LIVENESS_FILE]);
+	}
+
+	/** Resolves once the given service has a ready endpoint, or after the timeout. */
+	async waitForEndpoints(serviceName: string, timeoutMs = 15_000): Promise<void> {
+		const t0 = Date.now();
+		while (Date.now() - t0 < timeoutMs) {
+			if (this.endpointsOf(serviceName).some((e) => e.ready)) return;
+			await new Promise((r) => window.setTimeout(r, 200));
+		}
+	}
+
 	async rolloutRestart(name: string): Promise<void> {
 		const dep = await this.cluster.api.appsv1.readNamespacedDeployment({ name, namespace: NS });
 		const tmeta = (dep.spec!.template!.metadata ??= {});
@@ -408,12 +529,6 @@ export class Sim {
 		} catch {
 			// pod was scheduled or deleted in the meantime
 		}
-	}
-
-	/** Eject a cached image copy from a node slot (image gc). */
-	ejectImage(nodeName: string, image: string): void {
-		this.imageCache.get(nodeName)?.delete(image);
-		this.emitChange();
 	}
 
 	async setCordon(nodeName: string, cordoned: boolean): Promise<void> {
@@ -497,6 +612,7 @@ export class Sim {
 		const target = this.ingressNode();
 		if (!target || !this.services.has("web-svc")) {
 			this.stats.err++;
+			this.noteOutcome(false);
 			this.emitChange();
 			return;
 		}
@@ -504,6 +620,7 @@ export class Sim {
 			await this.cluster.fetch(`http://${target}:31000/`);
 		} catch {
 			this.stats.err++;
+			this.noteOutcome(false);
 			this.emitChange();
 		}
 	}

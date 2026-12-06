@@ -17,9 +17,6 @@
    steel is storage, white-grey is the way in from outside, and dark grey is
    power.
 
-   This file is the live room's own. `serverracks.css` is the frozen study it
-   grew out of, and the two are kept apart on purpose so the studies stay a
-   record of the options rather than following the app.
    ========================================================================== */
 
 /* ==========================================================================
@@ -35,11 +32,9 @@ body.hall{height:100vh;overflow:hidden;display:flex;flex-direction:column;}
    be wider than the screen) — without it the overflow past the viewport
    edge is clipped by this element's own overflow:hidden with no way to
    scroll to it, short-circuiting .hallscroll's horizontal scrollbar below */
-body.hall #app{width:100%;max-width:2300px;flex:1;min-height:0;display:flex;flex-direction:column;
-  padding:16px 24px 10px;overflow-y:auto;}
-body.hall .apphead{flex:none;margin-bottom:10px;}
-.halllede{max-width:96ch;margin:0 0 10px;font-size:10.5px;line-height:1.5;color:var(--ink-dim);}
-.halllede b{color:var(--ink);font-weight:600;}
+body.hall #app{width:100%;flex:1;min-height:0;display:flex;flex-direction:column;
+  padding:14px 22px 10px;overflow-y:auto;}
+body.hall .apphead{flex:none;margin-bottom:12px;}
 
 /* ==========================================================================
    modals — the crash cart and the "how this room works" note used to sit in
@@ -48,18 +43,19 @@ body.hall .apphead{flex:none;margin-bottom:10px;}
    backdrop, .modal base, .modal-close and .qbtn are shared chrome and live
    in style.css; only this room's own cart/info skins stay here.
    ========================================================================== */
-.modal.cartmodal{padding:0;background:none;}
-.modal.cartmodal .cart{margin-top:0;}
-.modal.infomodal{width:min(94vw,760px);padding:26px 28px 22px;
-  background:var(--panel-s);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 24px 60px rgba(0,0,0,.55);}
+.modal.cartmodal{width:min(94vw,980px);padding:20px 22px 18px;display:flex;flex-direction:column;gap:14px;}
+.modal.infomodal{width:min(94vw,860px);padding:28px 30px 24px;}
+.infogrid{display:grid;grid-template-columns:1fr 1fr;gap:18px 26px;margin-bottom:22px;}
+.infogrid p{font-size:13px;}
+.keyhd{margin-top:4px;}
 
-.room{display:flex;gap:18px;flex:1 1 auto;min-height:320px;}
+.room{display:flex;gap:20px;flex:1 1 auto;min-height:320px;}
 .floor{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;}
 
 /* a rack has a real minimum height (ten 1U bays plus its switch and pdu);
    below that the row scrolls vertically instead of crushing the hardware */
 .hallscroll{flex:1;min-height:0;overflow-x:auto;overflow-y:auto;}
-.floorplate{position:relative;min-width:2330px;height:100%;min-height:520px;}
+.floorplate{position:relative;min-width:2640px;min-height:100%;display:flex;flex-direction:column;}
 .booting{padding:70px 0;text-align:center;font-family:var(--mono);
   font-size:12px;letter-spacing:.14em;color:var(--ink-dim);}
 
@@ -71,85 +67,148 @@ body.hall .apphead{flex:none;margin-bottom:10px;}
    rest. It stays mostly text: a marker checklist and underlined words to
    press, not the room's own beveled hardware.
    ========================================================================== */
-.wall{width:322px;flex:none;overflow-y:auto;}
-.wallboard{position:relative;min-height:100%;display:flex;flex-direction:column;gap:11px;
-  padding:18px 15px 15px;border-radius:8px;color:#2a2823;
-  background:linear-gradient(180deg,#eae5d7,#ddd7c6);
+.wall{width:360px;flex:none;overflow-y:auto;scrollbar-width:thin;}
+.wallboard{position:relative;min-height:100%;display:flex;flex-direction:column;gap:14px;
+  padding:20px 18px 16px;border-radius:8px;color:#26241f;
+  background:linear-gradient(180deg,#ece7da,#dfd9c9);
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.55), inset 0 -3px 0 rgba(0,0,0,.07),
     0 20px 36px rgba(0,0,0,.5);}
 /* two mounting screws — the board is fixed to the wall, not floating on it */
-.wallboard::before,.wallboard::after{content:"";position:absolute;top:7px;width:9px;height:9px;
+.wallboard::before,.wallboard::after{content:"";position:absolute;top:8px;width:9px;height:9px;
   border-radius:50%;background:#b7b0a0;
   box-shadow:inset 0 1px 2px rgba(0,0,0,.35), 0 1px 0 rgba(255,255,255,.5);}
 .wallboard::before{left:9px;} .wallboard::after{right:9px;}
 
-.wbhead{flex:none;display:flex;flex-direction:column;gap:3px;}
-.wbname{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#211f18;}
-.wbsub{font-family:var(--mono);font-size:8.5px;letter-spacing:.06em;color:#7a745f;}
-.wbstats{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:5px 10px;
-  font-family:var(--mono);font-size:9.5px;color:#57523f;
-  padding-bottom:9px;border-bottom:1.5px dashed #b7b0a0;}
-.wbstats b{color:#211f18;font-weight:700;}
+.wbhead{flex:none;display:flex;flex-direction:column;gap:2px;padding:0 4px;}
+.wbname{font-size:16px;font-weight:600;color:#1d1b15;}
+.wbsub{font-size:12px;color:#6b6553;}
 
-/* ---------- a section of the board: a title in the corner, then just lines ---------- */
-.wbsec{flex:none;display:flex;flex-direction:column;gap:6px;padding-bottom:10px;
-  border-bottom:1.5px dashed #b7b0a0;}
-.wbtitle{font-size:8.5px;font-weight:700;letter-spacing:.11em;text-transform:uppercase;color:#8c7a4a;}
-.wbtitle .dim{color:#948d76;font-weight:400;text-transform:none;letter-spacing:0;}
-.wblist{display:flex;flex-direction:column;}
-/* a work order, written as a line you can press rather than a card */
-.wborder{display:flex;align-items:baseline;gap:7px;text-align:left;background:none;border:none;
-  padding:3px 2px;margin:0 -2px;cursor:pointer;font-family:var(--mono);font-size:10.5px;
-  color:#4a4636;border-radius:2px;}
+/* ---------- a section of the board ---------- */
+.wbsec{flex:none;display:flex;flex-direction:column;gap:8px;padding-bottom:14px;
+  border-bottom:1.5px dashed #bdb6a5;}
+.wbtitle{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#8a6a2c;}
+.wbtitle .dim{color:#7d7662;font-weight:400;text-transform:none;letter-spacing:0;}
+.wblist{display:flex;flex-direction:column;gap:1px;}
+.wborder{display:flex;align-items:baseline;gap:8px;text-align:left;background:none;border:none;
+  padding:4px 6px;margin:0 -6px;cursor:pointer;font-size:13px;color:#3d3a2f;border-radius:4px;}
 .wborder:hover{background:rgba(0,0,0,.05);}
-.wborder:focus-visible{outline:1.5px solid var(--accent);outline-offset:1px;}
-.wborder .wbmark{color:#948d76;flex:none;}
-.wborder.active{color:#211f18;font-weight:600;}
+.wborder .wbmark{color:#948d76;flex:none;width:12px;}
+.wborder.active{color:#1d1b15;font-weight:600;}
 .wborder.active .wbmark{color:var(--accent);}
-.wborder.api.active .wbmark{color:var(--steel);}
-.wborder .dim{color:#948d76;font-weight:400;}
-.wbactions{display:flex;gap:16px;}
+.wborder .dim{color:#7d7662;font-weight:400;font-family:var(--mono);font-size:11.5px;}
+.wbactions{display:flex;gap:18px;}
 .wbrow{display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
-/* a word underlined like a marker circled it — the whiteboard's only "button" */
-.wblink{background:none;border:none;padding:2px 0;margin:0;cursor:pointer;font:inherit;
-  font-family:var(--mono);font-size:10.5px;color:#4a4636;text-decoration:underline;
-  text-underline-offset:3px;text-decoration-color:#b7b0a0;text-decoration-thickness:1.5px;}
-.wblink:hover:not(:disabled){color:#211f18;text-decoration-color:#211f18;}
-.wblink:focus-visible{outline:1.5px solid var(--accent);outline-offset:2px;}
-.wblink.accent{color:var(--accent);text-decoration-color:var(--accent);font-weight:600;}
-.wblink.on{color:#211f18;font-weight:700;text-decoration-color:#211f18;}
-.wblink:disabled{color:#c2bca9;text-decoration-color:#ddd7c6;cursor:not-allowed;}
-.wbstepper{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;color:#4a4636;}
-.wbstepper b{color:#211f18;font-size:11.5px;}
-.wbstep{width:16px;height:16px;flex:none;line-height:14px;border-radius:50%;
-  border:1.3px solid #948d76;background:none;color:#4a4636;cursor:pointer;font-size:11px;padding:0;}
-.wbstep:hover:not(:disabled){border-color:#211f18;color:#211f18;}
-.wbstep:focus-visible{outline:1.5px solid var(--accent);outline-offset:2px;}
+/* a word underlined like a marker circled it — the whiteboard's plainest "button" */
+.wblink{background:none;border:none;padding:2px 0;margin:0;cursor:pointer;
+  font-family:var(--mono);font-size:12.5px;color:#3d3a2f;text-decoration:underline;
+  text-underline-offset:3px;text-decoration-color:#aaa28e;text-decoration-thickness:1.5px;}
+.wblink:hover:not(:disabled){color:#1d1b15;text-decoration-color:#1d1b15;}
+.wblink.accent{color:#c4521b;text-decoration-color:#c4521b;font-weight:600;}
+.wblink:disabled{color:#b3ad9b;text-decoration-color:#d5cfbe;cursor:not-allowed;}
+
+/* a labelled row: key on the left, the control or value on the right */
+.wbfield{display:flex;align-items:center;gap:12px;min-height:28px;font-size:13px;color:#3d3a2f;flex-wrap:wrap;}
+.wbk{width:62px;flex:none;font-size:12px;color:#7d7662;}
+.wbv{font-family:var(--mono);font-size:12px;color:#2c2a22;}
+.wbv .dim{color:#7d7662;} .wbv .err{color:#b8391f;font-weight:600;}
+.wbstatus{font-size:12.5px;color:#3d3a2f;padding:6px 9px;border-radius:4px;background:rgba(0,0,0,.045);}
+.okt{color:#2f7a45;font-weight:600;}
+.wbstatus .warnt{color:#a0620b;font-weight:600;}
+
+/* a segmented choice drawn in marker: the chosen word is boxed */
+.seg3{display:inline-flex;gap:4px;flex-wrap:wrap;}
+.segb{appearance:none;border:1.5px solid #c3bca9;background:none;border-radius:4px;cursor:pointer;
+  padding:3px 10px;font-family:var(--mono);font-size:12px;color:#4d4a3d;}
+.segb:hover{border-color:#6b6553;color:#1d1b15;}
+.segb.on{border-color:#1d1b15;color:#1d1b15;font-weight:600;background:rgba(255,255,255,.55);}
+.segb.risky{color:#a8401f;}
+.segb.risky.on{border-color:#a8401f;}
+
+.wbstepper{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:12px;color:#4d4a3d;}
+.wbstepper b{color:#1d1b15;font-size:14px;min-width:16px;text-align:center;}
+.wbstep{width:22px;height:22px;flex:none;line-height:19px;border-radius:50%;
+  border:1.5px solid #948d76;background:none;color:#3d3a2f;cursor:pointer;font-size:14px;padding:0;}
+.wbstep:hover:not(:disabled){border-color:#1d1b15;color:#1d1b15;}
 .wbstep:disabled{opacity:.35;cursor:not-allowed;}
+.wallboard .hbar .hseg.amb-led-off{background:rgba(0,0,0,.14);}
 
-/* the live readout is the point of the board, so it fills whatever height
-   the sections above it don't need. It keeps kubectl's own column widths,
-   so on this narrower board a long line scrolls sideways rather than
-   getting silently truncated */
-.wallboard .biglcd.wbtable{flex:1;min-height:90px;overflow:auto;font-size:9px;}
+/* ---------- the runbook ---------- */
+.rblist{display:grid;grid-template-columns:1fr 1fr;gap:4px;}
+.rbitem{display:flex;align-items:center;gap:7px;text-align:left;
+  background:rgba(255,255,255,.4);border:1.5px solid #cfc8b6;border-radius:5px;padding:6px 9px;cursor:pointer;}
+.rbitem::before{content:"▸";color:#a39b85;font-size:11px;}
+.rbitem:hover{border-color:#6b6553;background:rgba(255,255,255,.7);}
+.rbitem.active{border-color:var(--accent);}
+.rbitem.active::before{color:var(--accent);}
+.rbitem .rbt{font-size:13px;font-weight:600;color:#26241f;}
 
-/* ---------- boot requests: pods with no machine against their name yet ---------- */
-.bootq{flex:none;max-width:1720px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:10px;
-  min-height:36px;padding:6px 14px;border-radius:2px;background:#1b1916;
-  box-shadow:inset 0 0 0 1px rgba(210,154,61,.25);}
-.bqlab{font-size:8.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;
-  color:var(--warn);flex:none;}
-.bqlab.quiet{color:var(--ink-mute);}
-.bq{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:10px;color:var(--ink);}
-.bq i{width:7px;height:7px;border-radius:50%;background:var(--warn);flex:none;
+.rbitem.active .rbt{color:#b84a17;}
+.rbnow{display:flex;flex-direction:column;gap:6px;padding:10px 11px;border-radius:5px;
+  background:#22201c;color:var(--ink);}
+.rbnowhd{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;}
+.rbnowhd .dim{color:var(--ink-mute);font-weight:400;}
+.rbnowhd .wblink{margin-left:auto;color:var(--ink-dim);text-decoration-color:var(--ink-faint);}
+.rbnowhd .wblink:hover{color:var(--ink);text-decoration-color:var(--ink);}
+.rbdot{width:8px;height:8px;border-radius:50%;background:var(--accent);animation:blink 1.15s steps(1,end) infinite;}
+.rbblurb{font-size:12px;line-height:1.4;color:var(--ink-dim);}
+.rbstep{font-family:var(--mono);font-size:12px;color:var(--screen-ink);}
+.rbprog{display:flex;gap:3px;}
+.rbprog i{flex:1;height:3px;border-radius:2px;background:#3d3a34;}
+.rbprog i.done{background:var(--ink-mute);}
+.rbprog i.on{background:var(--accent);}
+
+/* ---------- the board's one screen: get pods / get events ---------- */
+.wbscreen{flex:1;min-height:180px;display:flex;flex-direction:column;}
+.wbtabs{display:flex;gap:2px;}
+.wbtab{appearance:none;border:none;cursor:pointer;padding:6px 12px 5px;border-radius:5px 5px 0 0;
+  font-family:var(--mono);font-size:12px;color:#6b6553;background:rgba(0,0,0,.06);}
+.wbtab.on{background:var(--screen-bg);color:var(--screen-ink);}
+.wallboard .biglcd.wbtable{flex:1;min-height:140px;border-top-left-radius:0;}
+.podt{width:100%;border-collapse:collapse;font-size:11.5px;}
+.podt th{text-align:left;font-weight:500;color:var(--screen-dim);padding:0 6px 4px 0;
+  border-bottom:1px solid rgba(255,255,255,.08);}
+.podt td{padding:2px 6px 2px 0;white-space:nowrap;}
+.podt tr.err td{color:#f0907a;}
+.podt tr.warnt td{color:#f2c27a;}
+.podt tr.dim td{color:var(--screen-dim);}
+.evs{list-style:none;display:flex;flex-direction:column;gap:4px;font-size:11.5px;line-height:1.45;}
+.evs li{display:flex;gap:8px;flex-wrap:wrap;}
+.evs .evr{color:var(--ok);flex:none;}
+.evs .evo{color:var(--screen-dim);flex:none;}
+.evs .evm{color:var(--screen-ink);}
+.evs li.warnev .evr{color:#f0907a;}
+
+/* ---------- the status bar: vitals, boot requests, the room's switches ---------- */
+.statusbar{flex:none;display:flex;align-items:center;gap:22px;margin-bottom:14px;
+  min-height:58px;padding:8px 16px;border-radius:6px;background:#1b1916;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);}
+.vitals{display:flex;gap:24px;flex:none;}
+.vital{display:flex;flex-direction:column;gap:1px;}
+.vital .vv{font-family:var(--mono);font-size:19px;font-weight:500;line-height:1.1;color:var(--ink);
+  font-variant-numeric:tabular-nums;}
+.vital .vv small{font-size:12px;color:var(--ink-mute);font-weight:400;}
+.vital .vl{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-mute);}
+.vital.warn .vv{color:var(--warn);}
+.vital.crit .vv{color:var(--crit);}
+.vital.quiet .vv{color:var(--ink-faint);}
+.bootreq{flex:1;min-width:0;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:6px 12px;border-radius:4px;background:rgba(224,164,70,.09);
+  box-shadow:inset 0 0 0 1px rgba(224,164,70,.35);}
+.bootreq.quiet{background:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.05);}
+.bqlab{font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--warn);flex:none;}
+.bootreq.quiet .bqlab{color:var(--ink-mute);}
+.bq{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:12px;color:var(--ink);}
+.bq i{width:8px;height:8px;border-radius:50%;background:var(--warn);flex:none;
   animation:blink 1.15s steps(1,end) infinite;}
 .bq.more{color:var(--ink-mute);}
-.bq .dim{color:var(--ink-mute);}
-.bqnote{margin-left:auto;font-family:var(--mono);font-size:9px;color:var(--ink-mute);}
-.bqmode{flex:none;gap:5px;}
+.bqnote{font-size:12px;color:var(--ink-dim);}
+.sbctl{display:flex;gap:18px;flex:none;margin-left:auto;}
+.sbsw{display:flex;flex-direction:column;align-items:center;gap:4px;}
+.sbsw .lbl b{color:var(--ink);font-weight:600;}
+.sbsw .lbl b.off{color:var(--warn);}
 
 /* ---------- the row, with the cable layer over it ---------- */
-.dcrow{position:relative;display:flex;gap:24px;align-items:stretch;height:100%;padding:66px 0 26px;}
+.dcrow{position:relative;display:flex;gap:24px;align-items:stretch;flex:1;min-height:880px;padding:66px 0 26px;}
 .dcrow.frozen{filter:saturate(.5) brightness(.86);}
 .rowcab{position:absolute;left:0;top:0;pointer-events:none;z-index:5;overflow:visible;}
 /* packets live on their own layer, so redrawing the cables never wipes one
@@ -161,7 +220,7 @@ body.hall .apphead{flex:none;margin-bottom:10px;}
 .rowcab .lead.mgmt{stroke:var(--accent);stroke-width:1.8;opacity:.8;}
 .rowcab .lead.stor{stroke:var(--steel);stroke-width:2.2;opacity:.8;}
 .rowcab .lead.wan{stroke:#b9b4a9;stroke-width:2.4;opacity:.7;}
-.rowcab .lead.pw{stroke:#443f38;stroke-width:1;opacity:.75;}
+.rowcab .lead.pw{stroke:#4a453e;stroke-width:1;opacity:.75;}
 /* a lead that programs rather than carries: dashed, because no packet uses it */
 .rowcab .lead.prog{stroke:#6f6b62;stroke-width:1.2;stroke-dasharray:3 4;opacity:.8;}
 .rowpulse .pulsedot{filter:drop-shadow(0 0 4px rgba(255,255,255,.7));}
@@ -170,15 +229,15 @@ body.hall .apphead{flex:none;margin-bottom:10px;}
 .rowcab.focus .lead.lit{opacity:1;}
 
 /* what each cable colour means, because three colours need saying once */
-.cablekey{display:flex;gap:18px;flex-wrap:wrap;margin-top:10px;
-  font-family:var(--mono);font-size:9px;color:var(--ink-dim);}
+.cablekey{display:grid;grid-template-columns:1fr 1fr;gap:7px 22px;margin-top:8px;
+  font-size:12.5px;color:var(--ink-dim);}
 .cablekey span{display:flex;align-items:center;gap:7px;}
-.cablekey .k{width:16px;height:2px;border-radius:2px;background:var(--ok);}
+.cablekey .k{width:20px;height:2px;flex:none;border-radius:2px;background:var(--ok);}
 .cablekey .k.fab{background:var(--ok);height:3px;}
 .cablekey .k.mgmt{background:var(--accent);}
 .cablekey .k.stor{background:var(--steel);}
 .cablekey .k.wan{background:#b9b4a9;}
-.cablekey .k.pw{background:#443f38;}
+.cablekey .k.pw{background:#6a6359;}
 .cablekey .k.prog{background:none;border-top:1.5px dashed #6f6b62;height:0;}
 .cablekey .pk{gap:5px;}
 .cablekey .dot{width:6px;height:6px;border-radius:50%;flex:none;margin-left:9px;background:#fff;}
@@ -192,23 +251,23 @@ body.hall .apphead{flex:none;margin-bottom:10px;}
 /* the row stretches every rack to the room's full height; the unit rows
    (not the tor switch, the pdu, or the disk shelf) absorb the difference,
    so a taller room reads as more headroom around the same hardware */
-.rack{width:322px;flex:none;position:relative;z-index:1;height:100%;
+.rack{width:352px;flex:none;position:relative;z-index:1;
   display:flex;flex-direction:column;}
-.rack.cprack{width:266px;}
+.rack.cprack{width:310px;}
 .rack.cprack .rknm{color:var(--accent);}
-.rack.dark{opacity:.62;}
+.rack.dark{opacity:.55;}
 .rack.cordoned .rkbody{box-shadow:inset 0 0 0 1px rgba(210,154,61,.35),
   inset 0 1px 0 rgba(255,255,255,.05), 0 14px 26px rgba(0,0,0,.45);}
 
 .rkhead{display:flex;align-items:baseline;gap:10px;padding:0 2px 7px;}
-.rknm{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:var(--ink);}
-.rkz{font-family:var(--mono);font-size:9px;letter-spacing:.12em;text-transform:uppercase;
-  color:var(--ink-mute);margin-left:auto;}
+.rknm{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;color:var(--ink);}
+.rkz{font-family:var(--mono);font-size:11px;letter-spacing:.04em;
+  color:var(--ink-mute);margin-left:auto;white-space:nowrap;}
 
 /* the controls that belong to the rack rather than to any one machine */
-.rkctl{display:flex;align-items:center;gap:10px;min-height:34px;padding:0 2px 8px;}
-.rkctl .lcd{font-size:9.5px;padding:4px 8px;}
-.shelfnote{font-family:var(--mono);font-size:9px;color:var(--ink-mute);}
+.rkctl{display:flex;align-items:center;gap:10px;min-height:46px;padding:0 2px 8px;}
+.rkctl .lcd{font-size:11.5px;padding:6px 9px;}
+.rkctl .cl{gap:4px;}
 
 .rkbody{position:relative;display:flex;align-items:stretch;flex:1;min-height:0;padding:8px;border-radius:2px;
   background:#161412;box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 14px 26px rgba(0,0,0,.45);}
@@ -226,11 +285,11 @@ body.hall .apphead{flex:none;margin-bottom:10px;}
 /* ---------- one U ---------- */
 /* every plain unit shares the room's extra headroom evenly; a unit with its
    own fixed size (the disk shelf) opts out with .tall and keeps its height */
-.ru{position:relative;display:flex;align-items:stretch;height:34px;
-  flex:1 1 0;min-height:34px;max-height:64px;}
-.ru.tall{flex:none;}
-.ulab{width:16px;flex:none;display:grid;place-items:center;font-family:var(--mono);
-  font-size:8px;color:#4e4a43;}
+.ru{position:relative;display:flex;align-items:stretch;height:40px;
+  flex:1 1 0;min-height:40px;max-height:64px;}
+.ru.tall{flex:none;max-height:none;}
+.ulab{width:18px;flex:none;display:grid;place-items:center;font-family:var(--mono);
+  font-size:10px;color:var(--ink-faint);}
 
 /* ---------- a 1U server: a pod, or an idle machine waiting to be one ---------- */
 /* there are no blanking panels: every U holds a machine, and the dark ones are
@@ -246,23 +305,25 @@ body.hall .apphead{flex:none;margin-bottom:10px;}
 .srv .ear{width:5px;height:22px;flex:none;border-radius:1px;background:#3f3c37;
   box-shadow:inset 0 0 0 1px rgba(0,0,0,.4);}
 .srv .bays{display:flex;gap:3px;flex:none;}
-.srv .bays i{width:14px;height:20px;border-radius:1px;background:#1d1b18;
+.srv .bays i{width:14px;height:24px;border-radius:1px;background:#1d1b18;
   box-shadow:inset 0 0 0 1px #3f3c37;position:relative;}
 .srv .bays i::after{content:"";position:absolute;left:2px;top:3px;bottom:3px;width:2px;
   border-radius:1px;background:#4a4843;}
 .srv .srvface{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;
   line-height:1.3;position:relative;z-index:1;}
-.srv .sname{font-family:var(--mono);font-size:9.5px;color:var(--ink);
+.srv .sname{font-family:var(--mono);font-size:12px;font-weight:500;color:var(--ink);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.srv .simg{font-family:var(--mono);font-size:8px;color:var(--ink-mute);
+.srv .simg{font-family:var(--mono);font-size:10.5px;color:var(--ink-dim);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.srv .simg .rst{color:var(--warn);}
+.srv .simg .rst.crit{color:var(--crit);font-weight:600;}
 .srv .lamps{display:flex;flex-direction:column;gap:3px;flex:none;}
-.srv .lamps i{width:5px;height:5px;border-radius:50%;background:#241f1c;}
+.srv .lamps i{width:6px;height:6px;border-radius:50%;background:#241f1c;}
 .srv .lamps .pwr{background:var(--ok);}
 
 .srv.off{background:linear-gradient(180deg,#262421,#1e1c19);}
-.srv.off .sname{color:var(--ink-mute);}
-.srv.off .simg{color:#4e4a43;}
+.srv.off .sname{color:var(--ink-mute);font-weight:400;}
+.srv.off .simg{color:var(--ink-mute);}
 .srv.off .lamps .pwr{background:#241f1c;box-shadow:inset 0 0 0 1px #3f3c37;}
 .srv.off .bays i::after{background:#3a3630;}
 .srv.up .lamps .st{background:var(--ok);}
@@ -275,14 +336,16 @@ body.hall .apphead{flex:none;margin-bottom:10px;}
 .srv.fault{box-shadow:inset 0 0 0 1px rgba(204,85,57,.55), 0 1px 2px rgba(0,0,0,.4);}
 
 /* ---------- the power button, which is the whole of scheduling here ---------- */
-.pbtn{appearance:none;border:0;cursor:pointer;flex:none;width:17px;height:17px;
-  border-radius:50%;position:relative;z-index:1;font-size:8px;line-height:1;
+.pbtn{appearance:none;border:0;cursor:pointer;flex:none;width:22px;height:22px;
+  border-radius:50%;position:relative;z-index:1;font-size:11px;line-height:1;
   color:#6f6b62;background:radial-gradient(circle at 50% 34%,#3a3630,#242119);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.14), 0 1px 2px rgba(0,0,0,.5);}
 .pbtn:hover:not(:disabled){color:var(--ink);}
 .pbtn:active:not(:disabled){box-shadow:inset 0 1px 3px rgba(0,0,0,.6);}
 .pbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
-.pbtn:disabled{cursor:not-allowed;color:#3f3c37;}
+.pbtn:disabled{cursor:not-allowed;color:#47433d;}
+.srv.up .pbtn.on:hover,.srv .pbtn.on:hover{color:var(--crit);}
+.pbtn:not(.on):not(:disabled){color:var(--ok);}
 .pbtn.on{color:var(--accent);text-shadow:0 0 6px rgba(224,97,31,.5);}
 
 /* ---------- the three ports every server has ---------- */
@@ -303,9 +366,9 @@ body.hall .apphead{flex:none;margin-bottom:10px;}
    makes Services work here, and the agent that answers to the control plane
    are all rack furniture. kube-proxy's lead to the bridge is dashed because
    it programs the thing that forwards; it does not forward. */
-.tor.bridge{height:38px;align-items:center;}
+.tor.bridge{height:44px;align-items:center;}
 .brname{display:flex;flex-direction:column;flex:none;line-height:1.25;}
-.brsub{font-family:var(--mono);font-size:7.5px;color:#4e4a43;white-space:nowrap;}
+.brsub{font-family:var(--mono);font-size:10px;color:var(--ink-mute);white-space:nowrap;}
 .progport{width:9px;height:9px;border-radius:50%;flex:none;background:#1d1b18;
   box-shadow:inset 0 0 0 1px #6f6b62;}
 .srv.appl.kp,.srv.appl.kl{background:linear-gradient(180deg,#302d29,#252320);}
@@ -318,38 +381,24 @@ body.hall .apphead{flex:none;margin-bottom:10px;}
 /* ---------- top of rack, and the pdu at the bottom ---------- */
 /* fixed fixtures, not units — they never share in the row's stretch or
    get shrunk to make room for it */
-.tor,.rkpdu{display:flex;align-items:center;gap:9px;height:28px;flex:none;padding:0 8px;overflow:hidden;
+.tor,.rkpdu{display:flex;align-items:center;gap:9px;height:32px;flex:none;padding:0 8px;overflow:hidden;
   border-radius:1px;background:#211f1c;box-shadow:inset 0 1px 0 rgba(255,255,255,.06);}
-.torname,.pdunm{font-size:8.5px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;
-  color:var(--ink-mute);flex:none;}
+.torname,.pdunm{font-size:10px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--ink-dim);flex:none;}
 .ports,.outlets{display:flex;gap:3px;flex:1;}
 .ports i,.outlets i{width:9px;height:11px;border-radius:1px;background:#161412;
   box-shadow:inset 0 0 0 1px #3f3c37;}
 .ports i.on{background:var(--ok);box-shadow:none;}
 .ports i.amber{background:var(--warn);box-shadow:none;}
 .outlets i.on{background:#3a2f22;box-shadow:inset 0 0 0 1px var(--accent);}
-.pduval{font-family:var(--mono);font-size:8.5px;color:var(--ink-mute);flex:none;}
+.pduval{font-family:var(--mono);font-size:10.5px;color:var(--ink-dim);flex:none;}
 
 .rkfoot{display:flex;justify-content:space-between;gap:10px;padding:8px 2px 0;
-  font-family:var(--mono);font-size:9px;color:var(--ink-mute);}
+  font-size:11.5px;color:var(--ink-mute);}
 
 /* ==========================================================================
    the storage array — outside the racks, because it does not belong to a node
    ========================================================================== */
-.shelf{width:236px;flex:none;position:relative;z-index:1;}
-.shelfbody{padding:12px;border-radius:2px;background:#161412;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 14px 26px rgba(0,0,0,.45);
-  display:flex;flex-direction:column;gap:10px;}
-.disks{display:flex;flex-wrap:wrap;gap:4px;}
-.disks i{width:12px;height:26px;border-radius:1px;background:#1d1b18;
-  box-shadow:inset 0 0 0 1px #3f3c37;}
-.disks i.on{background:#26313a;box-shadow:inset 0 0 0 1px var(--steel);}
-.shelflab{font-size:8.5px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;
-  color:var(--ink-mute);}
-.pvs{display:flex;flex-direction:column;gap:7px;}
-.pvrow{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:9px;
-  color:var(--ink-mute);}
-
 @media (prefers-reduced-motion:reduce){
   .srv.boot .lamps .st,.srv.fault .lamps .st,.bq i{animation:none !important;}
 }
@@ -362,9 +411,9 @@ body.hall .apphead{flex:none;margin-bottom:10px;}
    pod CIDRs, the patch panel a Service really is, a name server, and the
    management switch that carries kubelet↔apiserver and nothing else.
    ========================================================================== */
-.rack.netrack{width:404px;}
+.rack.netrack{width:452px;}
 .rack.netrack .rknm{color:var(--accent);}
-.rack.nasrack{width:330px;}
+.rack.nasrack{width:350px;}
 .rack.nasrack .rknm{color:var(--steel);}
 
 /* a taller unit is still one bezel, just more Us of it */
@@ -382,20 +431,20 @@ body.hall .apphead{flex:none;margin-bottom:10px;}
 .srv.appl.nas .lamps .st{background:var(--steel);}
 
 /* the face of a device that is mostly ports and a readout, not a bezel */
-.swface{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:6px;
+.swface{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-start;gap:6px;
   padding:6px 2px;position:relative;z-index:1;}
 .swtop{display:flex;flex-direction:column;line-height:1.3;min-width:0;}
-.swface .sname{font-family:var(--mono);font-size:9.5px;color:var(--ink);
+.swface .sname{font-family:var(--mono);font-size:12px;font-weight:500;color:var(--ink);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.swface .simg{font-family:var(--mono);font-size:8px;color:var(--ink-mute);
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.swface .simg{font-family:var(--mono);font-size:10.5px;color:var(--ink-dim);
+  white-space:normal;line-height:1.35;}
 .swports{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;}
 .swports i{width:11px;height:13px;border-radius:1px;background:#161412;
   box-shadow:inset 0 0 0 1px #3f3c37;}
 .swports i.on{background:var(--ok);box-shadow:none;}
 .swports i.on.acc{background:#3a2f22;box-shadow:inset 0 0 0 1px var(--accent);}
 .swports i.stor{background:#26313a;box-shadow:inset 0 0 0 1px var(--steel);}
-.swroutes{font-size:8.5px;line-height:1.5;padding:5px 7px;white-space:normal;}
+.swroutes{font-size:11px;line-height:1.5;padding:5px 8px;white-space:normal;}
 
 /* the two ports on a 1U appliance, side by side rather than stacked */
 .ports3.wide{flex-direction:row;gap:4px;align-items:center;}
@@ -412,14 +461,14 @@ body.hall .apphead{flex:none;margin-bottom:10px;}
 
 /* ---------- a Service, as the patch panel it has always been ---------- */
 .vrow{display:flex;align-items:center;padding:0 2px;min-width:0;}
-.vsvg{width:100%;height:40px;}
+.vsvg{width:100%;height:46px;}
 .vsvg .vipad{fill:#211f1c;stroke:#3f3c37;stroke-width:1;}
-.vsvg .viplab{font-family:var(--mono);font-size:8px;fill:var(--ink-dim);}
+.vsvg .viplab{font-family:var(--mono);font-size:9.5px;fill:var(--ink-line);}
 .vsvg .viplab.dim,.vsvg .dim{fill:var(--ink-mute);}
-.vsvg .eplab{font-family:var(--mono);font-size:7px;fill:var(--ink-mute);}
+.vsvg .eplab{font-family:var(--mono);font-size:8.5px;fill:var(--ink-dim);}
 .vsvg .epad{fill:#161412;stroke:#3f3c37;stroke-width:1;}
 .vsvg .epad.on{fill:var(--ok);stroke:none;}
-.vsvg .epad.down{fill:#161412;stroke:#4e4a43;}
+.vsvg .epad.down{fill:#161412;stroke:var(--ink-faint);}
 .vsvg .epad.vip.on{fill:var(--accent);}
 .vsvg .jump{fill:none;stroke:var(--ok);stroke-width:1.4;opacity:.6;stroke-linecap:round;}
 .vsvg .jump.api{stroke:var(--steel);}
@@ -431,8 +480,8 @@ body.hall .apphead{flex:none;margin-bottom:10px;}
   box-shadow:inset 0 0 0 1px #3f3c37;}
 .disks i.on{background:#26313a;box-shadow:inset 0 0 0 1px var(--steel);}
 .exports{display:flex;flex-direction:column;gap:3px;min-width:0;}
-.exhd{font-size:8px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-mute);}
-.exrow{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:8.5px;
+.exhd{font-size:10px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-mute);}
+.exrow{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11px;
   color:var(--ink-mute);white-space:nowrap;}
 .exrow.on{color:var(--ink);}
 .exrow .exsz{margin-left:auto;color:var(--ink-mute);}
@@ -440,13 +489,13 @@ body.hall .apphead{flex:none;margin-bottom:10px;}
 /* ---------- the demarc: where the building's wiring stops ---------- */
 /* the demarc is a wall plate, not a rack — it stays its own short height
    even though the row around it now stretches floor to ceiling */
-.demarc{width:150px;flex:none;align-self:flex-start;position:relative;z-index:1;}
+.demarc{width:168px;flex:none;align-self:flex-start;position:relative;z-index:1;}
 .dmbody{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:9px;
   padding:14px 12px;border-radius:2px;background:#161412;min-height:200px;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 14px 26px rgba(0,0,0,.45);}
-.dmlab{font-size:8.5px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-mute);}
-.dmnote{font-family:var(--mono);font-size:9px;line-height:1.5;color:var(--ink-dim);}
-.dmnote.dim{color:#4e4a43;}
+.dmlab{font-size:10px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-mute);}
+.dmnote{font-size:12px;line-height:1.5;color:var(--ink-dim);}
+.dmnote.dim{color:var(--ink-mute);font-size:11.5px;}
 .dmwall{width:100%;height:34px;border-radius:1px;background:#1d1b18;
   background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.04) 0 1px,transparent 1px 9px);
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.04);}
@@ -456,28 +505,66 @@ body.hall .apphead{flex:none;margin-bottom:10px;}
 /* ==========================================================================
    the crash cart — the trolley wheeled to one machine, now shown in a modal
    ========================================================================== */
-.cart{display:flex;gap:20px;align-items:stretch;margin-top:20px;padding:16px 18px;width:100%;
-  border-radius:6px;background:var(--panel-s);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.06), 0 12px 26px rgba(0,0,0,.4);}
-.cscreen{flex:1;min-width:0;white-space:pre-wrap;font-family:var(--mono);font-size:11px;
-  line-height:1.65;color:var(--screen-ink);background:var(--screen-bg);border-radius:3px;
+.carthd{display:flex;align-items:baseline;gap:12px;padding-right:36px;}
+.carttag{font-family:var(--mono);font-size:17px;font-weight:600;color:var(--ink);}
+.cartsub{font-size:13px;color:var(--ink-mute);}
+.cartbtns{margin-left:auto;display:flex;gap:8px;align-self:center;}
+.cart{display:flex;gap:20px;align-items:stretch;}
+.cscreen{flex:1;min-width:0;font-family:var(--mono);font-size:12.5px;
+  line-height:1.6;color:var(--screen-ink);background:var(--screen-bg);border-radius:4px;
   padding:12px 14px;box-shadow:inset 0 1px 3px rgba(0,0,0,.6);}
 .cscreen .dim{color:var(--screen-dim);}
-.cartnote{width:360px;flex:none;display:flex;flex-direction:column;}
-.cnhd{font-size:9px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 16px;}
+.kv .ck{color:var(--screen-dim);}
+.kv .cv{min-width:0;overflow-wrap:anywhere;}
+.kv .warnt{color:#f2c27a;}
+.kv .st-up{color:var(--ok);} .kv .st-fault{color:#f0907a;} .kv .st-boot,.kv .st-halt{color:#f2c27a;}
+.evhd{margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,.07);color:var(--screen-dim);}
+.cscreen .evs{margin-top:4px;}
+.cartnote{width:330px;flex:none;display:flex;flex-direction:column;}
+.cnhd{font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;
   color:var(--ink-mute);margin-bottom:9px;}
-.cartnote p{font-size:11.5px;line-height:1.65;color:var(--ink-dim);}
-.deps{display:flex;flex-direction:column;gap:6px;}
-.dep{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:9.5px;color:var(--ink-dim);}
-.dep i{width:14px;height:2px;border-radius:2px;flex:none;background:var(--ok);}
-.dep.pw i{background:#443f38;}
+.deps{display:flex;flex-direction:column;gap:8px;}
+.dep{display:flex;align-items:center;gap:9px;font-size:12.5px;color:var(--ink-dim);}
+.dep i{width:16px;height:2px;border-radius:2px;flex:none;background:var(--ok);}
+.dep.pw i{background:#6a6359;}
 .dep.mg i{background:var(--accent);}
 .dep.stor i{background:var(--steel);}
-.dep.prog i{background:none;border-top:1.5px dashed #6f6b62;height:0;}
+.dep.prog i{background:none;border-top:1.5px dashed #8a857b;height:0;}
 .dep.ew i{background:#ffd79a;}
-.dep.off{color:#4e4a43;}
-.dep.off i{background:#332f2a;}
+.dep.off{color:var(--ink-faint);}
+.dep.off i{background:#3a3631;}
+
+/* ---------- the terminal: kubectl exec, kept out of the re-render ---------- */
+.term{display:flex;flex-direction:column;gap:8px;}
+.termhd{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+.termhd .cnhd{margin:0;}
+.termquick{display:flex;gap:6px;flex-wrap:wrap;}
+.chip{appearance:none;cursor:pointer;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.03);
+  color:var(--ink-dim);border-radius:4px;padding:4px 9px;font-family:var(--mono);font-size:11.5px;}
+.chip:hover:not(:disabled){color:var(--ink);border-color:rgba(255,255,255,.3);}
+.chip.warn{color:var(--warn);border-color:rgba(224,164,70,.4);}
+.chip.warn:hover:not(:disabled){color:#ffd08a;border-color:var(--warn);}
+.chip:disabled{opacity:.4;cursor:not-allowed;}
+.termout{height:150px;overflow:auto;margin:0;padding:10px 12px;border-radius:4px 4px 0 0;
+  background:#0f0e0c;color:#d8d3c8;font-family:var(--mono);font-size:12px;line-height:1.55;
+  white-space:pre-wrap;box-shadow:inset 0 1px 3px rgba(0,0,0,.6);}
+.termout .dim{color:var(--ink-faint);}
+.termout .cmd{color:var(--screen-ink);}
+.termout .err{color:#f0907a;}
+.termout .note{color:var(--steel);}
+.termin{display:flex;align-items:center;gap:8px;margin-top:-8px;padding:7px 12px;
+  border-radius:0 0 4px 4px;background:#0f0e0c;border-top:1px solid rgba(255,255,255,.06);}
+.termin .prompt{font-family:var(--mono);font-size:12px;color:var(--ok);flex:none;}
+.termin input{flex:1;min-width:0;border:none;outline:none;background:none;color:var(--ink);
+  font-family:var(--mono);font-size:12.5px;}
+.termin input::placeholder{color:var(--ink-faint);}
+.termin input:disabled{cursor:not-allowed;}
+.termin:focus-within{box-shadow:inset 0 0 0 1px rgba(232,105,42,.45);}
 
 /* the machine the cart is parked at */
 .srv.sel{box-shadow:inset 0 0 0 1.5px var(--accent), 0 1px 2px rgba(0,0,0,.4);}
 .srv[data-sel]{cursor:pointer;}
+
+/* appliance subtitles carry real data (a nodeport, a route, a record): wrap them, never clip */
+.srv.appl .simg{white-space:normal;line-height:1.3;}

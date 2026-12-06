@@ -3,9 +3,7 @@
 // Thin builders over @ambientcss/css + @ambientcss/components. The physical
 // lighting is the library's; the industrial design (matte graphite, one
 // accent, smooth knobs, honest readouts, no faux ornament) is ours.
-//
-// Shared by the live rack (ui.ts) and the design-option studies (concepts.ts)
-// so both are made of literally the same parts.
+
 
 export const esc = (s: string): string =>
 	s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -87,33 +85,4 @@ export function rocker(on: boolean, act: string, labelOn: string, labelOff: stri
 		<div class="ambx-frame ambx-frame-actuator" data-frame="actuator"><span class="amb-switch-pill ambient amb-fillet amb-surface-convex"></span></div>
 		<span class="io">${on ? labelOn : labelOff}</span>
 	</button>`;
-}
-
-export interface KnobOpts {
-	value: number;
-	min: number;
-	max: number;
-	act: string;
-	ariaLabel: string;
-	size: "mid" | "sml";
-}
-
-/** `.amb-knob` reduced to a smooth machined disc with one fine indicator line.
- *  The body is spun aluminium (`amb-mat-brushed-round`, lathe-turned like a
- *  real knob casting) and the travel's two ends are printed on the panel as
- *  `.amb-knob-marker` dots, hand-placed since there's no ScaleRing here. */
-export function knobHtml(opts: KnobOpts): string {
-	const rotation = ((opts.value - opts.min) / (opts.max - opts.min || 1)) * 270 - 135;
-	const size = opts.size === "mid" ? "mid" : "sml";
-	const markers = [-135, 135]
-		.map((deg) => `<span class="amb-knob-marker" style="--amb-marker-angle:${deg}deg"></span>`)
-		.join("");
-	return `
-	<div class="amb-knob knob ${size} drag" data-knob="${esc(opts.act)}" role="slider" aria-label="${esc(opts.ariaLabel)}" aria-valuemin="${opts.min}" aria-valuemax="${opts.max}" aria-valuenow="${opts.value}" tabindex="0">
-		<span class="amb-knob-body ambient amb-thickness-2 amb-surface amb-mat-brushed-round"></span>
-		<div class="amb-knob-face amb-mat-shiny" style="transform:rotate(${rotation}deg);">
-			<span class="amb-knob-indicator-rectangle"></span>
-		</div>
-		<span class="amb-knob-marker-ring" aria-hidden="true">${markers}</span>
-	</div>`;
 }

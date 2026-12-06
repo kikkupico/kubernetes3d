@@ -25,6 +25,15 @@ export function webDeployment(image = "web:1.27", replicas = 3) {
 								initialDelaySeconds: 2,
 								periodSeconds: 2,
 							},
+							// liveness is a different question: not "send me traffic?" but
+							// "should the kubelet restart me?" — answered by a file the
+							// process writes at start (see images.ts)
+							livenessProbe: {
+								exec: { command: ["cat", "/tmp/healthy"] },
+								initialDelaySeconds: 3,
+								periodSeconds: 2,
+								failureThreshold: 2,
+							},
 						},
 					],
 				},
@@ -68,6 +77,15 @@ export function apiDeployment(replicas = 2) {
 								httpGet: { path: "/healthz", port: 8080 },
 								initialDelaySeconds: 2,
 								periodSeconds: 2,
+							},
+							// liveness is a different question: not "send me traffic?" but
+							// "should the kubelet restart me?" — answered by a file the
+							// process writes at start (see images.ts)
+							livenessProbe: {
+								exec: { command: ["cat", "/tmp/healthy"] },
+								initialDelaySeconds: 3,
+								periodSeconds: 2,
+								failureThreshold: 2,
 							},
 						},
 					],

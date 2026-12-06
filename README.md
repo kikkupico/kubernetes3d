@@ -1,6 +1,6 @@
 # kubernetes3d
 
-Kubernetes as a rack of studio gear: an image is a tape, a pod is a deck playing one, a node is the unit those slots live in, and a service is a mixer whose channels are its endpoints. A skeuomorphic, Braun-disciplined interface over [webernetes](https://github.com/ngrok/webernetes) — a real Kubernetes simulator running entirely in the browser.
+A live Kubernetes cluster drawn as a server room: a rack is a node, a server is a pod, and scheduling is pressing a power button. A skeuomorphic, Braun-disciplined interface over [webernetes](https://github.com/ngrok/webernetes), a real Kubernetes simulator running entirely in the browser, lit with [ambientcss](https://github.com/kikkupico/ambientcss).
 
 ## Getting Started
 
@@ -34,10 +34,9 @@ machine against its name; every cable is a dependency and is drawn from the real
 to the real socket. The bezel buttons are wired to the simulator — shut a machine down
 to delete its pod, or take the scheduler off `auto` and boot a pending pod by hand.
 
-The header's **about** modal explains the whole project (webernetes, ambientcss); the
-**?** button explains just this room. `/rack.html` (`landing/rack.html`,
-`landing/src/main.ts`) is the alternate metaphor over the same live cluster — a synth
-rack, where an image is a tape and a pod is a deck playing one.
+The header's **about** modal explains the whole project (webernetes, ambientcss), and
+**how to read the room** explains the room itself. The status bar across the top shows
+the cluster's vitals, any boot requests, and the scheduler, packets and clock switches.
 
 Everything the cluster does to a packet is a box you can point at, and the boxes report
 real state from the simulator:
@@ -63,37 +62,21 @@ Requests are followed as light through every hop they really take — demarc, ro
 firewall, fabric, top-of-rack, machine, and back. The web tier calls the api tier for
 every page it serves, so the room carries **east-west traffic** too, in amber: it never
 goes near the router or the firewall, and it crosses the fabric only when the api pod
-that answers is in another rack. Click any machine to wheel the **crash cart** to it: its pod, image, address, service and events on the screen, and the room
-dims every cable except the ones that machine depends on.
+that answers is in another rack. Click any machine to wheel the **crash cart** to it. You get its pod, image, address,
+probe status, restarts and events. The room dims every cable except the ones that
+machine depends on. The cart also has a real **`kubectl exec`** terminal into the pod.
+Run `rm /tmp/healthy` and the liveness probe fails, so the kubelet restarts the container.
 
-## Design Options
-`/concepts.html` (`landing/concepts.html`) explores the cluster as a **retro computer
-system** rather than audio gear. Two families of study, both drawing the same fixed
-cluster snapshot (`src/snapshot.ts`); neither is wired to the simulator. It isn't linked
-from the main header anymore — it's a record of the studies, not one of the two live views.
-
-- **same rack, no audio** — the existing rack layout, cables and cassettes kept exactly
-  as they are, with only the audio parts replaced by the parts of a tape-driven home
-  micro (serial bus devices, DIN sockets, datasette keys, a paddle, a blue screen).
-  Four skins over one identical layout: `system 64` (words and parts only), `two-tone`
-  (dark case, C64 screens and keycaps), `breadbin` (the full putty case) and `atelier`
-  (the breadbin's whole-object commitment held to the Braun rules, back in charcoal —
-  one material, one radius, one legend size, the accent spent on three things).
-- **four machines that start over** — a machine room of tape units, a minicomputer front
-  panel, a process-control desk, and a desk micro.
-- **panels off** — three concepts for what is behind a plate: the hatch on a bay, the
-  slide-out on a services unit, and an x-ray of the control plane board.
-- **server racks** — a rack is a node and a server is a pod, at four zoom levels plus
-  the boot sequence. This is the family the server room (`/`) was built from.
+The whiteboard's **runbook** plays out scenarios through the same controls you can press
+yourself: cold start, scale out, good and bad rollouts, recreate vs rolling, liveness
+failure, node failure and a traffic burst. Stopping one partway undoes its effects.
 
 ## Project Structure
-- `landing/` — Landing page application (Vite + TypeScript + Webernetes + AmbientCSS)
-  - `src/ui.ts` · `src/style.css` — the live rack (front, back, side elevation)
-  - `src/serverroom.ts` · `src/serverroom.css` — the live server room
-  - `src/widgets.ts` — the shared Braun parts (keys, knobs, switches, lamps, meters)
-  - `src/snapshot.ts` — the fixed cluster state every study draws
-  - `src/norack.ts` · `src/norack.css` — the same rack, re-parted, in four skins
-  - `src/panels.ts` · `src/serverracks.ts` — the panels-off and server-rack studies
-  - `src/concepts.ts` · `src/concepts.css` — the four start-over studies
+- `landing/` — the app (Vite + TypeScript + webernetes + ambientcss)
+  - `src/sim.ts` — boots the cluster, mirrors its state, exposes every action
+  - `src/serverroom.ts` · `src/serverroom.css` — the room
+  - `src/scenarios.ts` — the whiteboard's runbook
+  - `src/images.ts` · `src/manifests.ts` — the container images and the work orders
+  - `src/style.css` · `src/widgets.ts` — the material and the shared parts
 - `wrangler.toml` — Cloudflare Pages deployment configuration
 - `pnpm-workspace.yaml` — Workspace package configuration
