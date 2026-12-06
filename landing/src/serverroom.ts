@@ -97,6 +97,11 @@ let scenarioStepLabel = "";
 let scenarioStepIdx = 0;
 let scenarioToken = 0;
 let scenarioCancelSleep: (() => void) | null = null;
+/** On a narrow screen the room and the whiteboard are two views behind a tab bar. */
+let view: "room" | "board" = "room";
+/** The rack nearest the middle of the room's scroll view, lit in the jump strip. */
+let jumpActive = "";
+let lastJumpHtml = "";
 /** The pod the crash cart's terminal is attached to; a different pod gets a fresh session. */
 let termPod: string | null = null;
 let renderQueued = false;
@@ -791,8 +796,14 @@ function statusBarHtml(): string {
 	// the switch shows its throw, and the word under it says which way it is set
 	const sw = (on: boolean, act: string, a: string, b: string, label: string, aria: string, warnOff = false) =>
 		`<div class="sbsw">${rocker(on, act, a, b, aria)}<span class="lbl">${label} · <b class="${!on && warnOff ? "off" : ""}">${on ? a : b}</b></span></div>`;
+	const playing = scenarios.find((x) => x.id === scenarioRunning);
+	// on a phone the whiteboard is a different view, so the room carries its own line
+	const scen = playing
+		? `<div class="sbscen"><span class="rbdot"></span><b>${esc(playing.title)}</b><span class="dim">${scenarioStepIdx + 1}/${playing.steps.length}</span><span class="sbstep">${esc(scenarioStepLabel)}</span><button class="wblink" type="button" data-act="scenario-stop">stop</button></div>`
+		: "";
 	return `
 	<div class="vitals">${vitals}</div>
+	${scen}
 	${boot}
 	<div class="sbctl">
 		${sw(sim.schedAuto, "schedmode", "auto", "man", "scheduler", "scheduler: auto places pods, man means you press the buttons", true)}
@@ -1422,6 +1433,81 @@ function pulsePulls(): void {
 // render loop
 // ==========================================================================
 
+// ==========================================================================
+// the jump strip — the row is far wider than any screen, a phone most of all
+// ==========================================================================
+
+function jumpTargets(): Array<{ key: string; label: string }> {
+	return [
+		{ key: "net", label: "network" },
+		{ key: "cp", label: "control" },
+		...nodeNames().map((n) => ({ key: n, label: n })),
+		{ key: "nas", label: "array" },
+	];
+}
+
+function jumpEl(key: string): HTMLElement | null {
+	if (key === "net") return document.querySelector(".netrack");
+	if (key === "cp") return document.querySelector(".cprack");
+	if (key === "nas") return document.querySelector(".nasrack");
+	return document.querySelector(`.rack[data-node="${CSS.escape(key)}"]`);
+}
+
+function jumpHtml(): string {
+	return jumpTargets()
+		.map((t) => {
+			const node = sim.nodes.has(t.key);
+			const tone = node ? (!sim.isPowered(t.key) ? "dark" : sim.isCordoned(t.key) ? "cord" : "") : "";
+			const faults = node ? sim.podsOnNode(t.key).filter((p) => sim.podUiState(p) === "crashloop").length : 0;
+			return `<button class="jb ${tone} ${t.key === jumpActive ? "on" : ""}" type="button" data-act="jump|${esc(t.key)}" data-jump="${esc(t.key)}">${esc(t.label)}${faults > 0 ? `<i class="jf">${faults}</i>` : ""}</button>`;
+		})
+		.join("");
+}
+
+function scrollToRack(key: string): void {
+	const el = jumpEl(key);
+	const sc = document.querySelector<HTMLElement>(".hallscroll");
+	if (!el || !sc) return;
+	const left = el.offsetLeft - Math.max(0, (sc.clientWidth - el.offsetWidth) / 2);
+	sc.scrollTo({ left, behavior: reduceMotion ? "auto" : "smooth" });
+}
+
+/** Light the rack nearest the middle of the view, without re-rendering the room. */
+function updateJumpActive(): void {
+	const sc = document.querySelector<HTMLElement>(".hallscroll");
+	if (!sc) return;
+	const mid = sc.scrollLeft + sc.clientWidth / 2;
+	let best = "";
+	let bestD = Infinity;
+	for (const t of jumpTargets()) {
+		const el = jumpEl(t.key);
+		if (!el) continue;
+		const d = Math.abs(el.offsetLeft + el.offsetWidth / 2 - mid);
+		if (d < bestD) {
+			bestD = d;
+			best = t.key;
+		}
+	}
+	if (best === jumpActive) return;
+	jumpActive = best;
+	document.querySelectorAll<HTMLElement>(".jb").forEach((b) => b.classList.toggle("on", b.dataset.jump === best));
+}
+
+const narrow = window.matchMedia("(max-width: 900px)");
+
+function setView(next: "room" | "board"): void {
+	view = next;
+	document.body.dataset.view = next;
+	document.querySelectorAll<HTMLElement>(".mobtab").forEach((b) => {
+		b.setAttribute("aria-pressed", String(b.dataset.act === `view|${next}`));
+	});
+	// the room was display:none while hidden, so every lead has to be measured again
+	if (next === "room") requestAnimationFrame(() => {
+		drawCables();
+		updateJumpActive();
+	});
+}
+
 function render(): void {
 	if (sim.nodes.size === 0) return;
 	$("wall").innerHTML = whiteboardHtml();
@@ -1433,6 +1519,11 @@ function render(): void {
 		nodeNames().map((n, i) => rackHtml(n, i)).join("") +
 		nasHtml();
 	$("dcrow").classList.toggle("frozen", sim.frozen);
+	const jh = jumpHtml();
+	if (jh !== lastJumpHtml) {
+		$("jump").innerHTML = jh;
+		lastJumpHtml = jh;
+	}
 	if (selMachine) {
 		$("cart").innerHTML = crashCartHtml();
 		syncTerminal();
@@ -1538,9 +1629,13 @@ function handleAction(act: string): void {
 		case "scenario": {
 			const sc = scenarios.find((x) => x.id === a);
 			if (sc) void runScenario(sc);
+			// on a phone, go and watch it happen
+			if (sc && narrow.matches) setView("room");
 			break;
 		}
 		case "scenario-stop": stopScenario(); break;
+		case "view": setView(a === "board" ? "board" : "room"); break;
+		case "jump": scrollToRack(a); break;
 		case "exec-run": void runInTerminal(act.slice("exec-run|".length)); break;
 		case "schedmode": sim.setSchedAuto(!sim.schedAuto); break;
 		case "cordon": void sim.setCordon(a, !sim.isCordoned(a)); break;
@@ -1604,7 +1699,13 @@ function initRoom(simulator: Sim): void {
 	});
 	window.addEventListener("resize", () => requestAnimationFrame(drawCables));
 	// a lead measured before the row is scrolled is a lead in the wrong place
-	document.querySelector(".hallscroll")?.addEventListener("scroll", () => requestAnimationFrame(drawCables));
+	document.querySelector(".hallscroll")?.addEventListener("scroll", () =>
+		requestAnimationFrame(() => {
+			drawCables();
+			updateJumpActive();
+		}),
+	);
+	setView(view);
 	if (document.fonts) void document.fonts.ready.then(() => requestAnimationFrame(drawCables));
 	// booting machines tick their own progress; keep the room moving while they do
 	window.setInterval(() => {

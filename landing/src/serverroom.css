@@ -568,3 +568,121 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
 
 /* appliance subtitles carry real data (a nodeport, a route, a record): wrap them, never clip */
 .srv.appl .simg{white-space:normal;line-height:1.3;}
+
+/* ==========================================================================
+   the jump strip — one button per rack, because the row is wider than the
+   screen. The rack nearest the middle of the view is lit as you scroll.
+   ========================================================================== */
+.jump{flex:none;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:0 0 10px;}
+.jump::-webkit-scrollbar{display:none;}
+.jb{appearance:none;flex:none;display:flex;align-items:center;gap:6px;cursor:pointer;
+  border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.025);color:var(--ink-dim);
+  border-radius:14px;padding:4px 12px;font-family:var(--mono);font-size:12px;}
+.jb:hover{color:var(--ink);border-color:rgba(255,255,255,.25);}
+.jb.on{color:var(--ink);border-color:var(--accent);background:rgba(232,105,42,.1);}
+.jb.dark{color:var(--ink-faint);text-decoration:line-through;}
+.jb.cord{color:var(--warn);}
+.jb .jf{font-style:normal;font-size:10.5px;font-weight:600;color:#1a1714;background:var(--crit);
+  border-radius:8px;padding:0 5px;line-height:15px;}
+
+/* the status bar's scenario line and the phone's tab bar exist for narrow screens only */
+.sbscen,.mobtabs,.headlink .short{display:none;}
+
+/* ==========================================================================
+   narrow screens — phones held upright, small tablets
+
+   The room and the whiteboard stop sharing the floor and become two views
+   behind a tab bar at the bottom. The room scrolls rack by rack and snaps;
+   the jump strip names every rack so none of them is lost off-screen. The
+   status bar folds into one scrolling row of vitals, and while a runbook
+   entry plays it carries the step, so the room can be watched while it runs.
+   Modals become sheets that fill the screen.
+   ========================================================================== */
+@media (max-width:900px){
+  body.hall{height:100dvh;}
+  body.hall #app{padding:10px 12px 0;padding-top:max(10px,env(safe-area-inset-top));}
+  body.hall .apphead{margin-bottom:8px;gap:10px;}
+  .apphead .mark{width:24px;height:28px;}
+  .apphead .brand{gap:10px;min-width:0;}
+  h1{font-size:15px;letter-spacing:.12em;}
+  .tagline{display:none;}
+  .apphead .headctl{gap:2px;flex:none;}
+  .apphead .headlink{padding:7px 9px;font-size:13px;}
+  .headlink .long{display:none;} .headlink .short{display:inline;}
+
+  /* status bar: vitals in one swipeable row, then the switches */
+  .statusbar{flex-wrap:wrap;gap:8px 12px;padding:8px 10px;margin-bottom:8px;min-height:0;}
+  .vitals{order:1;width:100%;gap:16px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;}
+  .vitals::-webkit-scrollbar{display:none;}
+  .vital{flex:none;}
+  .vital .vv{font-size:16px;}
+  .vital .vl{font-size:9.5px;white-space:nowrap;}
+  .sbscen{order:2;width:100%;display:flex;align-items:center;gap:8px;min-width:0;
+    padding:6px 9px;border-radius:4px;background:rgba(232,105,42,.1);
+    box-shadow:inset 0 0 0 1px rgba(232,105,42,.35);font-size:12.5px;}
+  .sbscen .dim{color:var(--ink-mute);}
+  .sbscen .sbstep{flex:1;min-width:0;font-family:var(--mono);font-size:11.5px;color:var(--screen-ink);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .sbscen .wblink{color:var(--ink-dim);text-decoration-color:var(--ink-faint);font-size:12.5px;}
+  .bootreq{order:3;flex:1 1 100%;padding:5px 9px;gap:8px;}
+  .bootreq.quiet{display:none;}
+  .bootreq .bqnote{font-size:11.5px;}
+  .sbctl{order:4;width:100%;margin-left:0;justify-content:space-between;gap:8px;}
+  .sbsw{flex-direction:row;gap:8px;}
+
+  /* two views behind a tab bar */
+  .room{gap:0;min-height:0;}
+  body[data-view="room"] .wall{display:none;}
+  body[data-view="board"] .floor{display:none;}
+  .wall{width:100%;padding-bottom:12px;}
+  .wallboard{min-height:auto;}
+  .wbscreen{min-height:260px;}
+
+  /* the row: rack-by-rack, snapping, with room left under the last one */
+  .hallscroll{scroll-snap-type:x proximity;overscroll-behavior-x:contain;}
+  .rack,.demarc{scroll-snap-align:center;}
+  .rack{width:min(352px,calc(100vw - 40px));}
+  .rack.netrack{width:min(452px,calc(100vw - 30px));}
+  .dcrow{gap:16px;padding:50px 12px 20px;}
+  .floorplate{min-width:0;width:max-content;}
+  .jump{padding-bottom:8px;}
+
+  .mobtabs{display:flex;flex:none;gap:6px;position:relative;z-index:30;
+    padding:8px 12px;padding-bottom:max(8px,env(safe-area-inset-bottom));
+    background:#1b1916;border-top:1px solid rgba(255,255,255,.07);}
+  .mobtab{flex:1;appearance:none;border:1px solid transparent;border-radius:6px;cursor:pointer;
+    padding:10px 8px;background:none;color:var(--ink-mute);font-size:14px;font-weight:600;}
+  .mobtab[aria-pressed="true"]{color:var(--ink);background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.08);}
+
+  /* modals become sheets */
+  .modal{left:0;right:0;top:auto;bottom:0;transform:none;width:100% !important;max-width:100%;
+    max-height:92dvh;border-radius:14px 14px 0 0;
+    padding-bottom:max(18px,env(safe-area-inset-bottom)) !important;}
+  .modal.infomodal,.modal.aboutmodal{padding:22px 18px;}
+  .modal.cartmodal{padding:16px 14px;gap:12px;}
+  .infogrid{grid-template-columns:1fr;gap:14px;margin-bottom:16px;}
+  .cablekey{grid-template-columns:1fr;}
+  .cart{flex-direction:column;gap:14px;}
+  .cartnote{width:auto;}
+  .carthd{flex-wrap:wrap;row-gap:6px;}
+  .cartbtns{margin-left:0;width:100%;}
+  .kv{grid-template-columns:auto 1fr;gap:2px 12px;font-size:12px;}
+  .termout{height:130px;font-size:11.5px;}
+  .termin input{font-size:16px;} /* below 16px iOS zooms the page on focus */
+}
+
+/* phones on their side: height is the scarce thing, so the chrome folds to one row each */
+@media (max-width:900px) and (max-height:520px){
+  body.hall #app{padding-top:6px;}
+  body.hall .apphead{margin-bottom:4px;}
+  .statusbar{padding:5px 10px;margin-bottom:4px;gap:5px 12px;}
+  .vitals{width:auto;flex:1;min-width:0;}
+  .vital .vv{font-size:14px;}
+  .sbctl{order:2;width:auto;flex:none;gap:14px;}
+  .sbsw .lbl{font-size:9px;}
+  /* the scenario line and pending boot requests still get a row, but only while they exist */
+  .sbscen,.bootreq{order:3;padding:3px 8px;}
+  .jump{display:none;}
+  .mobtabs{padding-top:4px;padding-bottom:max(4px,env(safe-area-inset-bottom));}
+  .mobtab{padding:6px 8px;font-size:13px;}
+}

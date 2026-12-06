@@ -31,6 +31,15 @@ on ambientcss's frosted `.amb-mat-glass`.
   - a screen that flips between `get pods` and `get events`.
 - **The room**: the demarc, the network rack, the control plane, one rack per node,
   and the storage array.
+- **The jump strip** above the room has one button per rack. The rack nearest the
+  middle of the view is lit, and a rack with crashlooping pods shows a count.
+
+On screens up to 900px wide (phones, small tablets) the room and the whiteboard become
+two views behind a bottom tab bar. The racks scroll one at a time and snap into place.
+The status bar folds into a swipeable row of vitals. While a runbook entry plays, the
+status bar shows its step and a stop button, and starting one switches to the room so
+you can watch it. Modals become bottom sheets. Phones held sideways get a one-row
+status bar.
 
 ## The runbook
 
