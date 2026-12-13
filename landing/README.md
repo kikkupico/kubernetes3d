@@ -15,15 +15,49 @@ One page, `/`. Its header has **how to read it** (the legend and cable key) and
 **about**. Both, and the pod inspector, float over the room on ambientcss's frosted
 `.amb-mat-glass`.
 
+## Starting a cluster
+
+The first visit asks how to begin, and **new cluster** in the header asks again. The answer
+goes in the URL, so it can be linked to and survives a reload.
+
+| mode | URL | what you get |
+| --- | --- | --- |
+| build it by hand | `?start=build` | empty racks and a 14-step guide on the board |
+| empty cluster | `?start=empty` | every component and 3 Ready nodes, nothing deployed |
+| demo | `?start=demo` | web ×3 and api ×2 behind their Services, taking 2 req/s |
+
+**Building by hand** (`src/build.ts`) adds each part after you have seen what is missing
+without it: a Deployment is stored but makes no pods until kube-controller-manager runs;
+the pods stay Pending until there is a kube-scheduler and a Ready node; a joined node is
+NotReady until a CNI plugin is installed; the NodePort refuses connections until
+kube-proxy writes its rules; web cannot find `api-svc` until CoreDNS answers. The guide
+suggests an order, but the same keys are on the racks and any order the cluster allows
+works. Steps tick themselves off from cluster state.
+
+None of that is scripted. `Sim` (`src/sim.ts`) runs webernetes' `init()` with no servers
+and records the kube-system pods it asks for instead of creating them. `start()` and
+`stop()` then create and delete those pods, `joinNode()` registers a Node and boots its
+kubelet, and until a CNI plugin is installed the node's runtime reports `NetworkReady=false`,
+so the kubelet itself refuses to start pods. All three modes take this path. The control
+plane runs on a fourth server that never registers as a Node.
+
+Once installed, kube-scheduler, kube-controller-manager, kube-proxy and CoreDNS each have
+a run/stop switch on their own unit, in every mode; kube-proxy's, on any node, stops it
+on all of them. Stopping kube-proxy leaves its last rules
+in place, as in a real cluster. etcd, kube-apiserver and the CNI plugin cannot be stopped.
+
 ## The layout
 
 - **Status bar.** Nodes Ready, pods Running, Pending, CrashLoopBackOff, req/s to the
   NodePort, 2xx rate over the last 10s, average latency. Then the Pending pods with the
-  reason (kube-scheduler binding them, off, or no schedulable node), and three switches:
-  **kube-scheduler** auto/off, **requests** shown/hidden, **cluster clock** run/stop.
+  reason (kube-scheduler binding them, stopped, or no schedulable node), and three switches:
+  **kube-scheduler** run/stop, **requests** shown/hidden, **cluster clock** run/stop.
 - **The kubectl board** on the left wall:
-  - **scenarios**;
-  - **manifests**: `kubectl apply -f` / `delete -f` for web.yaml, api.yaml, stack.yaml;
+  - the **build guide**, when building by hand: what the last step changed, the next one
+    and why, and the whole list;
+  - **scenarios**, while every part of the cluster is running;
+  - **manifests**: `kubectl apply -f` / `delete -f` for web.yaml, api.yaml, stack.yaml, and
+    outside the demo also web-deployment.yaml and web-service.yaml on their own;
   - **deployment/web|api**: replicas, the web image (`web:1.27` healthy, `web:1.28-rc`
     exits on start, `web:1.29` healthy), strategy RollingUpdate or Recreate, the
     `kubectl rollout status` line, and `kubectl rollout restart`;
@@ -62,7 +96,7 @@ stopped node or a broken image never lingers.
 | rack | units | what they show |
 | --- | --- | --- |
 | control plane | kube-apiserver, etcd, kube-scheduler, kube-controller-manager | open watches, etcd revision, Pending pods, the controllers that run |
-| cluster network | pod network, one panel per Service, kube-dns | podCIDR routes, ClusterIP/NodePort and a jumper per ready endpoint, DNS records |
+| cluster network | pod network, one panel per Service, CoreDNS | podCIDR routes, ClusterIP/NodePort and a jumper per ready endpoint, DNS records |
 | node-N | cni0, kubelet, kube-proxy, containerd, then pods | pod IPs in use, probes and back-off, Services and the NodePort, images on the node, each pod's STATUS/READY/image/IP/restarts |
 
 Cables, by colour: white is the client reaching the NodePort; pale green is Service

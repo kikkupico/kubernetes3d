@@ -21,11 +21,18 @@ export interface Scenario {
 	restore?: (sim: Sim) => unknown;
 }
 
-/** Bring the full stack up if it isn't already — every scenario needs somewhere to run. */
-function ensureStack(sim: Sim): unknown {
-	if (sim.deployments.has("web") && sim.deployments.has("api")) return;
+/**
+ * Bring the full stack up if it isn't already — every scenario needs somewhere
+ * to run, and a client to notice what happens.
+ */
+async function ensureStack(sim: Sim): Promise<void> {
+	const up =
+		sim.deployments.has("web") && sim.deployments.has("api") && sim.services.has("web-svc") && sim.services.has("api-svc");
+	if (up) return;
 	sim.selectPreset("p3");
-	return sim.applyPreset("p3");
+	await sim.applyPreset("p3");
+	await Promise.all([sim.waitForEndpoints("web-svc"), sim.waitForEndpoints("api-svc")]);
+	if (sim.rps === 0) sim.setRps(2);
 }
 
 /** The first ready pod of a deployment, by name, so a step can aim at one pod. */

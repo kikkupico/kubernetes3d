@@ -43,6 +43,51 @@ const NS = "default";
 export const WEB_VERSIONS = ["web:1.27", "web:1.28-rc", "web:1.29"];
 export type Strategy = "RollingUpdate" | "Recreate";
 
+/** How a cluster begins: nothing at all, a running cluster with no workloads, or the full demo. */
+export type StartMode = "build" | "empty" | "demo";
+
+/** The parts a cluster is made of, besides its nodes. Each can be started on its own. */
+export type ComponentId = "etcd" | "apiserver" | "controllers" | "scheduler" | "cni" | "proxy" | "dns";
+
+/** absent: never installed. off: was running and has been stopped. */
+export type ComponentState = "absent" | "starting" | "up" | "off";
+
+/** The components that run as webernetes processes, and so can be stopped again. */
+type ProcessId = "controllers" | "scheduler" | "proxy" | "dns";
+
+/**
+ * The kube-system processes behind each component. kube-controller-manager is
+ * one binary in a real cluster; webernetes runs each of its controllers apart.
+ */
+const PROCESSES: Record<ProcessId, string[]> = {
+	controllers: [
+		"namespace-controller",
+		"deployment-controller",
+		"replicaset-controller",
+		"garbage-collector",
+		"endpointslice-controller",
+	],
+	scheduler: ["kube-scheduler"],
+	proxy: ["kube-proxy"],
+	dns: ["coredns"],
+};
+
+const isProcess = (id: ComponentId): id is ProcessId => id in PROCESSES;
+
+/** The order a cluster is put together in, when nobody is doing it by hand. */
+const BUILD_ORDER: ComponentId[] = ["etcd", "apiserver", "controllers", "scheduler", "cni", "proxy", "dns"];
+
+/** The machines that can join as nodes, named the way webernetes names them. */
+const WORKERS = ["node-1", "node-2", "node-3"];
+
+/** What a kubelet reports until a CNI plugin is installed, in its own words. */
+const NO_CNI = "cni plugin not initialized";
+
+type Server = Cluster["servers"][number];
+type SystemPod = NonNullable<Parameters<Cluster["api"]["corev1"]["createNamespacedPod"]>[0]["body"]>;
+
+const sleep = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
+
 /** The file every image writes at start and the liveness probe reads. Delete it and the kubelet restarts the container. */
 export const LIVENESS_FILE = "/tmp/healthy";
 
@@ -61,8 +106,8 @@ export class Sim {
 
 	powered = new Map<string, boolean>();
 	frozen = false;
-	/** When false, the scheduler strip is in manual mode: pods stay Pending until bound by hand. */
-	schedAuto = true;
+	/** Body of the last answer the client got: what the app itself says is working. */
+	lastBody = "";
 	/** node → images left on a node by pods that are gone: a warm copy the next pod reuses. */
 	imageCache = new Map<string, Set<string>>();
 	activePreset = "p1";
@@ -79,11 +124,124 @@ export class Sim {
 	/** Nodes the scheduler must not bind to (cordoned or powered off). */
 	private blockedNodes = new Set<string>();
 
-	async boot(): Promise<void> {
+	/** The machines that can become nodes, and the one the control plane runs on. */
+	private workers: Server[] = [];
+	private controlPlaneHost!: Server;
+	/** What webernetes would have started by itself, kept so it can be started one piece at a time. */
+	private systemPodSpecs = new Map<string, SystemPod>();
+	private systemPods = new Map<string, V1Pod>();
+	/** Components that should be running. The processes follow; see settle(). */
+	private wanted = new Set<ComponentId>();
+	private everStarted = new Set<ComponentId>();
+	private settling = new Set<ProcessId>();
+	private apiserverStart: Promise<void> | undefined;
+	private apiserverUp = false;
+	private cniInstalled = false;
+	private joined = new Set<string>();
+	private joining: Promise<void> | undefined;
+
+	// ---------------------------------------------------------------- putting a cluster together
+
+	/**
+	 * Every mode takes the same path: etcd, kube-apiserver, the components, the
+	 * nodes. "build" simply leaves the steps to whoever is at the keyboard.
+	 */
+	async boot(mode: StartMode): Promise<void> {
+		if (mode !== "build") await this.complete();
+	}
+
+	/** Start whatever is missing, so the cluster is whole. */
+	async complete(): Promise<void> {
+		for (const id of BUILD_ORDER) await this.start(id);
+		while (this.nextNode()) await this.joinNode();
+	}
+
+	isComplete(): boolean {
+		return BUILD_ORDER.every((id) => this.wanted.has(id)) && this.joined.size === WORKERS.length;
+	}
+
+	stateOf(id: ComponentId): ComponentState {
+		if (id === "etcd") return this.cluster ? "up" : "absent";
+		if (id === "apiserver") return this.apiserverUp ? "up" : this.apiserverStart ? "starting" : "absent";
+		if (id === "cni") return this.cniInstalled ? "up" : "absent";
+		if (!this.wanted.has(id)) return this.everStarted.has(id) ? "off" : "absent";
+		const running = PROCESSES[id].every((n) => {
+			const pod = this.systemPods.get(n);
+			return pod?.status?.phase === "Running" && !pod.metadata?.deletionTimestamp;
+		});
+		return running ? "up" : "starting";
+	}
+
+	/** Why this cannot be started yet, or undefined if it can. */
+	blockedBy(id: ComponentId | "node" | "kubectl"): string | undefined {
+		if (id === "etcd") return undefined;
+		if (id === "apiserver") return this.cluster ? undefined : "needs etcd";
+		if (!this.apiserverUp) return "needs kube-apiserver";
+		if (id === "dns" && !(this.cniInstalled && this.nodes.size > 0)) return "its pods need a Ready node";
+		return undefined;
+	}
+
+	async start(id: ComponentId): Promise<void> {
+		if (this.blockedBy(id) && id !== "dns") return;
+		this.wanted.add(id);
+		this.everStarted.add(id);
+		this.emitChange();
+		if (id === "etcd") this.startEtcd();
+		else if (id === "apiserver") await this.startApiserver();
+		else if (id === "cni") await this.installCni();
+		else await this.settle(id);
+	}
+
+	async stop(id: ComponentId): Promise<void> {
+		if (!isProcess(id) || !this.wanted.has(id)) return;
+		this.wanted.delete(id);
+		this.emitChange();
+		await this.settle(id);
+	}
+
+	/**
+	 * Make the processes of a component match `wanted`. It re-reads what is
+	 * wanted on every pass, so flipping a switch twice while the old process is
+	 * still terminating ends in the right state rather than a race.
+	 */
+	private async settle(id: ProcessId): Promise<void> {
+		if (this.settling.has(id)) return;
+		this.settling.add(id);
+		const corev1 = this.cluster.api.corev1;
+		const namespace = "kube-system";
+		try {
+			for (;;) {
+				const want = this.wanted.has(id);
+				let settled = true;
+				for (const name of PROCESSES[id]) {
+					const current = await corev1.readNamespacedPod({ name, namespace }).catch(() => undefined);
+					if (want === (current !== undefined && !current.metadata?.deletionTimestamp)) continue;
+					if (want && !current) {
+						await corev1
+							.createNamespacedPod({ namespace, body: structuredClone(this.systemPodSpecs.get(name)!) })
+							.catch(() => (settled = false));
+					} else if (want) {
+						settled = false; // the old one is still terminating
+					} else if (current && !current.metadata?.deletionTimestamp) {
+						await corev1.deleteNamespacedPod({ name, namespace }).catch(() => (settled = false));
+					}
+				}
+				if (settled && want === this.wanted.has(id)) return;
+				await sleep(150);
+			}
+		} finally {
+			this.settling.delete(id);
+			this.emitChange();
+		}
+	}
+
+	private startEtcd(): void {
+		if (this.cluster) return;
 		// ?seed=N makes the simulation's own randomness repeatable (pod names,
 		// scheduling ties), which is handy when showing the same run twice.
 		const seedParam = Number(new URLSearchParams(location.search).get("seed"));
-		this.cluster = new Cluster({
+		const cluster = new Cluster({
+			nodes: WORKERS.length + 1,
 			...(Number.isFinite(seedParam) && seedParam > 0 ? { seed: seedParam } : {}),
 			kubeletConfiguration: {
 				crashLoopBackOff: { maxContainerRestartPeriodMs: MAX_BACKOFF_MS },
@@ -96,11 +254,139 @@ export class Sim {
 				clusterNetworkResponseLatency: () => 4 + Math.random() * 22,
 			}),
 		});
-		this.cluster.registerImage(WebImage127);
-		this.cluster.registerImage(WebImage128rc);
-		this.cluster.registerImage(WebImage129);
-		this.cluster.registerImage(ApiImage);
-		await this.cluster.init();
+		for (const image of [WebImage127, WebImage128rc, WebImage129, ApiImage]) cluster.registerImage(image);
+		this.cluster = cluster;
+		this.emitChange();
+	}
+
+	/**
+	 * webernetes' init() sets up storage and the namespaces, then joins every
+	 * node and starts every component in one go. Here it only does the first
+	 * half: it is run with no servers, and the components it asks for are written
+	 * down instead of started, so that each can be started later, on its own.
+	 *
+	 * The last server is kept back as the control plane host. It never registers
+	 * as a Node, the way a managed control plane does not show up in
+	 * `kubectl get nodes`.
+	 */
+	private startApiserver(): Promise<void> {
+		this.apiserverStart ??= (async () => {
+			const servers = this.cluster.servers.splice(0);
+			this.controlPlaneHost = servers.pop()!;
+			this.workers = servers;
+			const nodeName = this.controlPlaneHost.name;
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			(this.cluster as any).createControlPlanePod = async (
+				name: string,
+				image: string,
+				labels: Record<string, string> = {},
+				ports: Array<{ containerPort: number }> = [],
+			) => {
+				this.systemPodSpecs.set(name, {
+					metadata: {
+						name,
+						namespace: "kube-system",
+						labels: { component: name, tier: "control-plane", ...labels },
+					},
+					spec: { nodeName, containers: [{ name, image, ports }] },
+				});
+			};
+			// A name the cluster cannot resolve would otherwise go out as a real
+			// request from the visitor's browser. This cluster has no way out.
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			(this.cluster.network as any).fetchDefault = async () => {
+				throw new TypeError("fetch failed");
+			};
+			await this.cluster.init();
+			this.cluster.servers.push(...servers);
+			await this.controlPlaneHost.boot(this.cluster.ctx);
+			this.watchCluster();
+			this.installSchedulerGate();
+			this.apiserverUp = true;
+			this.emitChange();
+		})();
+		return this.apiserverStart;
+	}
+
+	/** The next machine that has not joined yet. */
+	nextNode(): string | undefined {
+		return WORKERS.find((n) => !this.joined.has(n));
+	}
+
+	/** Join the next machine. One at a time: a second click while one is joining is the same click. */
+	joinNode(): Promise<void> {
+		const server = this.workers.find((s) => s.name === this.nextNode());
+		if (!server || !this.apiserverUp) return Promise.resolve();
+		this.joining ??= this.join(server).finally(() => (this.joining = undefined));
+		return this.joining;
+	}
+
+	/** kubeadm join: the kubelet registers its Node object and starts watching for pods. */
+	private async join(server: Server): Promise<void> {
+		// the kubelet asks its runtime whether the pod network is ready, and
+		// refuses to start pods until it is
+		const status = server.runtime.status.bind(server.runtime);
+		server.runtime.status = async (ctx, verbose) => {
+			const [response, err] = await status(ctx, verbose);
+			const network = response.status?.conditions?.find((c) => c.type === "NetworkReady");
+			if (network && !this.cniInstalled) {
+				Object.assign(network, { status: false, reason: "NetworkPluginNotReady", message: NO_CNI });
+			}
+			return [response, err];
+		};
+		const body = structuredClone(server.node);
+		this.setReadyCondition(body);
+		await this.cluster.api.corev1.createNode({ body });
+		await server.boot(this.cluster.ctx);
+		this.joined.add(server.name);
+		this.emitChange();
+		// a CNI plugin installed while this node was joining will have missed it
+		if (this.cniInstalled) await this.updateNode(server.name, (node) => this.setReadyCondition(node));
+		await this.nudgePendingPods();
+	}
+
+	/** Installing a CNI plugin is what turns joined nodes Ready. */
+	private async installCni(): Promise<void> {
+		if (this.cniInstalled) return;
+		this.cniInstalled = true;
+		for (const server of this.workers.filter((s) => this.joined.has(s.name))) {
+			await server.kubelet.updateRuntimeUp(this.cluster.ctx);
+			await this.updateNode(server.name, (node) => this.setReadyCondition(node));
+		}
+		this.emitChange();
+		await this.nudgePendingPods();
+	}
+
+	private setReadyCondition(node: V1Node): void {
+		const ready = node.status?.conditions?.find((c) => c.type === "Ready");
+		if (!ready) return;
+		const on = this.cniInstalled;
+		Object.assign(ready, {
+			status: on ? "True" : "False",
+			reason: on ? "KubeletReady" : "KubeletNotReady",
+			message: on
+				? "kubelet is posting ready status"
+				: `container runtime network not ready: NetworkReady=false reason:NetworkPluginNotReady message:Network plugin returns error: ${NO_CNI}`,
+			lastTransitionTime: this.cluster.clock.now(),
+		});
+	}
+
+	/** Read, change, write back: again if someone else wrote in between. */
+	private async updateNode(name: string, change: (node: V1Node) => void): Promise<void> {
+		for (let attempt = 0; ; attempt++) {
+			const node = await this.cluster.api.corev1.readNode({ name });
+			change(node);
+			try {
+				await this.cluster.api.corev1.replaceNode({ name, body: node });
+				return;
+			} catch (err) {
+				if (attempt >= 4) throw err;
+			}
+		}
+	}
+
+	/** Mirror the objects the room draws, the way any controller keeps its own cache. */
+	private watchCluster(): void {
 
 		const track = <T extends { metadata?: { name?: string; namespace?: string; resourceVersion?: string } }>(
 			map: Map<string, T>,
@@ -136,6 +422,7 @@ export class Sim {
 			},
 			{ namespace: NS },
 		);
+		this.cluster.informer("pods", track(this.systemPods), { namespace: "kube-system" });
 		this.cluster.informer("deployments", track(this.deployments), { namespace: NS });
 		this.cluster.informer("services", track(this.services), { namespace: NS });
 		this.cluster.informer("nodes", track(this.nodes));
@@ -158,21 +445,18 @@ export class Sim {
 		});
 
 		this.cluster.on("response", (ev: NetworkResponseEvent) => this.onNetworkResponse(ev));
-
-		for (const server of this.cluster.servers) this.powered.set(server.name, true);
-		this.installSchedulerGate();
-		this.emitChange();
 	}
 
 	/**
-	 * webernetes' scheduler ignores node.spec.unschedulable, so cordon/power-off
-	 * are enforced here: bindings to a blocked node are redirected to the least
-	 * loaded allowed node, or rejected (leaving the pod Pending) if none exists.
+	 * webernetes' scheduler ignores node.spec.unschedulable and the not-ready
+	 * taint, so both are enforced here: bindings to a blocked node are redirected
+	 * to the least loaded allowed node, or rejected (leaving the pod Pending) if
+	 * none exists. It also holds a scheduler that is still shutting down to having
+	 * been stopped. A Binding made by hand goes straight through, as it would.
 	 * All in-process API clients share one prototype, so patching it also covers
 	 * the scheduler's own client.
 	 */
 	private installSchedulerGate(): void {
-		const blocked = this.blockedNodes;
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
 		const proto = Object.getPrototypeOf(this.cluster.api.corev1) as any;
 		if (proto.__rackGate) return;
@@ -184,17 +468,15 @@ export class Sim {
 			body?: { target?: { name?: string } };
 			__rackManual?: boolean;
 		}) {
-			if (!sim.schedAuto && !request?.__rackManual) {
-				throw new Error("scheduler in manual mode — bind by hand");
-			}
+			if (request?.__rackManual) return origBind.call(this, request);
+			if (!sim.wanted.has("scheduler")) throw new Error("kube-scheduler is stopped");
+			const blocked = (n: string) => !sim.cniInstalled || sim.blockedNodes.has(n);
 			const target = request?.body?.target?.name;
-			if (target && blocked.has(target)) {
+			if (target && blocked(target)) {
 				const nodes: string[] = (await this.listNode()).items
 					.map((n: { metadata?: { name?: string } }) => n.metadata?.name)
-					.filter((n: string | undefined): n is string => !!n && !blocked.has(n));
-				if (nodes.length === 0) {
-					throw new Error(`0/${blocked.size} nodes are available: all cordoned`);
-				}
+					.filter((n: string | undefined): n is string => !!n && !blocked(n));
+				if (nodes.length === 0) throw new Error("no nodes are available");
 				const pods = (await this.listPodForAllNamespaces()).items;
 				const counts = new Map<string, number>(nodes.map((n) => [n, 0]));
 				for (const p of pods) {
@@ -268,7 +550,8 @@ export class Sim {
 		info.internal = info.fromPodName !== undefined;
 		// Only top-level traffic is counted: east-west calls are a consequence of
 		// the request that caused them, not extra load arriving at the front door.
-		if (!info.internal) {
+		// A connection that failed outright is counted where the fetch throws.
+		if (!info.internal && !ev.error) {
 			this.stats[info.ok ? "ok" : "err"]++;
 			this.noteOutcome(info.ok);
 			this.latencies.push(ev.latencyMs);
@@ -416,12 +699,13 @@ export class Sim {
 		const preset = presets.find((p) => p.id === id);
 		if (!preset) return;
 		this.activePreset = id;
+		if (!this.apiserverUp) return;
 		await this.cluster.apply(preset.resources());
 	}
 
 	async deletePreset(id: string): Promise<void> {
 		const preset = presets.find((p) => p.id === id);
-		if (!preset) return;
+		if (!preset || !this.apiserverUp) return;
 		for (const [kind, name] of preset.owns) {
 			try {
 				if (kind === "Deployment") {
@@ -506,12 +790,6 @@ export class Sim {
 		}
 	}
 
-	setSchedAuto(on: boolean): void {
-		this.schedAuto = on;
-		if (on) void this.nudgePendingPods();
-		this.emitChange();
-	}
-
 	/** Manual scheduler: bind a Pending pod to a node by hand. */
 	async bindPod(podName: string, nodeName: string): Promise<void> {
 		try {
@@ -534,9 +812,9 @@ export class Sim {
 	async setCordon(nodeName: string, cordoned: boolean): Promise<void> {
 		if (cordoned) this.blockedNodes.add(nodeName);
 		else this.blockedNodes.delete(nodeName);
-		const node = await this.cluster.api.corev1.readNode({ name: nodeName });
-		node.spec = { ...node.spec, unschedulable: cordoned };
-		await this.cluster.api.corev1.replaceNode({ name: nodeName, body: node });
+		await this.updateNode(nodeName, (node) => {
+			node.spec = { ...node.spec, unschedulable: cordoned };
+		});
 		if (!cordoned) await this.nudgePendingPods();
 	}
 
@@ -566,6 +844,7 @@ export class Sim {
 	}
 
 	toggleFreeze(): void {
+		if (!this.cluster) return;
 		this.frozen = !this.frozen;
 		if (this.frozen) this.cluster.pause();
 		else this.cluster.resume();
@@ -617,7 +896,8 @@ export class Sim {
 			return;
 		}
 		try {
-			await this.cluster.fetch(`http://${target}:31000/`);
+			const res = await this.cluster.fetch(`http://${target}:31000/`);
+			this.lastBody = res.body?.trim() ?? "";
 		} catch {
 			this.stats.err++;
 			this.noteOutcome(false);

@@ -99,7 +99,8 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
 .wborder.active{color:#1d1b15;font-weight:600;}
 .wborder.active .wbmark{color:var(--accent);}
 .wborder .dim{color:#7d7662;font-weight:400;font-family:var(--mono);font-size:11.5px;}
-.wbactions{display:flex;gap:18px;}
+.wbactions{display:flex;flex-wrap:wrap;gap:4px 18px;}
+.wbactions .wblink{white-space:nowrap;}
 .wbrow{display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
 /* a word underlined like a marker circled it — the whiteboard's plainest "button" */
 .wblink{background:none;border:none;padding:2px 0;margin:0;cursor:pointer;
@@ -159,6 +160,36 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
 .rbprog i{flex:1;height:3px;border-radius:2px;background:#3d3a34;}
 .rbprog i.done{background:var(--ink-mute);}
 .rbprog i.on{background:var(--accent);}
+
+/* ---------- building by hand: what changed, what is next, and the list ---------- */
+.bghd{font-size:13px;font-weight:600;color:#26241f;}
+.bghd .dim{color:#7d7662;font-weight:400;}
+.bgtext{font-size:13px;line-height:1.45;color:#3d3a2f;}
+.bgdo{appearance:none;cursor:pointer;align-self:stretch;margin-top:4px;padding:9px 12px;border:0;border-radius:4px;
+  background:var(--accent);color:#1a0f07;font-family:var(--mono);font-size:12.5px;font-weight:600;text-align:center;}
+.bgdo:hover:not(:disabled){background:#f27a3d;}
+.bgdo:disabled{background:#3d3a34;color:var(--ink-mute);cursor:not-allowed;}
+.bglist{list-style:none;columns:2;column-gap:14px;font-size:12px;line-height:1.75;color:#7d7662;}
+.bglist li{break-inside:avoid;padding-left:18px;position:relative;}
+.bglist li::before{content:"○";position:absolute;left:1px;color:#a39b85;}
+.bglist li.done{color:#3d3a2f;}
+.bglist li.done::before{content:"●";color:#2f7a45;}
+.bglist li.on{color:#1d1b15;font-weight:600;}
+.bglist li.on::before{content:"▸";color:var(--accent);}
+.bgtry{list-style:none;display:flex;flex-direction:column;gap:7px;font-size:12px;line-height:1.4;color:var(--ink);}
+
+/* ---------- the start screen: three ways to begin ---------- */
+.modal.startmodal{width:min(94vw,860px);padding:28px 30px 30px;}
+.starts{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:14px;}
+.startopt{appearance:none;cursor:pointer;display:flex;flex-direction:column;gap:9px;text-align:left;
+  padding:18px 18px 15px;border-radius:5px;border:1px solid rgba(255,255,255,.12);background:rgba(19,18,16,.55);
+  color:var(--ink-dim);font-size:13px;line-height:1.5;}
+.startopt b{font-size:16px;font-weight:600;color:var(--ink);}
+.startopt i{font-style:normal;margin-top:auto;padding-top:6px;font-family:var(--mono);font-size:11.5px;color:var(--ink-mute);}
+.startopt:hover{border-color:rgba(255,255,255,.35);background:rgba(19,18,16,.8);}
+.startopt.first{border-color:rgba(232,105,42,.6);}
+.startopt.first:hover{border-color:var(--accent);}
+.startopt.first i{color:#f0a37c;}
 
 /* ---------- the board's one screen: get pods / get events ---------- */
 .wbscreen{flex:1;min-height:180px;display:flex;flex-direction:column;}
@@ -265,7 +296,7 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
    so a taller room reads as more headroom around the same hardware */
 .rack{width:388px;flex:none;position:relative;z-index:1;
   display:flex;flex-direction:column;}
-.rack.cprack{width:352px;}
+.rack.cprack{width:404px;}
 .rack.cprack .rknm{color:var(--accent);}
 .rack.dark{opacity:.55;}
 .rack.cordoned .rkbody{box-shadow:inset 0 0 0 1px rgba(210,154,61,.35),
@@ -366,6 +397,21 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
   color:#f2c27a;border-radius:3px;padding:4px 10px;font-family:var(--mono);font-size:11px;
   max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .bindbtn:hover{background:rgba(224,164,70,.18);border-style:solid;}
+
+/* ---------- a component's own run/stop switch, on its bezel ---------- */
+.unitsw{flex:none;display:flex;align-items:center;position:relative;z-index:1;}
+
+/* ---------- the place a component goes, before it is there ---------- */
+.srv.blank.slot{justify-content:space-between;gap:10px;padding:0 12px;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.03), inset 0 1px 4px rgba(0,0,0,.5);}
+.ru.tall .srv.blank.slot{align-items:center;}
+.slotname{font-family:var(--mono);font-size:12px;color:var(--ink-mute);white-space:nowrap;}
+.slot .bindbtn{border-color:rgba(232,105,42,.65);background:rgba(232,105,42,.1);color:#f0a37c;}
+.slot .bindbtn:hover{background:rgba(232,105,42,.2);}
+.tor.bridge.bare{background:repeating-linear-gradient(90deg,#211f1c 0 6px,#1d1b18 6px 7px);}
+.tor.bridge.bare .torname{color:var(--ink-mute);}
+.rack.spare .rknm{color:var(--ink-mute);}
+.npill.off{background:#24211d;color:var(--ink-mute);}
 
 /* ---------- status pills: the words kubectl prints, lit ---------- */
 .npill{display:inline-block;font-family:var(--mono);font-size:10.5px;font-weight:500;line-height:1.5;
@@ -677,7 +723,11 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
   .bootreq.quiet{display:none;}
   .bootreq .bqnote{font-size:11.5px;}
   .sbctl{order:4;width:100%;margin-left:0;justify-content:space-between;gap:8px;}
-  .sbsw{flex-direction:row;gap:8px;}
+  .sbsw{flex-direction:row;gap:12px;}
+  .sbsw .te-rocker{flex:none;}
+  .sbsw .lbl{text-align:left;letter-spacing:.04em;}
+  /* the board has the whole guide; the one-line version is for watching the room */
+  body[data-view="board"] .sbbuild{display:none;}
 
   /* two views behind a tab bar */
   .room{gap:0;min-height:0;}
@@ -692,6 +742,10 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
   .rack,.outcol{scroll-snap-align:center;}
   .rack{width:min(388px,calc(100vw - 40px));}
   .rack.netrack{width:min(452px,calc(100vw - 30px));}
+  .rack.cprack{width:min(404px,calc(100vw - 30px));}
+  .srv.appl .sname{white-space:normal;line-height:1.15;}
+  /* a unit with a switch has no room for what it is, only its name and state */
+  .srv.appl:has(.unitsw) .simg,.srv.appl:has(.unitsw) .sname .dim{display:none;}
   .dcrow{gap:16px;padding:50px 12px 20px;}
   .cluster{gap:16px;padding:30px 12px 14px;}
   .floorplate{min-width:0;width:max-content;}
@@ -711,6 +765,10 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
   .modal.infomodal,.modal.aboutmodal{padding:22px 18px;}
   .modal.cartmodal{padding:16px 14px;gap:12px;}
   .infogrid{grid-template-columns:1fr;gap:14px;margin-bottom:16px;}
+  .modal.startmodal{padding:22px 16px;}
+  .starts{grid-template-columns:1fr;gap:10px;}
+  .startopt{padding:14px 14px 12px;gap:6px;font-size:13.5px;}
+  .bgdo{padding:12px;}
   .cablekey{grid-template-columns:1fr;}
   .cart{flex-direction:column;gap:14px;}
   .cartnote{width:auto;}

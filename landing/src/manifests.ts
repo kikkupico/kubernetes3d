@@ -116,6 +116,21 @@ export interface Preset {
 }
 
 export const presets: Preset[] = [
+	// one object each, for putting an app together by hand
+	{
+		id: "web-deploy",
+		label: "web-deploy",
+		lcd: "web-deployment.yaml · 1 resource",
+		resources: () => [webDeployment()],
+		owns: [["Deployment", "web"]],
+	},
+	{
+		id: "web-svc",
+		label: "web-svc",
+		lcd: "web-service.yaml · 1 resource",
+		resources: () => [webService],
+		owns: [["Service", "web-svc"]],
+	},
 	{
 		id: "p1",
 		label: "p1",

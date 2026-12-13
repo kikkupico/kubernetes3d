@@ -26,6 +26,15 @@ pnpm deploy
 # or: npm run deploy
 ```
 
+## Starting a cluster
+Choose how to begin, or link straight to it:
+
+- `/?start=build`: **build it by hand**. Start from empty racks and add etcd,
+  kube-apiserver, the controllers, a node, a CNI plugin and the rest, seeing what does not
+  work until each one is there.
+- `/?start=empty`: **an empty cluster**, 3 Ready nodes with nothing deployed.
+- `/?start=demo`: **the demo**, two apps running and taking requests.
+
 ## The Server Room
 `/` (`landing/index.html`, `landing/src/serverroom.ts`) is the only page. It is accurate
 to Kubernetes terminology, and the server room is only how it is drawn:
@@ -36,7 +45,7 @@ to Kubernetes terminology, and the server room is only how it is drawn:
   revision), `kube-scheduler` and `kube-controller-manager`.
 - **cluster network** rack: the **pod network** (one route per node podCIDR), each
   **Service** as a patch panel with a jumper to every ready endpoint in its
-  EndpointSlice, and the `kube-dns` Service.
+  EndpointSlice, and CoreDNS behind the `kube-dns` Service.
 - One rack per **Node**, with its status as kubectl prints it (`Ready`,
   `Ready,SchedulingDisabled`): the `cni0` bridge, `kubelet`, `kube-proxy` and
   `containerd`, then its **Pods** as units with their real names, STATUS, READY, image,
@@ -51,8 +60,9 @@ endpoint is on another node; web pods calling `api-svc` travel pod to pod (amber
 Click any pod for the **pod inspector**: `kubectl describe`-style fields, its events, the
 owner chain, and a real **`kubectl exec`** terminal. Run `rm /tmp/healthy` and the
 liveness probe fails, so the kubelet restarts the container. Cordon, uncordon or drain a
-node; stop it to simulate a node failure (cordon + drain). Turn kube-scheduler off and
-bind Pending pods to a node by hand.
+node; stop it to simulate a node failure (cordon + drain). Stop kube-scheduler and bind
+Pending pods to a node by hand, or stop the controllers, kube-proxy or CoreDNS and see
+what each was doing.
 
 The **kubectl** board on the left plays out **scenarios** through the same controls you
 can press yourself: cold start, scale out, good and bad rollouts, Recreate vs
@@ -63,6 +73,7 @@ partway undoes its effects.
 - `landing/` — the app (Vite + TypeScript + webernetes + ambientcss)
   - `src/sim.ts` — boots the cluster, mirrors its state, exposes every action
   - `src/serverroom.ts` · `src/serverroom.css` — the room
+  - `src/build.ts` — the steps for building a cluster by hand
   - `src/scenarios.ts` — the scenarios
   - `src/images.ts` · `src/manifests.ts` — the container images and the manifests
   - `src/style.css` · `src/widgets.ts` — the material and the shared parts
