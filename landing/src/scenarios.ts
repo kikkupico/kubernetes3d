@@ -130,19 +130,21 @@ export const scenarios: Scenario[] = [
 	{
 		id: "nodefail",
 		title: "node failure",
-		blurb: "a node fails (simulated as cordon + drain): its pods are recreated on other nodes and the Services keep serving",
+		blurb: "a node loses power: requests to its pods fail until the cluster notices, then new pods are made on other nodes",
 		steps: [
 			{ label: "checking the stack is up", run: ensureStack, holdMs: 1200 },
 			{
-				label: "node fails · simulated as cordon + drain",
+				label: "a node loses power · nobody is told",
 				run: (sim) => {
 					const n = [...sim.nodes.keys()].sort().find((name) => sim.isPowered(name));
 					if (n) return sim.setNodePower(n, false);
 				},
-				holdMs: 6000,
+				holdMs: 6500,
 			},
+			{ label: "NotReady · its pods leave the EndpointSlices", run: () => undefined, holdMs: 10000 },
+			{ label: "its pods are evicted · replacements start elsewhere", run: () => undefined, holdMs: 7000 },
 			{
-				label: "node back · kubectl uncordon",
+				label: "power back · its kubelet reports in",
 				run: (sim) => {
 					const n = [...sim.nodes.keys()].sort().find((name) => !sim.isPowered(name));
 					if (n) return sim.setNodePower(n, true);

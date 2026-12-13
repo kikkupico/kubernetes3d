@@ -44,7 +44,12 @@ plane runs on a fourth server that never registers as a Node.
 Once installed, kube-scheduler, kube-controller-manager, kube-proxy and CoreDNS each have
 a run/stop switch on their own unit, in every mode; kube-proxy's, on any node, stops it
 on all of them. Stopping kube-proxy leaves its last rules
-in place, as in a real cluster. etcd, kube-apiserver and the CNI plugin cannot be stopped.
+in place, as in a real cluster. The CNI plugin cannot be removed.
+
+etcd and kube-apiserver have switches too. Every request any component makes ends in
+webernetes' etcd, so `Sim` refuses there: kubectl and the controllers get errors, while
+running pods, and the rules and names they use, carry on. The room shows the last known
+state until the API is back.
 
 ## The layout
 
@@ -88,7 +93,7 @@ stopped node or a broken image never lingers.
 | bad rollout | web:1.28-rc goes CrashLoopBackOff; maxUnavailable keeps 1.27 serving; rollout undo |
 | Recreate vs RollingUpdate | the same image change under Recreate (errors), then RollingUpdate (none) |
 | liveness probe failure | `kubectl exec <api pod> -- rm /tmp/healthy`, then the kubelet restarts it |
-| node failure | a node fails (simulated as cordon + drain), its pods are recreated elsewhere, then it comes back |
+| node failure | a node loses power; its pods are errors, then not endpoints, then replaced elsewhere; then it comes back |
 | load spike | req/s up, a burst of 25, back down |
 
 ## The room
@@ -117,9 +122,14 @@ probe is `exec: cat /tmp/healthy`. Run `rm /tmp/healthy` and the probe fails twi
 kubelet restarts the container (exit 143, restarts +1), and the new container writes
 the file again.
 
-One thing is simulated, and it says so where it shows: stopping a node is this page's
-stand-in for a node failure, done as cordon + drain. The rack units a pod is drawn in
-are the page's own layout; nothing in Kubernetes picks a unit.
+**Power.** The switch at the top of a node's rack cuts its power: its kubelet and every
+container end at once and nobody is told. webernetes has no node controller, so `Sim` plays
+that part, only while kube-controller-manager and the API are up: after 5s the node goes
+NotReady and its pods stop being endpoints, 10s later they are evicted, and they stay
+Terminating until the node is back. A real cluster takes 40s and 5 minutes.
+
+The rack units a pod is drawn in are the page's own layout; nothing in Kubernetes picks a
+unit.
 
 ## Simulator settings
 

@@ -30,8 +30,8 @@
 //      to add it. A part that was stopped stays in its place, dark. Both are
 //      real: the process is not running, and the cluster behaves accordingly.
 //
-// One thing is simulated, and the room says so where it shows: stopping a node
-// is this page's stand-in for a node failure, done as cordon + drain.
+// Cutting a node's power really ends its kubelet and containers. The cluster is
+// not told, and shows its last known state until it notices, as a real one does.
 // ==========================================================================
 
 import "@ambientcss/css/ambient.css";
@@ -124,6 +124,9 @@ function nodeReady(nodeName: string): boolean {
 
 const up = (id: ComponentId): boolean => sim.stateOf(id) === "up";
 const absent = (id: ComponentId): boolean => sim.stateOf(id) === "absent";
+/** What a component that cannot get an answer from the API says. Empty while all is well, or before there is an API. */
+const apiTrouble = (): string =>
+	sim.stateOf("apiserver") === "off" ? "no kube-apiserver" : up("apiserver") && !up("etcd") ? "API requests time out" : "";
 /** The lamp state a component's unit is drawn in. */
 const lampOf = (id: ComponentId): "up" | "boot" | "off" =>
 	sim.frozen ? "off" : { up: "up", starting: "boot", off: "off", absent: "off" }[sim.stateOf(id)] as "up" | "boot" | "off";
@@ -233,16 +236,26 @@ function unitHtml(opts: {
 }
 
 /** A taller unit: a heading, then whatever its face carries. */
-function tallUnitHtml(cls: string, height: number, name: string, sub: string, body: string, readout = ""): string {
+function tallUnitHtml(
+	cls: string,
+	height: number,
+	name: string,
+	sub: string,
+	body: string,
+	readout = "",
+	state: "up" | "off" = "up",
+	power = "",
+): string {
 	return `
 	<div class="ru tall" style="height:${height}px;">
 		<span class="ulab"></span>
-		<div class="srv appl ${cls} up">
+		<div class="srv appl ${cls} ${state}">
 			<i class="ear l"></i>
 			<div class="swface">
 				<div class="swtop"><span class="sname">${name}</span>${sub ? `<span class="simg">${sub}</span>` : ""}${readout ? `<span class="disp">${readout}</span>` : ""}</div>
 				${body}
 			</div>
+			${power}
 			<i class="ear r"></i>
 		</div>
 	</div>`;
@@ -311,7 +324,9 @@ function controlPlaneHtml(): string {
 	const names = nodeNames();
 	const pending = sim.pendingPods().length;
 	const kubelets = names.filter((n) => sim.isPowered(n)).length;
-	const watchers = (up("scheduler") ? 1 : 0) + (up("controllers") ? 1 : 0) + kubelets + (up("proxy") ? kubelets : 0);
+	const api = up("apiserver");
+	const reach = apiTrouble();
+	const watchers = !api ? 0 : (up("scheduler") ? 1 : 0) + (up("controllers") ? 1 : 0) + kubelets + (up("proxy") ? kubelets : 0);
 	const port = (id: string, on: boolean, title: string) => `<i class="${on ? "on acc" : ""}" id="${id}" title="${esc(title)}"></i>`;
 	const apiPorts =
 		port("api-sch", up("scheduler"), "kube-scheduler") +
@@ -323,7 +338,7 @@ function controlPlaneHtml(): string {
 			})
 			.join("") +
 		`<i class="stor" id="api-etcd" title="etcd"></i>`;
-	const apiserver = !up("apiserver")
+	const apiserver = absent("apiserver")
 		? emptySlotHtml("kube-apiserver", "start kube-apiserver", "install|apiserver", sim.blockedBy("apiserver"), 96)
 		: tallUnitHtml(
 				"cpc",
@@ -331,26 +346,40 @@ function controlPlaneHtml(): string {
 				`kube-apiserver`,
 				`the only component that talks to etcd`,
 				`<div class="swports">${apiPorts}</div>`,
-				live ? `${watchers} watches open` : "clock stopped",
+				!live
+					? "clock stopped"
+					: !api
+						? sim.stateOf("apiserver") === "off"
+							? "stopped"
+							: "starting"
+						: up("etcd")
+							? `${watchers} watches open`
+							: "etcdserver: request timed out",
+				api ? "up" : "off",
+				sim.stateOf("apiserver") === "starting" ? "" : componentSwitch("apiserver", "kube-apiserver"),
 			);
 	const etcd = absent("etcd")
 		? emptySlotHtml("etcd", "start etcd", "install|etcd", undefined)
 		: unitHtml({
 				cls: "cpc etcd",
-				state: live ? "up" : "off",
+				state: lampOf("etcd"),
 				name: `etcd <span class="dim">key-value store</span>`,
-				readout: up("apiserver") ? `revision ${sim.etcdRev}` : "empty",
+				// until kube-apiserver has used it once there is nothing in it, and nothing to stop
+				power: absent("apiserver") || sim.stateOf("apiserver") === "starting" ? "" : componentSwitch("etcd", "etcd"),
+				readout: !up("etcd") ? "stopped · data kept on disk" : absent("apiserver") ? "empty" : `revision ${sim.etcdRev}`,
 				ports: `<i class="pt hba" id="etcd-p" title="to kube-apiserver"></i>`,
 			});
 	const scheduler = absent("scheduler")
 		? emptySlotHtml("kube-scheduler", "start kube-scheduler", "install|scheduler", sim.blockedBy("scheduler"))
 		: unitHtml({
 				cls: "cpc",
-				state: up("scheduler") && live && pending > 0 ? "boot" : lampOf("scheduler"),
+				state: up("scheduler") && live && (pending > 0 || reach) ? "boot" : lampOf("scheduler"),
 				name: `kube-scheduler`,
 				power: componentSwitch("scheduler", "kube-scheduler"),
 				readout: up("scheduler")
-					? pending > 0
+					? reach
+						? reach
+						: pending > 0
 						? `${pending} Pending · ${schedulableNodes().length > 0 ? "binding" : "no node fits"}`
 						: "no Pending pods"
 					: sim.stateOf("scheduler") === "starting"
@@ -362,18 +391,20 @@ function controlPlaneHtml(): string {
 		? emptySlotHtml("kube-controller-manager", "start kube-controller-manager", "install|controllers", sim.blockedBy("controllers"))
 		: unitHtml({
 				cls: "cpc",
-				state: lampOf("controllers"),
+				state: up("controllers") && live && reach ? "boot" : lampOf("controllers"),
 				name: `kube-controller-manager`,
 				power: componentSwitch("controllers", "kube-controller-manager"),
-				...(up("controllers")
+				...(up("controllers") && reach
+					? { readout: reach }
+					: up("controllers")
 					? { sub: `Deployment · ReplicaSet · EndpointSlice controllers` }
 					: { readout: sim.stateOf("controllers") === "starting" ? "starting" : "stopped" }),
 				ports: `<i class="mgport" id="cm-p" title="watches kube-apiserver"></i>`,
 			});
 	const parts: ComponentId[] = ["etcd", "apiserver", "scheduler", "controllers"];
 	const n = parts.filter(up).length;
-	const status = !up("apiserver")
-		? `<span class="dim">no kube-apiserver</span>`
+	const status = reach || !api
+		? `<span class="${reach ? "err" : "dim"}">${reach || "no kube-apiserver"}</span>`
 		: live
 			? `${watchers} watches`
 			: `<span class="dim">clock stopped</span>`;
@@ -384,7 +415,7 @@ function controlPlaneHtml(): string {
 		zone: `kube-system`,
 		ctl: `<div class="lcd" style="flex:1;">${status}</div>`,
 		stack: apiserver + etcd + scheduler + cm + blankHtml() + blankHtml() + blankHtml() + blankHtml(),
-		foot: [`~${n} of 4 components running`, !live ? "paused" : up("controllers") ? "reconciling" : "not reconciling"],
+		foot: [`~${n} of 4 components running`, !live ? "paused" : up("controllers") && sim.apiOk ? "reconciling" : "not reconciling"],
 	});
 }
 
@@ -493,7 +524,7 @@ function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: bo
 	if (!pod || !podName) {
 		// a free unit: with the scheduler off, this is where a Pending pod can be bound by hand
 		const pending = sim.pendingPods()[0];
-		const canBind = ["absent", "off"].includes(sim.stateOf("scheduler")) && !!pending && powered && !cordoned;
+		const canBind = sim.apiOk && ["absent", "off"].includes(sim.stateOf("scheduler")) && !!pending && powered && !cordoned;
 		return blankHtml(
 			u,
 			canBind
@@ -502,6 +533,8 @@ function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: bo
 		);
 	}
 	const tone = toneOf(pod);
+	// without power the lamps are out, whatever the API still believes
+	const lamp = powered ? tone : "off";
 	const status = podStatus(pod);
 	const restarts = sim.restartsOf(pod);
 	const image = pod.spec?.containers?.[0]?.image ?? "—";
@@ -509,7 +542,7 @@ function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: bo
 	return `
 	<div class="ru">
 		<span class="ulab">${u}</span>
-		<div class="srv pod ${tone} ${selPod === podName ? "sel" : ""}" data-sel="${esc(podName)}"
+		<div class="srv pod ${lamp} ${selPod === podName ? "sel" : ""}" data-sel="${esc(podName)}"
 			title="pod/${esc(podName)} · ${esc(status)} · click to inspect">
 			<i class="ear l"></i>
 			<div class="lamps"><i class="pwr"></i><i class="st"></i></div>
@@ -536,9 +569,11 @@ function nodeComponentsHtml(nodeName: string, powered: boolean, cordoned: boolea
 		name: `kubelet <span class="dim">node agent</span>`,
 		readout: powered && !up("cni")
 			? "cni plugin not initialized"
+			: powered && apiTrouble()
+			? `${pods.length} pods · ${apiTrouble()}`
 			: powered
 			? `${pods.length} pods · ${running * 2} probes${crash > 0 ? ` · ${crash} in back-off` : ""}${cordoned ? " · SchedulingDisabled" : ""}`
-			: "stopped · simulated node failure",
+			: "no power",
 		ports: `<i class="mgport" id="kl-mg-${esc(nodeName)}" title="watches kube-apiserver"></i>`,
 	});
 	const proxy = absent("proxy")
@@ -550,7 +585,7 @@ function nodeComponentsHtml(nodeName: string, powered: boolean, cordoned: boolea
 		// one DaemonSet, so the switch on any node stops it on all of them
 		power: componentSwitch("proxy", "kube-proxy on all nodes"),
 		readout: !powered
-			? "no rules · node stopped"
+			? "no power"
 			: sim.stateOf("proxy") === "off"
 				? "stopped · old rules stay"
 				: `${svcs.length} Services · ${targets} endpoints`,
@@ -601,16 +636,16 @@ function nodeRackHtml(nodeName: string): string {
 		cls: `${powered ? "" : "dark"} ${cordoned ? "cordoned" : ""}`,
 		attrs: `data-node="${esc(nodeName)}"`,
 		head: `${mdot(powered && ready ? "var(--ok)" : "var(--ink-mute)")}${esc(nodeName)} <span class="npill ${cordoned || !ready ? "warn" : ""}">${status}</span>`,
-		zone: esc(podCidrOf(nodeName)),
+		zone: `<span class="powersw" title="${powered ? "cut the power: everything on this node stops at once, and nobody is told" : "power it back on"}">${rocker(powered, `power|${nodeName}`, "on", "off", `${nodeName} power`)}<span class="lbl">power</span></span>`,
 		ctl: `
 			<div class="cl">${led(powered ? "g blink" : "")}<span class="lbl">kubelet</span></div>
-			${btn(cordoned ? "uncordon" : "cordon", { act: `cordon|${nodeName}`, on: cordoned, tiny: true })}
-			${btn("drain", { act: `drain|${nodeName}`, tiny: true, disabled: count === 0 })}
-			<div class="cl">${rocker(powered, `power|${nodeName}`, "run", "stop", `${nodeName}: stop simulates a node failure (cordon + drain)`)}<span class="lbl">node</span></div>`,
+			${btn(cordoned ? "uncordon" : "cordon", { act: `cordon|${nodeName}`, on: cordoned, tiny: true, disabled: !sim.apiOk })}
+			${btn("drain", { act: `drain|${nodeName}`, tiny: true, disabled: count === 0 || !sim.apiOk || !powered })}
+			<span class="disp cidr">${esc(podCidrOf(nodeName))}</span>`,
 		stack: bridge + nodeComponentsHtml(nodeName, powered, cordoned) + units,
 		foot: [
 			`${count} pod${count === 1 ? "" : "s"} · ${esc(nodeIpOf(nodeName))}`,
-			!powered ? "stopped · cordoned + drained" : cordoned ? "SchedulingDisabled" : ready ? "schedulable" : "taint: not-ready",
+			!powered ? (sim.isLost(nodeName) ? "no power" : "no power · not noticed yet") : cordoned ? "SchedulingDisabled" : ready ? "schedulable" : "taint: not-ready",
 		],
 	});
 }
@@ -677,14 +712,14 @@ function outsideHtml(): string {
 // ==========================================================================
 
 /** Nodes kube-scheduler would consider: Ready, running and not cordoned. */
-const schedulableNodes = (): string[] => nodeNames().filter((n) => sim.isPowered(n) && !sim.isCordoned(n) && nodeReady(n));
+const schedulableNodes = (): string[] => nodeNames().filter((n) => !sim.isCordoned(n) && nodeReady(n));
 
 function statusBarHtml(): string {
 	const pods = [...sim.pods.values()];
 	const running = pods.filter((p) => p.spec?.nodeName && sim.podUiState(p) === "ready").length;
 	const faults = pods.filter((p) => sim.podUiState(p) === "crashloop").length;
 	const pending = sim.pendingPods();
-	const readyNodes = nodeNames().filter((n) => sim.isPowered(n) && nodeReady(n)).length;
+	const readyNodes = nodeNames().filter((n) => nodeReady(n)).length;
 	const schedulable = schedulableNodes().length;
 	const rate = sim.successRate();
 	const okPct = rate === undefined ? undefined : Math.floor(rate * 100);
@@ -717,8 +752,10 @@ function statusBarHtml(): string {
 					: schedulable === 0
 						? `0/${total} nodes are available: ${total} node(s) were unschedulable`
 						: "kube-scheduler is binding them";
-	const pend =
-		pending.length === 0
+	const trouble = apiTrouble();
+	const pend = trouble
+		? `<div class="bootreq"><span class="bqlab">${trouble}</span><span class="bqnote">what is running keeps running, but nothing can change · this is the last known state</span></div>`
+		: pending.length === 0
 			? `<div class="bootreq quiet"><span class="bqlab">Pending</span><span class="bqnote">no Pending pods · ${schedulable}/${total} nodes schedulable</span></div>`
 			: `<div class="bootreq"><span class="bqlab">Pending · ${pending.length}</span>${chips}${pending.length > 3 ? `<span class="bq more">+${pending.length - 3}</span>` : ""}<span class="bqnote">${why}</span></div>`;
 
@@ -809,7 +846,7 @@ function inspectorHtml(): string {
 	<div class="carthd">
 		<span class="carttag">pod/${esc(podName)}</span>
 		<span class="cartsub">namespace default${nodeName ? ` · ${esc(nodeName)}` : ""}</span>
-		<span class="cartbtns">${btn("kubectl delete pod", { act: `delete-pod|${podName}`, tiny: true })}</span>
+		<span class="cartbtns">${btn("kubectl delete pod", { act: `delete-pod|${podName}`, tiny: true, disabled: !sim.apiOk })}</span>
 	</div>
 	<div class="cart">
 		<div class="cscreen"><div class="kv">${rows.join("")}</div>${events ? `<div class="evhd">Events</div><ul class="evs">${events}</ul>` : ""}</div>
@@ -984,7 +1021,7 @@ function scenariosHtml(): string {
 }
 
 function deploymentHtml(): string {
-	if (!up("apiserver")) return "";
+	if (!sim.apiOk) return "";
 	const dep = sim.deployments.get(selDeploy);
 	const replicas = dep?.spec?.replicas ?? 0;
 	const ro = sim.rolloutOf(selDeploy);
@@ -1046,7 +1083,9 @@ function boardHtml(): string {
 	const segs = [0.1, 20, 40, 80, 120].map((threshold, i) => seg(avg > threshold, i >= 3 ? "a" : "g"));
 
 	let screen: string;
-	if (!up("apiserver")) {
+	if (up("apiserver") && !up("etcd")) {
+		screen = `<span class="dim">Error from server: etcdserver: request timed out</span>`;
+	} else if (!up("apiserver")) {
 		screen = `<span class="dim">The connection to the server was refused - did you specify the right host or port?</span>`;
 	} else if (readout === "pods") {
 		const rows = [...sim.pods.values()]
@@ -1085,7 +1124,7 @@ function boardHtml(): string {
 		</div>
 		${guideHtml()}
 		${scenariosHtml()}
-		${!up("apiserver") ? "" : `<div class="wbsec">
+		${!sim.apiOk ? "" : `<div class="wbsec">
 			<div class="wbtitle">manifests <span class="dim">· kubectl apply -f</span></div>
 			<div class="wblist">${files}</div>
 			<div class="wbactions">
@@ -1140,10 +1179,11 @@ const TIER: Record<LeadKind, number> = { fab: 0, watch: 1, pull: 2, ext: 3, net:
 
 function leads(): Lead[] {
 	const out: Lead[] = [];
-	out.push({ key: "etcd", from: "etcd-p", to: "api-etcd", kind: "etcd" });
+	const api = up("apiserver");
+	if (api && up("etcd")) out.push({ key: "etcd", from: "etcd-p", to: "api-etcd", kind: "etcd" });
 	// a stopped component has let go of its watch; what was never installed has no port to plug into
-	if (up("scheduler")) out.push({ key: "watch:sch", from: "sch-p", to: "api-sch", kind: "watch" });
-	if (up("controllers")) out.push({ key: "watch:cm", from: "cm-p", to: "api-cm", kind: "watch" });
+	if (api && up("scheduler")) out.push({ key: "watch:sch", from: "sch-p", to: "api-sch", kind: "watch" });
+	if (api && up("controllers")) out.push({ key: "watch:cm", from: "cm-p", to: "api-cm", kind: "watch" });
 	const ingress = sim.ingressNode();
 	if (ingress && sim.services.has("web-svc")) {
 		out.push({ key: "ext", from: "client-p", to: `kp-np-${ingress}`, kind: "ext", tray: true });
@@ -1159,8 +1199,8 @@ function leads(): Lead[] {
 		out.push({ key: `pull:${nodeName}`, from: "reg-p", to: `crt-${nodeName}`, kind: "pull", tray: true });
 		if (powered) {
 			out.push({ key: `fab:${nodeName}`, from: `up-${nodeName}`, to: `pn-${idx}`, kind: "fab", tray: true });
-			out.push({ key: `watch:kl:${nodeName}`, from: `kl-mg-${nodeName}`, to: `api-kl-${idx}`, kind: "watch", tray: true });
-			if (up("proxy")) out.push({ key: `watch:kp:${nodeName}`, from: `kp-mg-${nodeName}`, to: `api-kp-${idx}`, kind: "watch", tray: true });
+			if (api) out.push({ key: `watch:kl:${nodeName}`, from: `kl-mg-${nodeName}`, to: `api-kl-${idx}`, kind: "watch", tray: true });
+			if (api && up("proxy")) out.push({ key: `watch:kp:${nodeName}`, from: `kp-mg-${nodeName}`, to: `api-kp-${idx}`, kind: "watch", tray: true });
 			out.push({ key: `svc:${nodeName}`, from: `kp-out-${nodeName}`, to: `br-${nodeName}`, kind: "svc" });
 		}
 	});
@@ -1591,12 +1631,12 @@ function handleAction(act: string): void {
 	switch (verb) {
 		case "freeze": sim.toggleFreeze(); break;
 		case "card": sim.selectPreset(a); break;
-		case "apply": void sim.applyPreset(sim.activePreset); break;
-		case "delete-f": void sim.deletePreset(sim.activePreset); break;
+		case "apply": attempt(sim.applyPreset(sim.activePreset)); break;
+		case "delete-f": attempt(sim.deletePreset(sim.activePreset)); break;
 		case "seldep": selDeploy = a; scheduleRender(); break;
-		case "roll": void sim.rolloutRestart(selDeploy); break;
-		case "setimg": if (a !== sim.webImage()) void sim.setWebImage(a); break;
-		case "strategy": if (a !== sim.strategyOf(selDeploy)) void sim.setStrategy(selDeploy, a as "RollingUpdate" | "Recreate"); break;
+		case "roll": attempt(sim.rolloutRestart(selDeploy)); break;
+		case "setimg": if (a !== sim.webImage()) attempt(sim.setWebImage(a)); break;
+		case "strategy": if (a !== sim.strategyOf(selDeploy)) attempt(sim.setStrategy(selDeploy, a as "RollingUpdate" | "Recreate")); break;
 		case "readout": readout = a as "pods" | "events"; scheduleRender(); break;
 		case "scenario": {
 			const sc = scenarios.find((x) => x.id === a);
@@ -1624,15 +1664,15 @@ function handleAction(act: string): void {
 			break;
 		}
 		case "begin": begin(a as StartMode); break;
-		case "cordon": void sim.setCordon(a, !sim.isCordoned(a)); break;
-		case "drain": void sim.drainNode(a); break;
-		case "power": void sim.setNodePower(a, !sim.isPowered(a)); break;
-		case "delete-pod": void sim.killPod(a); break;
-		case "bind": if (a && b) void sim.bindPod(b, a); break;
+		case "cordon": attempt(sim.setCordon(a, !sim.isCordoned(a))); break;
+		case "drain": attempt(sim.drainNode(a)); break;
+		case "power": attempt(sim.setNodePower(a, !sim.isPowered(a))); break;
+		case "delete-pod": attempt(sim.killPod(a)); break;
+		case "bind": if (a && b) attempt(sim.bindPod(b, a)); break;
 		case "burst": sim.burst(); break;
 		case "replicas": {
 			const cur = sim.deployments.get(selDeploy)?.spec?.replicas ?? 0;
-			void sim.setReplicas(selDeploy, Math.max(0, Math.min(8, cur + Number(a))));
+			attempt(sim.setReplicas(selDeploy, Math.max(0, Math.min(8, cur + Number(a)))));
 			break;
 		}
 		case "rps": sim.setRps(Math.max(0, sim.rps + Number(a))); break;

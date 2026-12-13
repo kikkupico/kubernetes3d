@@ -269,5 +269,7 @@ export const takeApart: string[] = [
 	"Stop kube-controller-manager and delete a pod. Nothing replaces it.",
 	"Stop kube-scheduler and scale up. The new pods wait until you bind them to a node.",
 	"Stop CoreDNS. web still answers, but without api.",
+	"Switch off a node's power. It takes the cluster a while to notice, and then it makes new pods elsewhere.",
+	"Stop kube-apiserver. The apps keep answering, but nothing can be changed or repaired.",
 	"Stop kube-proxy and delete a web pod. Some requests still go to its old address.",
 ];

@@ -60,7 +60,7 @@ endpoint is on another node; web pods calling `api-svc` travel pod to pod (amber
 Click any pod for the **pod inspector**: `kubectl describe`-style fields, its events, the
 owner chain, and a real **`kubectl exec`** terminal. Run `rm /tmp/healthy` and the
 liveness probe fails, so the kubelet restarts the container. Cordon, uncordon or drain a
-node; stop it to simulate a node failure (cordon + drain). Stop kube-scheduler and bind
+node; switch off its power and watch the cluster notice. Stop kube-scheduler and bind
 Pending pods to a node by hand, or stop the controllers, kube-proxy or CoreDNS and see
 what each was doing.
 

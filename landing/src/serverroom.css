@@ -298,7 +298,8 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
   display:flex;flex-direction:column;}
 .rack.cprack{width:404px;}
 .rack.cprack .rknm{color:var(--accent);}
-.rack.dark{opacity:.55;}
+/* everything goes dim but the switch that brings it back */
+.rack.dark>.rkctl,.rack.dark>.rkbody,.rack.dark>.rkfoot,.rack.dark .rknm{opacity:.55;}
 .rack.cordoned .rkbody{box-shadow:inset 0 0 0 1px rgba(210,154,61,.35),
   inset 0 1px 0 rgba(255,255,255,.05), 0 14px 26px rgba(0,0,0,.45);}
 
@@ -397,6 +398,11 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
   color:#f2c27a;border-radius:3px;padding:4px 10px;font-family:var(--mono);font-size:11px;
   max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .bindbtn:hover{background:rgba(224,164,70,.18);border-style:solid;}
+
+/* ---------- the machine's power, at the top of its rack ---------- */
+.powersw{display:flex;align-items:center;gap:8px;margin-right:36px;}
+.rack .rkhead:has(.powersw){align-items:center;}
+.disp.cidr{margin:0 0 0 auto;}
 
 /* ---------- a component's own run/stop switch, on its bezel ---------- */
 .unitsw{flex:none;display:flex;align-items:center;position:relative;z-index:1;}

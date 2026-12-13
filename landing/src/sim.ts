@@ -83,6 +83,13 @@ const WORKERS = ["node-1", "node-2", "node-3"];
 /** What a kubelet reports until a CNI plugin is installed, in its own words. */
 const NO_CNI = "cni plugin not initialized";
 
+/**
+ * How long a silent node goes unnoticed, and how long its pods are then left
+ * alone. Real clusters take 40s and 5m; a room you watch is quicker.
+ */
+export const NODE_GRACE_MS = 5_000;
+export const NODE_TOLERATION_MS = 10_000;
+
 type Server = Cluster["servers"][number];
 type SystemPod = NonNullable<Parameters<Cluster["api"]["corev1"]["createNamespacedPod"]>[0]["body"]>;
 
@@ -93,6 +100,26 @@ export const LIVENESS_FILE = "/tmp/healthy";
 
 /** How long a crashlooping container waits between restarts at most. Real clusters cap at 5m; a room you watch caps sooner. */
 const MAX_BACKOFF_MS = 20_000;
+
+/** What webernetes gives the kubelets it makes itself, for the ones made here when a node starts again. */
+const KUBELET_CONFIGURATION = {
+	syncFrequencyMs: 60_000,
+	clusterDNS: ["10.96.0.10"],
+	registryPullQPS: 5,
+	registryBurst: 10,
+	serializeImagePulls: true,
+	maxParallelImagePulls: undefined,
+	minimumGCAgeMs: 0,
+	maxPerPodContainerCount: 1,
+	maxContainerCount: -1,
+	nodeStatusMaxImages: 50,
+	clusterDomain: "cluster.local",
+	crashLoopBackOff: { maxContainerRestartPeriodMs: MAX_BACKOFF_MS },
+	// nothing here changes only a running pod's annotations in a way the
+	// kubelet must act on, so skip those syncs and save the cycles
+	syncOnAnnotationOnlyChanges: false,
+	manuallyTriggerReadinessProbeOnPodReconcile: true,
+};
 
 export class Sim {
 	cluster!: Cluster;
@@ -121,7 +148,7 @@ export class Sim {
 	private changeListeners = new Set<() => void>();
 	private pulseListeners = new Set<(p: PulseInfo) => void>();
 	private trafficTimer: number | undefined;
-	/** Nodes the scheduler must not bind to (cordoned or powered off). */
+	/** Nodes the scheduler must not bind to (cordoned). */
 	private blockedNodes = new Set<string>();
 
 	/** The machines that can become nodes, and the one the control plane runs on. */
@@ -139,6 +166,11 @@ export class Sim {
 	private cniInstalled = false;
 	private joined = new Set<string>();
 	private joining: Promise<void> | undefined;
+	/** Nodes whose kubelet and containers are really running. Follows `powered`; see settlePower(). */
+	private alive = new Set<string>();
+	private settlingPower = new Set<string>();
+	/** Nodes the node controller has noticed are gone. */
+	private lost = new Set<string>();
 
 	// ---------------------------------------------------------------- putting a cluster together
 
@@ -160,9 +192,17 @@ export class Sim {
 		return BUILD_ORDER.every((id) => this.wanted.has(id)) && this.joined.size === WORKERS.length;
 	}
 
+	/** Whether the API answers: it takes kube-apiserver, and etcd behind it. */
+	get apiOk(): boolean {
+		return this.apiserverUp && this.wanted.has("etcd") && this.wanted.has("apiserver");
+	}
+
 	stateOf(id: ComponentId): ComponentState {
-		if (id === "etcd") return this.cluster ? "up" : "absent";
-		if (id === "apiserver") return this.apiserverUp ? "up" : this.apiserverStart ? "starting" : "absent";
+		if (id === "etcd") return !this.cluster ? "absent" : this.wanted.has(id) ? "up" : "off";
+		if (id === "apiserver") {
+			if (!this.apiserverStart) return "absent";
+			return !this.wanted.has(id) ? "off" : this.apiserverUp ? "up" : "starting";
+		}
 		if (id === "cni") return this.cniInstalled ? "up" : "absent";
 		if (!this.wanted.has(id)) return this.everStarted.has(id) ? "off" : "absent";
 		const running = PROCESSES[id].every((n) => {
@@ -176,13 +216,13 @@ export class Sim {
 	blockedBy(id: ComponentId | "node" | "kubectl"): string | undefined {
 		if (id === "etcd") return undefined;
 		if (id === "apiserver") return this.cluster ? undefined : "needs etcd";
-		if (!this.apiserverUp) return "needs kube-apiserver";
+		if (!this.apiOk) return this.apiserverUp && !this.wanted.has("etcd") ? "needs etcd" : "needs kube-apiserver";
 		if (id === "dns" && !(this.cniInstalled && this.nodes.size > 0)) return "its pods need a Ready node";
 		return undefined;
 	}
 
 	async start(id: ComponentId): Promise<void> {
-		if (this.blockedBy(id) && id !== "dns") return;
+		if (!this.everStarted.has(id) && id !== "dns" && this.blockedBy(id)) return;
 		this.wanted.add(id);
 		this.everStarted.add(id);
 		this.emitChange();
@@ -190,13 +230,40 @@ export class Sim {
 		else if (id === "apiserver") await this.startApiserver();
 		else if (id === "cni") await this.installCni();
 		else await this.settle(id);
+		// a scheduler that could not bind while the API was away does not try again by itself
+		if (!isProcess(id) && this.apiOk) await this.nudgePendingPods();
 	}
 
+	/**
+	 * Stopping etcd or kube-apiserver cuts off storage (see cutOffStorage), so
+	 * every request to the API fails while whatever is running runs on. The
+	 * others are processes, and are deleted.
+	 */
 	async stop(id: ComponentId): Promise<void> {
-		if (!isProcess(id) || !this.wanted.has(id)) return;
+		if (id === "cni" || !this.wanted.has(id)) return;
+		if (!isProcess(id) && !this.apiserverUp) return;
 		this.wanted.delete(id);
 		this.emitChange();
-		await this.settle(id);
+		if (isProcess(id)) await this.settle(id);
+	}
+
+	/**
+	 * Every read and write any component makes ends in etcd's state, so refusing
+	 * there is the API being down for all of them at once. Nothing is written
+	 * meanwhile, so no watch misses anything, and they carry on afterwards.
+	 */
+	private cutOffStorage(): void {
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		const state = (this.cluster.etcd as any).stateRef;
+		for (const op of ["range", "put", "delete", "txn"]) {
+			const real = state[op].bind(state);
+			state[op] = (...args: unknown[]) => {
+				if (this.apiserverUp && !this.apiOk) {
+					throw new Error(this.wanted.has("apiserver") ? "etcdserver: request timed out" : "connection refused");
+				}
+				return real(...args);
+			};
+		}
 	}
 
 	/**
@@ -211,6 +278,10 @@ export class Sim {
 		const namespace = "kube-system";
 		try {
 			for (;;) {
+				if (!this.apiOk) {
+					await sleep(300);
+					continue;
+				}
 				const want = this.wanted.has(id);
 				let settled = true;
 				for (const name of PROCESSES[id]) {
@@ -243,12 +314,7 @@ export class Sim {
 		const cluster = new Cluster({
 			nodes: WORKERS.length + 1,
 			...(Number.isFinite(seedParam) && seedParam > 0 ? { seed: seedParam } : {}),
-			kubeletConfiguration: {
-				crashLoopBackOff: { maxContainerRestartPeriodMs: MAX_BACKOFF_MS },
-				// nothing here changes only a running pod's annotations in a way the
-				// kubelet must act on, so skip those syncs and save the cycles
-				syncOnAnnotationOnlyChanges: false,
-			},
+			kubeletConfiguration: KUBELET_CONFIGURATION,
 			latencyProvider: newLatencyProvider({
 				clusterNetworkRequestLatency: () => 4 + Math.random() * 18,
 				clusterNetworkResponseLatency: () => 4 + Math.random() * 22,
@@ -302,6 +368,7 @@ export class Sim {
 			await this.controlPlaneHost.boot(this.cluster.ctx);
 			this.watchCluster();
 			this.installSchedulerGate();
+			this.cutOffStorage();
 			this.apiserverUp = true;
 			this.emitChange();
 		})();
@@ -316,15 +383,29 @@ export class Sim {
 	/** Join the next machine. One at a time: a second click while one is joining is the same click. */
 	joinNode(): Promise<void> {
 		const server = this.workers.find((s) => s.name === this.nextNode());
-		if (!server || !this.apiserverUp) return Promise.resolve();
+		if (!server || !this.apiOk) return Promise.resolve();
 		this.joining ??= this.join(server).finally(() => (this.joining = undefined));
 		return this.joining;
 	}
 
 	/** kubeadm join: the kubelet registers its Node object and starts watching for pods. */
 	private async join(server: Server): Promise<void> {
-		// the kubelet asks its runtime whether the pod network is ready, and
-		// refuses to start pods until it is
+		this.reportNetwork(server);
+		const body = structuredClone(server.node);
+		this.setReadyCondition(body);
+		await this.cluster.api.corev1.createNode({ body });
+		await server.boot(this.cluster.ctx);
+		this.joined.add(server.name);
+		this.alive.add(server.name);
+		this.powered.set(server.name, true);
+		this.emitChange();
+		// a CNI plugin installed while this node was joining will have missed it
+		if (this.cniInstalled) await this.updateNode(server.name, (node) => this.setReadyCondition(node));
+		await this.nudgePendingPods();
+	}
+
+	/** The kubelet asks its runtime whether the pod network is ready, and refuses to start pods until it is. */
+	private reportNetwork(server: Server): void {
 		const status = server.runtime.status.bind(server.runtime);
 		server.runtime.status = async (ctx, verbose) => {
 			const [response, err] = await status(ctx, verbose);
@@ -334,22 +415,13 @@ export class Sim {
 			}
 			return [response, err];
 		};
-		const body = structuredClone(server.node);
-		this.setReadyCondition(body);
-		await this.cluster.api.corev1.createNode({ body });
-		await server.boot(this.cluster.ctx);
-		this.joined.add(server.name);
-		this.emitChange();
-		// a CNI plugin installed while this node was joining will have missed it
-		if (this.cniInstalled) await this.updateNode(server.name, (node) => this.setReadyCondition(node));
-		await this.nudgePendingPods();
 	}
 
 	/** Installing a CNI plugin is what turns joined nodes Ready. */
 	private async installCni(): Promise<void> {
 		if (this.cniInstalled) return;
 		this.cniInstalled = true;
-		for (const server of this.workers.filter((s) => this.joined.has(s.name))) {
+		for (const server of this.workers.filter((s) => this.alive.has(s.name))) {
 			await server.kubelet.updateRuntimeUp(this.cluster.ctx);
 			await this.updateNode(server.name, (node) => this.setReadyCondition(node));
 		}
@@ -461,6 +533,12 @@ export class Sim {
 		const proto = Object.getPrototypeOf(this.cluster.api.corev1) as any;
 		if (proto.__rackGate) return;
 		proto.__rackGate = true;
+		// a component that cannot record an event drops it and carries on; here the
+		// failure would otherwise stop what it was in the middle of
+		const origEvent = proto.createNamespacedEvent;
+		proto.createNamespacedEvent = function (request: { body: unknown }, ...rest: unknown[]) {
+			return Promise.resolve(origEvent.call(this, request, ...rest)).catch(() => request.body);
+		};
 		const origBind = proto.createNamespacedPodBinding;
 		// eslint-disable-next-line @typescript-eslint/no-this-alias
 		const sim = this;
@@ -470,7 +548,7 @@ export class Sim {
 		}) {
 			if (request?.__rackManual) return origBind.call(this, request);
 			if (!sim.wanted.has("scheduler")) throw new Error("kube-scheduler is stopped");
-			const blocked = (n: string) => !sim.cniInstalled || sim.blockedNodes.has(n);
+			const blocked = (n: string) => !sim.cniInstalled || sim.blockedNodes.has(n) || sim.lost.has(n);
 			const target = request?.body?.target?.name;
 			if (target && blocked(target)) {
 				const nodes: string[] = (await this.listNode()).items
@@ -828,15 +906,120 @@ export class Sim {
 		}
 	}
 
+	/**
+	 * Cut a node's power, or give it back. Nobody is told: the kubelet and every
+	 * container on it are gone in the same moment, and what the cluster does
+	 * about it is up to the cluster.
+	 */
 	async setNodePower(nodeName: string, on: boolean): Promise<void> {
 		this.powered.set(nodeName, on);
-		if (on) {
-			await this.setCordon(nodeName, false);
-		} else {
-			await this.setCordon(nodeName, true);
-			await this.drainNode(nodeName);
-		}
 		this.emitChange();
+		if (this.settlingPower.has(nodeName)) return;
+		this.settlingPower.add(nodeName);
+		try {
+			while (this.alive.has(nodeName) !== this.isPowered(nodeName)) {
+				if (this.isPowered(nodeName)) await this.bootNode(nodeName);
+				else {
+					this.alive.delete(nodeName);
+					await this.workers.find((s) => s.name === nodeName)!.close();
+					void this.monitorNode(nodeName);
+				}
+			}
+		} finally {
+			this.settlingPower.delete(nodeName);
+			this.emitChange();
+		}
+	}
+
+	/** A machine that starts again has a new kubelet and no containers, but the same Node. */
+	private async bootNode(nodeName: string): Promise<void> {
+		// its kubelet has to list its pods before it can do anything
+		if (!this.apiOk) {
+			await sleep(300);
+			return;
+		}
+		const index = this.workers.findIndex((s) => s.name === nodeName);
+		const old = this.workers[index];
+		const ServerClass = old.constructor as new (cluster: Cluster, options: object) => Server;
+		const server = new ServerClass(this.cluster, {
+			name: old.name,
+			podCIDR: old.podCIDR,
+			ipAddresses: old.ipAddresses,
+			dnsConfig: old.dnsConfig,
+			kubeletConfiguration: KUBELET_CONFIGURATION,
+		});
+		this.reportNetwork(server);
+		this.workers[index] = server;
+		this.cluster.servers[this.cluster.servers.indexOf(old)] = server;
+		await server.boot(this.cluster.ctx);
+		this.alive.add(nodeName);
+		// the kubelet keeps reporting until it gets through
+		while (this.isPowered(nodeName)) {
+			try {
+				await this.updateNode(nodeName, (node) => this.setReadyCondition(node));
+				break;
+			} catch {
+				await sleep(300);
+			}
+		}
+		this.lost.delete(nodeName);
+		await this.nudgePendingPods();
+	}
+
+	/**
+	 * The node controller, which webernetes does not have. It belongs to
+	 * kube-controller-manager and works through the API, so with either of them
+	 * stopped a dead node goes unnoticed. First the node's Ready condition goes
+	 * Unknown and its pods stop being endpoints; later its pods are evicted. They
+	 * stay Terminating until the node is back, because only its kubelet can
+	 * confirm that they have stopped.
+	 */
+	private async monitorNode(nodeName: string): Promise<void> {
+		const step = 250;
+		for (let silent = 0; !this.alive.has(nodeName); ) {
+			await sleep(step);
+			if (this.alive.has(nodeName)) return; // it came back during the wait
+			if (this.frozen || !this.apiOk || this.stateOf("controllers") !== "up") continue;
+			silent += step;
+			if (silent < NODE_GRACE_MS || silent % 1000 !== 0) continue;
+			try {
+				if (!this.lost.has(nodeName)) {
+					await this.updateNode(nodeName, (node) => {
+						const ready = node.status?.conditions?.find((c) => c.type === "Ready");
+						if (ready && !this.alive.has(nodeName))
+							Object.assign(ready, {
+								status: "Unknown",
+								reason: "NodeStatusUnknown",
+								message: "Kubelet stopped posting node status.",
+								lastTransitionTime: this.cluster.clock.now(),
+							});
+					});
+					if (this.alive.has(nodeName)) return;
+					this.lost.add(nodeName);
+				}
+				const evict = silent >= NODE_GRACE_MS + NODE_TOLERATION_MS;
+				for (const pod of this.podsOnNode(nodeName)) {
+					if (this.alive.has(nodeName)) return;
+					await this.markPodNotReady(pod.metadata!.name!);
+					if (evict && !pod.metadata?.deletionTimestamp) await this.killPod(pod.metadata!.name!);
+				}
+			} catch {
+				// the API went away in the middle; the next pass tries again
+			}
+		}
+	}
+
+	private async markPodNotReady(name: string): Promise<void> {
+		const body = await this.cluster.api.corev1.readNamespacedPod({ name, namespace: NS });
+		const ready = body.status?.conditions?.find((c) => c.type === "Ready");
+		if (ready?.status !== "True") return;
+		Object.assign(ready, { status: "False", reason: "NodeNotReady", lastTransitionTime: this.cluster.clock.now() });
+		await this.cluster.api.corev1.replaceNamespacedPodStatus({ name, namespace: NS, body });
+	}
+
+	/** Whether the cluster knows yet that a node without power is gone. */
+	isLost(nodeName: string): boolean {
+		return this.lost.has(nodeName);
 	}
 
 	isPowered(nodeName: string): boolean {
