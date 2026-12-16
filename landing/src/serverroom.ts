@@ -791,7 +791,7 @@ function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: bo
 			title="pod/${esc(podName)} · ${esc(status)} · click to inspect">
 			<i class="ear l"></i>
 			<div class="lamps"><i class="pwr"></i><i class="st"></i></div>
-			<span class="farlab">${esc(pod.metadata?.labels?.app ?? podName.split("-")[0])}</span>
+			<span class="papp">${esc(pod.metadata?.labels?.app ?? podName.split("-")[0])}</span>
 			<div class="srvface">
 				<span class="sname">${esc(podName)}</span>
 				<span class="disp"><span class="pst ${tone}">${esc(status)}</span> · ${podReadyCol(pod)} · ${esc(image)}${ip ? ` · ${esc(ip)}` : ""}${restarts > 0 ? ` · <span class="${tone === "fault" ? "rst crit" : "rst"}">↻${restarts}</span>` : ""}</span>
@@ -2475,10 +2475,6 @@ function autoFrame(animate = true): void {
 	camera.auto = true;
 }
 
-/** Below this zoom the room is drawn as a diagram: pods as coloured blocks, units by name only. */
-const FAR_ZOOM = 0.6;
-let farTimer = 0;
-
 /** The zoom a pod is read at: the closest the camera goes. */
 const POD_ZOOM = 1.15;
 
@@ -3145,16 +3141,6 @@ function initIsoCamera(): void {
 		() => {
 			const lbl = document.getElementById("isoZoomLabel");
 			if (lbl && camera) lbl.textContent = `${Math.round(camera.zoom * 100)}%`;
-			// further out than this the print is too small to read: draw the room as a diagram.
-			// Applied once the camera stops: restyling every face mid-pinch stalls a phone.
-			window.clearTimeout(farTimer);
-			farTimer = window.setTimeout(() => {
-				const far = !!camera && camera.zoom < FAR_ZOOM;
-				if (vp.classList.contains("far") === far) return;
-				vp.classList.toggle("far", far);
-				// nothing a port sits on should move, but the cables are measured off the room
-				requestAnimationFrame(() => drawCables());
-			}, 200);
 			updateJumpActive();
 		},
 		reduceMotion,
