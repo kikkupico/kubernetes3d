@@ -812,29 +812,22 @@ function outsideHtml(): string {
 	const pulling = pullingPods().length;
 	return `
 	<div class="outcol">
-		<div class="demarc" data-box="client">
-			<div class="dmside" aria-hidden="true"></div>
-			<div class="dmtop" data-act="jump|out" title="look at what is outside the cluster"><span class="rkbeacon ${sim.rps > 0 ? "ok" : "off"}"></span></div>
-			<div class="dmfront">
-				<div class="rkhead"><span class="rknm">client</span></div>
+		<div class="wallplate" data-box="registry">
+			<div class="dmfront wpfront">
+				<div class="rkhead"><span class="rknm">container registry</span><span class="dmlab">outside the cluster</span></div>
 				<div class="dmbody">
-					<span class="dmlab">sends requests to the NodePort</span>
-					<i class="pt wan" id="client-p"></i>
-					<span class="disp">${target && np ? `GET http://${esc(target)}:${np}/` : `<span class="dim">no NodePort to call</span>`}</span>
-					<span class="disp">${sim.rps > 0 ? `${sim.rps} req/s${sim.successRate() === 0 ? ` · <span class="err">connection refused</span>` : ""}` : "idle"}</span>
+					<span class="wprow"><i class="pt hba" id="reg-p"></i><span class="dmlab">images containerd pulls</span></span>
+					<div class="exports">${images}</div>
+					<span class="disp">${pulling > 0 ? `${pulling} pull${pulling > 1 ? "s" : ""} in progress` : "no pulls in progress"}</span>
 				</div>
 			</div>
 		</div>
-		<div class="demarc" data-box="registry">
-			<div class="dmside" aria-hidden="true"></div>
-			<div class="dmtop" data-act="jump|out" title="look at what is outside the cluster"><span class="rkbeacon ${pulling > 0 ? "steel" : "off"}"></span></div>
-			<div class="dmfront">
-				<div class="rkhead"><span class="rknm">container registry</span></div>
+		<div class="wallplate" data-box="client">
+			<div class="dmfront wpfront">
+				<div class="rkhead"><span class="rknm">client</span><span class="dmlab">outside the cluster</span></div>
 				<div class="dmbody">
-					<span class="dmlab">images containerd pulls</span>
-					<i class="pt hba" id="reg-p"></i>
-					<div class="exports">${images}</div>
-					<span class="disp">${pulling > 0 ? `${pulling} pull${pulling > 1 ? "s" : ""} in progress` : "no pulls in progress"}</span>
+					<span class="wprow"><i class="pt wan" id="client-p"></i><span class="disp">${target && np ? `GET http://${esc(target)}:${np}/` : `<span class="dim">no NodePort to call</span>`}</span></span>
+					<span class="disp">${sim.rps > 0 ? `${sim.rps} req/s${sim.successRate() === 0 ? ` · <span class="err">connection refused</span>` : ""}` : "idle"}</span>
 				</div>
 			</div>
 		</div>
@@ -1364,9 +1357,10 @@ function dressed(pts: Array<{ x: number; y: number }>, r = 9): string {
 // ==========================================================================
 // the room, in projection: two rows of cabinets meeting in a corner
 //
-// The left row stands against the left wall and faces right: the client and
-// the registry nearest the viewer, outside the cluster, then the control plane
-// and the cluster network. The back row stands against the back wall and faces
+// The left row stands against the left wall and faces right: the control
+// plane and the cluster network. The client and the registry are outside the
+// cluster, so not in the room: their cables come in through the left wall at
+// a plate each, above the tray. The back row stands against the back wall and faces
 // the viewer: the nodes, with room to grow to the right. Neither row can hide
 // the other, and both are seen face on, the way the cluster is read.
 // ==========================================================================
@@ -1397,8 +1391,8 @@ interface RoomGeom {
 	/** Left row's first cabinet, and where the back row ends. */
 	zStart: number;
 	xEnd: number;
-	/** Where the cluster boundary crosses the left row. */
-	zCluster: number;
+	/** Height of the top of the walls. */
+	wallTop: number;
 	/** What "fit" frames: every cabinet and the tray. */
 	fit: Rect;
 	sceneW: number;
@@ -1406,10 +1400,10 @@ interface RoomGeom {
 }
 
 const RACK_D = 128;
-const PLATE_D = 96;
 const GAP = 26;
-const OUT_GAP = 150;
 const AISLE = 300;
+/** Space between the two rows where they meet in the corner. */
+const CORNER = 32;
 /** Cable lanes in the tray, measured out from the cabinet faces. */
 const LANE0 = 16;
 const LANE = 9;
@@ -1467,57 +1461,63 @@ function layoutRoom(): void {
 	const stage = document.getElementById("isoStage");
 	const dc = document.getElementById("dcrow");
 	if (!stage || !dc || dc.offsetParent === null) return;
-	const found: Array<{ key: string; row: Row; el: HTMLElement; d: number; plate: boolean }> = [];
-	const take = (sel: string, row: Row, d: number, plate = false) =>
-		dc.querySelectorAll<HTMLElement>(sel).forEach((el) => found.push({ key: el.dataset.box!, row, el, d, plate }));
-	take(".demarc[data-box]", "L", PLATE_D, true);
+	const found: Array<{ key: string; row: Row; el: HTMLElement; d: number }> = [];
+	const take = (sel: string, row: Row, d: number) =>
+		dc.querySelectorAll<HTMLElement>(sel).forEach((el) => found.push({ key: el.dataset.box!, row, el, d }));
 	take(".rack.cprack, .rack.netrack", "L", RACK_D);
 	take(".rack[data-node], .rack.spare", "B", RACK_D);
 
 	// every cabinet in the room is the same height, as real ones are; the units take up the slack
-	const frontOf = (el: HTMLElement) => el.querySelector<HTMLElement>(".rkfront, .dmfront")!;
+	const frontOf = (el: HTMLElement) => el.querySelector<HTMLElement>(".rkfront")!;
 	let rackH = 0;
-	let plateH = 0;
 	// measured from scratch every time: a height left from the last layout would only grow
 	for (const f of found) frontOf(f.el).style.height = "";
-	for (const f of found) {
-		const h = frontOf(f.el).offsetHeight;
-		if (f.plate) plateH = Math.max(plateH, h);
-		else rackH = Math.max(rackH, h);
-	}
+	for (const f of found) rackH = Math.max(rackH, frontOf(f.el).offsetHeight);
 	// a little headroom, which the units share out (each grows to at most 64px)
 	rackH += 40;
-	for (const f of found) frontOf(f.el).style.height = `${f.plate ? plateH : rackH}px`;
+	for (const f of found) frontOf(f.el).style.height = `${rackH}px`;
 
 	// along the rows
 	let z = 0;
-	let x = 70;
-	let zCluster = 0;
-	let lastPlate = -1;
-	const placed = found.map((f, i) => {
+	let x = CORNER;
+	const placed = found.map((f) => {
 		const w = frontOf(f.el).offsetWidth;
 		let at: number;
 		if (f.row === "L") {
-			if (!f.plate && lastPlate === i - 1 && i > 0) {
-				z += OUT_GAP - GAP;
-				zCluster = z - OUT_GAP / 2;
-			}
-			if (f.plate) lastPlate = i;
 			at = z;
 			z += w + GAP;
 		} else {
 			at = x;
 			x += w + GAP;
 		}
-		return { ...f, w, h: f.plate ? plateH : rackH, at };
+		return { ...f, w, h: rackH, at };
 	});
-	const zb = z - GAP + 64;
+	const zb = z - GAP + CORNER;
+	const tray = rackH + 74;
+
+	// Outside the cluster: the client and the container registry are not in
+	// this room. Their cables come in through the left wall, above the tray,
+	// at a plate each that says what is on the other end.
+	const plates = [...dc.querySelectorAll<HTMLElement>(".wallplate[data-box]")].map((el) => {
+		const front = el.querySelector<HTMLElement>(".wpfront")!;
+		return { el, front, key: el.dataset.box!, w: front.offsetWidth, h: front.offsetHeight };
+	});
+	// just clear of the cabinet roofs: seen from here, that is still above the tray
+	const PLATE_Y = rackH + 14;
+	// the tall one nearest the viewer, where the wall is lowest on screen
+	let pz = 40;
+	const plateFaces = plates.map((pl) => {
+		const face: Face = { o: v3(-RACK_D - 34, PLATE_Y + pl.h, pz), u: v3(0, 0, 1), v: v3(0, -1, 0) };
+		pz += pl.w + 30;
+		return face;
+	});
+	const plateTop = Math.max(0, ...plates.map((pl) => PLATE_Y + pl.h));
 	const g: RoomGeom = {
 		zb,
-		tray: rackH + 74,
+		tray,
 		zStart: 0,
-		xEnd: Math.max(x - GAP, 70 + 400),
-		zCluster,
+		xEnd: Math.max(x - GAP, CORNER + 400),
+		wallTop: Math.max(tray + WALL_H_OVER, plateTop + 30),
 		fit: { x0: 0, y0: 0, x1: 0, y1: 0 },
 		sceneW: 0,
 		sceneH: 0,
@@ -1526,6 +1526,7 @@ function layoutRoom(): void {
 
 	// what the camera frames, and what the stage has to hold
 	const fp = floorPlan(g);
+	const plateCorners = plates.flatMap((pl, k) => [onFace(plateFaces[k], 0, 0), onFace(plateFaces[k], pl.w, 0), onFace(plateFaces[k], 0, pl.h), onFace(plateFaces[k], pl.w, pl.h)]);
 	const trayPts = [v3(RAIL_OUT, g.tray + 8, g.zStart), v3(RAIL_OUT, g.tray, g.zb), v3(g.xEnd + 20, g.tray, g.zb - RAIL_OUT)];
 	setOrigin(0, 0);
 	const corners: V3[] = [];
@@ -1533,8 +1534,8 @@ function layoutRoom(): void {
 		const fc = cabinetFaces(p.row, p.at, p.w, p.h, p.d, zb);
 		for (const c of fc.foot) corners.push(c, v3(c.x, p.h, c.z));
 	}
-	const raw = rectOf([...corners, ...trayPts].map(P));
-	const wallTop = g.tray + WALL_H_OVER;
+	const raw = rectOf([...corners, ...trayPts, ...plateCorners].map(P));
+	const wallTop = g.wallTop;
 	const sceneRaw = union(
 		raw,
 		rectOf(
@@ -1552,7 +1553,7 @@ function layoutRoom(): void {
 	setOrigin(-sceneRaw.x0 + pad, -sceneRaw.y0 + pad);
 	g.sceneW = Math.ceil(sceneRaw.x1 - sceneRaw.x0 + pad * 2);
 	g.sceneH = Math.ceil(sceneRaw.y1 - sceneRaw.y0 + pad * 2);
-	g.fit = rectOf([...corners, ...trayPts].map(P));
+	g.fit = rectOf([...corners, ...trayPts, ...plateCorners].map(P));
 	stage.style.width = `${g.sceneW}px`;
 	stage.style.height = `${g.sceneH}px`;
 
@@ -1593,6 +1594,24 @@ function layoutRoom(): void {
 		};
 		boxes.set(p.key, box);
 	}
+	plates.forEach((pl, k) => {
+		const face = plateFaces[k];
+		pl.el.dataset.row = "L";
+		pl.el.style.zIndex = "5";
+		pl.front.style.transform = faceMatrix(face);
+		boxes.set(pl.key, {
+			key: pl.key,
+			row: "L",
+			front: pl.front,
+			w: pl.w,
+			h: pl.h,
+			d: 0,
+			at: face.o.z,
+			face,
+			rect: rectOf([onFace(face, 0, 0), onFace(face, pl.w, 0), onFace(face, 0, pl.h), onFace(face, pl.w, pl.h)].map(P)),
+			mgrU: 0,
+		});
+	});
 	drawFloor(g, placed.map((p) => cabinetFaces(p.row, p.at, p.w, p.h, p.d, zb).foot));
 }
 
@@ -1620,13 +1639,13 @@ function drawFloor(g: RoomGeom, feet: V3[][]): void {
 	for (let x = Math.ceil(fp.wallX / T) * T; x <= fp.xFar; x += T) grid.push(`M${poly([fl(x, fp.zFront), fl(x, fp.wallZ)]).replace(" ", " L")}`);
 	for (let z = Math.ceil(fp.zFront / T) * T; z <= fp.wallZ; z += T) grid.push(`M${poly([fl(fp.wallX, z), fl(fp.xFar, z)]).replace(" ", " L")}`);
 
-	const top = g.tray + WALL_H_OVER;
+	const top = g.wallTop;
 	const leftWall = [fl(fp.wallX, fp.zFront), fl(fp.wallX, fp.wallZ), fl(fp.wallX, fp.wallZ, top), fl(fp.wallX, fp.zFront, top)];
 	const backWall = [fl(fp.wallX, fp.wallZ), fl(fp.xFar, fp.wallZ), fl(fp.xFar, fp.wallZ, top), fl(fp.wallX, fp.wallZ, top)];
 
 	// the cluster: everything but the client and the registry
 	const i = 22;
-	const zc = g.zCluster;
+	const zc = fp.zFront + i;
 	const cl = [fl(fp.wallX + i, zc), fl(fp.xIn - i, zc), fl(fp.xIn - i, fp.zIn + i), fl(fp.xFar - i, fp.zIn + i), fl(fp.xFar - i, fp.wallZ - i), fl(fp.wallX + i, fp.wallZ - i)];
 
 	// writing on the floor lies in the floor
@@ -1662,8 +1681,7 @@ function drawFloor(g: RoomGeom, feet: V3[][]): void {
 		<path class="iso-grid" clip-path="url(#isoFloorClip)" d="${grid.join(" ")}"/>
 		<g class="iso-shadows">${shadows}</g>
 		<polygon class="iso-cluster-zone" points="${poly(cl)}"/>
-		${label("cluster", "accent", 26, zc + 26)}
-		${label("outside the cluster", "mute", 26, zc - 54)}`;
+		${label("cluster", "accent", 26, zc + 26)}`;
 	// the floor is big and blurred: repainting it is the most expensive thing
 	// on the page, so it is only touched when the room itself changes shape
 	const key = `${g.sceneW}x${g.sceneH}|${html}`;
@@ -1699,8 +1717,12 @@ function trayRoute(a: { box: Box; lu: number; lv: number }, b: { box: Box; lu: n
 		const top = onFace(f, mu, p.box.h - g.tray);
 		return [onFace(f, p.lu, p.lv), onFace(f, mu, p.lv), top, { ...top, x: top.x + NORMAL[p.box.row].x * lane, z: top.z + NORMAL[p.box.row].z * lane }];
 	};
-	const out = leg(a);
-	if (a.box.row !== b.box.row) out.push(v3(lane, g.tray, g.zb - lane));
+	// a cable from outside comes through the wall: straight out, down into its lane
+	const out =
+		a.box.d === 0
+			? [onFace(a.box.face, a.lu, a.lv), v3(lane, onFace(a.box.face, a.lu, a.lv).y, onFace(a.box.face, a.lu, a.lv).z), v3(lane, g.tray, onFace(a.box.face, a.lu, a.lv).z)]
+			: leg(a);
+	if (a.box.row !== b.box.row || a.box.d === 0) out.push(v3(lane, g.tray, g.zb - lane));
 	return [...out, ...leg(b).reverse()];
 }
 
@@ -1728,8 +1750,8 @@ function trayHtml(g: RoomGeom): string {
 	for (let x = RAIL_OUT; x <= xEnd; x += 30) parts.push(line(v3(x, T, g.zb - RAIL_IN), v3(x, T, g.zb - RAIL_OUT), "iso-rung"));
 	// threaded rods up to the ceiling
 	const rods: string[] = [];
-	for (let z = z0 + 40; z < g.zb - 200; z += 420) for (const r of [RAIL_IN, RAIL_OUT]) rods.push(line(v3(r, T, z), v3(r, T + WALL_H_OVER, z), "iso-rod"));
-	for (let x = 200; x < xEnd; x += 420) for (const r of [RAIL_IN, RAIL_OUT]) rods.push(line(v3(x, T, g.zb - r), v3(x, T + WALL_H_OVER, g.zb - r), "iso-rod"));
+	for (let z = z0 + 40; z < g.zb - 200; z += 420) for (const r of [RAIL_IN, RAIL_OUT]) rods.push(line(v3(r, T, z), v3(r, g.wallTop, z), "iso-rod"));
+	for (let x = 200; x < xEnd; x += 420) for (const r of [RAIL_IN, RAIL_OUT]) rods.push(line(v3(x, T, g.zb - r), v3(x, g.wallTop, g.zb - r), "iso-rod"));
 	return `<g class="iso-tray">${rods.join("")}${parts.join("")}${rail(RAIL_IN, T)}${rail(RAIL_OUT, T)}${rail(RAIL_IN, T - 5)}${rail(RAIL_OUT, T - 5)}</g>`;
 }
 

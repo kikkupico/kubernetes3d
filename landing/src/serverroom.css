@@ -586,10 +586,6 @@ body[data-theme="day"] .wallboard{
 .exrow.on{color:var(--ink);}
 .exrow .exsz{margin-left:auto;color:var(--ink-mute);}
 
-/* ---------- the demarc: where the building's wiring stops ---------- */
-/* the demarc is a wall plate, not a rack — it stays its own short height
-   even though the row around it now stretches floor to ceiling */
-.demarc{width:100%;flex:none;position:relative;z-index:1;}
 .dmbody{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:9px;
   padding:14px 12px;border-radius:2px;background:#161412;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 14px 26px rgba(0,0,0,.45);}
@@ -597,12 +593,9 @@ body[data-theme="day"] .wallboard{
 .dmnote{font-size:12px;line-height:1.5;color:var(--ink-dim);}
 .dmnote.dim{color:var(--ink-mute);font-size:11.5px;}
 .dmnote.mono{font-family:var(--mono);font-size:11.5px;color:var(--ink-line);overflow-wrap:anywhere;}
-.demarc .exports{width:100%;}
 .dmwall{width:100%;height:34px;border-radius:1px;background:#1d1b18;
   background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.04) 0 1px,transparent 1px 9px);
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.04);}
-/* the demarc has no cable manager of its own; its plate is the run */
-.demarc .rkmgr{display:none;}
 
 /* ==========================================================================
    the crash cart — the trolley wheeled to one machine, now shown in a modal
@@ -938,7 +931,13 @@ body[data-theme="day"] .wallboard{
 .iso-rod{stroke-width:1.2;stroke:color-mix(in srgb, #a49e90 calc(var(--day-t) * 100%), #4a463f);opacity:.55;}
 
 /* ---------- a cabinet: front, top, one side ---------- */
-.rack,.demarc{position:absolute;left:0;top:0;width:0;height:0;}
+.rack,.wallplate{position:absolute;left:0;top:0;width:0;height:0;}
+/* the client: a jack plate on the wall where its cable enters the room, not a cabinet */
+.dmfront.wpfront{width:250px;padding:9px 10px 8px;gap:6px;}
+.wpfront .rkhead{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 8px;}
+.wpfront .dmbody{gap:5px;padding:8px 10px;}
+.wprow{display:flex;align-items:center;gap:7px;min-width:0;}
+.wpfront .exports{width:100%;}
 .outcol{position:absolute;left:0;top:0;width:0;height:0;}
 .rkfront,.dmfront,.rktop,.dmtop,.rkside,.dmside{position:absolute;left:0;top:0;transform-origin:0 0;}
 
@@ -1089,7 +1088,7 @@ body[data-theme="day"] .dmfront .dmbody{
   box-shadow:inset 0 1px 3px rgba(30,26,20,.22), inset 0 0 0 1px rgba(0,0,0,.10),
     0 1px 0 rgba(255,255,255,.65);
 }
-/* the demarc's plate is an open well, not a rack interior: by day it is a
+/* a wall plate's readout is an open well, not a rack interior: by day it is a
    light recessed panel so its day-ink labels stay readable */
 body[data-theme="day"] .dmbody,
 body[data-theme="day"] .dmfront .dmbody{
