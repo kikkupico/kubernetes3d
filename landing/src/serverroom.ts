@@ -496,7 +496,7 @@ function unitHtml(opts: {
 		<span class="ulab"></span>
 		<div class="srv appl ${opts.cls} ${opts.state} ${opts.comp && selComp === opts.comp ? "sel" : ""}" ${opts.comp ? `data-comp="${esc(opts.comp)}"` : ""} ${opts.title ? `title="${esc(opts.title)}"` : ""}>
 			<i class="ear l"></i>
-			<div class="lamps"><i class="pwr"></i><i class="st" ${opts.lampId ? `id="${opts.lampId}"` : ""}></i></div>
+			<div class="lamps"><i class="pwr amb-led"></i><i class="st amb-led" ${opts.lampId ? `id="${opts.lampId}"` : ""}></i></div>
 			${bigNameHtml(opts.name, U_H)}
 			<div class="srvface">
 				${opts.readout ? `<span class="disp">${opts.readout}</span>` : ""}
@@ -526,7 +526,7 @@ function tallUnitHtml(
 		<span class="ulab"></span>
 		<div class="srv appl ${cls} ${state} ${comp && selComp === comp ? "sel" : ""}" ${comp ? `data-comp="${esc(comp)}"` : ""}>
 			<i class="ear l"></i>
-			<div class="lamps"><i class="pwr"></i><i class="st"></i></div>
+			<div class="lamps"><i class="pwr amb-led"></i><i class="st amb-led"></i></div>
 			${bigNameHtml(name, Math.min(height, 128))}
 			<div class="swface">
 				${readout ? `<span class="disp">${readout}</span>` : ""}
@@ -864,7 +864,7 @@ function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: bo
 		<div class="srv pod ${lamp} ${selPod === podName ? "sel" : ""} ${isMarked(podName) ? "just" : ""}" data-sel="${esc(podName)}"
 			title="pod/${esc(podName)} · ${esc(status)}${ip ? ` · ${esc(ip)}` : ""} · click to inspect">
 			<i class="ear l"></i>
-			<div class="lamps"><i class="pwr"></i><i class="st"></i></div>
+			<div class="lamps"><i class="pwr amb-led"></i><i class="st amb-led"></i></div>
 			${bigNameHtml(`${pod.metadata?.labels?.app ?? podName.split("-")[0]} <span class="sname">${esc(podName)}</span>`, U_H)}
 			<div class="srvface">
 				<span class="disp"><span class="pst ${tone}">${esc(status)}</span><br>${podReadyCol(pod)} ready${restarts > 0 ? ` · <span class="${tone === "fault" ? "rst crit" : "rst"}">↻${restarts}</span>` : ""}<br>${esc(image)}</span>

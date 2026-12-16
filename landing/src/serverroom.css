@@ -398,20 +398,20 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .srv .simg .rst{color:var(--warn);}
 .srv .simg .rst.crit{color:var(--crit);font-weight:600;}
 .srv .lamps{display:flex;flex-direction:column;gap:3px;flex:none;}
-.srv .lamps i{width:6px;height:6px;border-radius:50%;background:#241f1c;}
-.srv .lamps .pwr{background:var(--ok);}
+.srv .lamps i{width:6px;height:6px;border-radius:50%;--amb-led-color:initial;}
+.srv .lamps .pwr{--amb-led-color:var(--ok);}
 
 .srv.off{background:linear-gradient(180deg,#262421,#1e1c19);}
 .srv.off .sname{color:var(--ink-mute);font-weight:400;}
 .srv.off .simg{color:var(--ink-mute);}
-.srv.off .lamps .pwr{background:#241f1c;box-shadow:inset 0 0 0 1px #3f3c37;}
+.srv.off .lamps .pwr{--amb-led-color:initial;box-shadow:inset 0 0 0 1px #3f3c37;}
 .srv.off .bays i::after{background:#3a3630;}
-.srv.up .lamps .st{background:var(--ok);}
-.srv.boot .lamps .st{background:var(--warn);animation:blink 1.15s steps(1,end) infinite;}
-.srv.halt .lamps .st{background:var(--warn);}
-.srv.halt .lamps .pwr{background:var(--warn);}
-.srv.fault .lamps .st{background:var(--crit);animation:blink 1.15s steps(1,end) infinite;}
-.srv.fault .lamps .pwr{background:var(--warn);}
+.srv.up .lamps .st{--amb-led-color:var(--ok);}
+.srv.boot .lamps .st{--amb-led-color:var(--warn);animation:blink 1.15s steps(1,end) infinite;}
+.srv.halt .lamps .st{--amb-led-color:var(--warn);}
+.srv.halt .lamps .pwr{--amb-led-color:var(--warn);}
+.srv.fault .lamps .st{--amb-led-color:var(--crit);animation:blink 1.15s steps(1,end) infinite;}
+.srv.fault .lamps .pwr{--amb-led-color:var(--warn);}
 /* a failed box gets its identify lamp lit, which is how you find it in a row */
 .srv.fault{box-shadow:inset 0 0 0 1px rgba(204,85,57,.55), 0 1px 2px rgba(0,0,0,.4);}
 
@@ -498,14 +498,14 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .progport{width:9px;height:9px;border-radius:50%;flex:none;background:#1d1b18;
   box-shadow:inset 0 0 0 1px #6f6b62;}
 .srv.appl.kp,.srv.appl.kl,.srv.appl.ctr,.srv.appl.cpc{background:linear-gradient(180deg,#302d29,#252320);}
-.srv.appl.ctr.up .lamps .st{background:var(--steel);}
-.srv.appl.ctr.boot .lamps .st{background:var(--steel);animation:blink .7s steps(1,end) infinite;}
-.srv.appl.cpc.boot .lamps .st{background:var(--warn);animation:blink 1.15s steps(1,end) infinite;}
-.srv.appl.etcd.up .lamps .st{background:var(--steel);}
+.srv.appl.ctr.up .lamps .st{--amb-led-color:var(--steel);}
+.srv.appl.ctr.boot .lamps .st{--amb-led-color:var(--steel);animation:blink .7s steps(1,end) infinite;}
+.srv.appl.cpc.boot .lamps .st{--amb-led-color:var(--warn);animation:blink 1.15s steps(1,end) infinite;}
+.srv.appl.etcd.up .lamps .st{--amb-led-color:var(--steel);}
 .srv.appl.kp::before,.srv.appl.kl::before{inset:3px 52px 3px 8px;opacity:.3;}
-.srv.appl.kp.up .lamps .st{background:var(--steel);}
-.srv.appl.kl.up .lamps .st{background:var(--ok);animation:blink 2s steps(1,end) infinite;}
-.srv.appl.kl.boot .lamps .st{background:var(--warn);}
+.srv.appl.kp.up .lamps .st{--amb-led-color:var(--steel);}
+.srv.appl.kl.up .lamps .st{--amb-led-color:var(--ok);animation:blink 2s steps(1,end) infinite;}
+.srv.appl.kl.boot .lamps .st{--amb-led-color:var(--warn);}
 .rack.dark .srv.appl.kp,.rack.dark .srv.appl.kl,.rack.dark .srv.appl.ctr{background:linear-gradient(180deg,#262421,#1e1c19);}
 
 /* ---------- top of rack, and the pdu at the bottom ---------- */
@@ -552,13 +552,13 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .srv.appl::before{inset:3px 40px 3px 8px;opacity:.35;}
 .srv.appl .srvface{padding:0 2px;}
 .srv.appl .sname .dim{color:var(--ink-mute);font-weight:400;}
-.srv.appl.off .lamps .pwr{background:#241f1c;box-shadow:inset 0 0 0 1px #3f3c37;}
-.srv.appl.idle .lamps .pwr{background:#3a3222;}
-.srv.appl.up .lamps .st{background:var(--ok);}
-.srv.appl.rtr .lamps .st{background:var(--warn);}
-.srv.appl.rtr.up .lamps .st{background:var(--ok);}
+.srv.appl.off .lamps .pwr{--amb-led-color:initial;box-shadow:inset 0 0 0 1px #3f3c37;}
+.srv.appl.idle .lamps .pwr{--amb-led-color:initial;}
+.srv.appl.up .lamps .st{--amb-led-color:var(--ok);}
+.srv.appl.rtr .lamps .st{--amb-led-color:var(--warn);}
+.srv.appl.rtr.up .lamps .st{--amb-led-color:var(--ok);}
 .srv.appl.rtr.busy .lamps .st{animation:blink 1.4s steps(1,end) infinite;}
-.srv.appl.nas .lamps .st{background:var(--steel);}
+.srv.appl.nas .lamps .st{--amb-led-color:var(--steel);}
 
 /* the face of a device that is mostly ports and a readout, not a bezel */
 .swface{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-start;gap:6px;
@@ -1158,12 +1158,8 @@ body[data-theme="day"] .srv.blank{
 body[data-theme="day"] .srv.blank.slot{
   box-shadow:inset 0 0 0 1px rgba(0,0,0,.10), inset 0 1px 3px rgba(0,0,0,.14);
 }
-body[data-theme="day"] .srv .lamps i{background:#aba59a;box-shadow:inset 0 1px 1px rgba(0,0,0,.25);}
 /* the unlit colour above must not put out a lit power lamp */
-body[data-theme="day"] .srv .lamps .pwr{background:var(--ok);}
-body[data-theme="day"] .srv.halt .lamps .pwr,body[data-theme="day"] .srv.fault .lamps .pwr{background:var(--warn);}
-body[data-theme="day"] .srv.appl.idle .lamps .pwr{background:#c9b48a;}
-body[data-theme="day"] .srv.off .lamps .pwr{background:#b8b2a7;box-shadow:inset 0 0 0 1px rgba(0,0,0,.22);}
+body[data-theme="day"] .srv.off .lamps .pwr{--amb-led-color:initial;box-shadow:inset 0 0 0 1px rgba(0,0,0,.22);}
 body[data-theme="day"] .srv.fault{box-shadow:inset 0 0 0 1.5px rgba(198,63,39,.7), 0 1px 2px rgba(0,0,0,.12);}
 body[data-theme="day"] .srv.sel{box-shadow:inset 0 0 0 1.5px var(--accent), 0 1px 2px rgba(0,0,0,.12);}
 
@@ -1611,3 +1607,14 @@ body[data-theme="day"] .rack .tor.bridge .uplinkport,body[data-theme="day"] .rac
   background:var(--sw-lamp-off);}
 .rack:not(.dark) .tor.bridge .uplinkport::after{background:var(--ok);box-shadow:0 0 6.2px var(--ok);}
 .rack .tor.bridge .progport::after{background:var(--sw-lamp-off);}
+
+/* ---------- every unit's status lamps are ambientcss LEDs ----------
+   Each state rule above names a colour (--amb-led-color); .amb-led paints
+   the lamp in it and blooms it. A lamp with no colour is an unlit lens. */
+.rkstack .srv .lamps i.amb-led{
+  --lamp-off:color-mix(in oklab, #aba59a calc(var(--day-t) * 100%), #241f1c);
+  background-color:var(--amb-led-color, var(--lamp-off));
+  box-shadow:0 0 var(--ambx-grid-quarter) var(--amb-led-color, transparent),
+    inset 0 -2px 3px rgba(0,0,0,.28), inset 0 1px 1px rgba(255,255,255,.25);}
+.rkstack .srv.appl.idle .lamps .pwr.amb-led{--lamp-off:color-mix(in oklab, #c9b48a calc(var(--day-t) * 100%), #3a3222);}
+.rkstack .srv.off .lamps .pwr.amb-led{box-shadow:inset 0 0 0 1px color-mix(in srgb, rgba(0,0,0,.22) calc(var(--day-t) * 100%), #3f3c37);}
