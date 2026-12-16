@@ -114,6 +114,8 @@ export class Camera {
 	private paintedZoom = 1;
 	/** Until when the camera counts as moving: work that repaints the room waits for it. */
 	busyUntil = 0;
+	/** When the person last moved the camera themselves (ms since epoch). */
+	userAt = 0;
 
 	private readonly vp: HTMLElement;
 	private readonly stage: HTMLElement;
@@ -188,6 +190,7 @@ export class Camera {
 		this.y = py - (py - this.y) * k;
 		this.zoom = z;
 		this.auto = false;
+		this.userAt = Date.now();
 		this.apply();
 	}
 
@@ -196,6 +199,7 @@ export class Camera {
 		this.x += dx;
 		this.y += dy;
 		this.auto = false;
+		this.userAt = Date.now();
 		this.apply();
 	}
 
@@ -274,6 +278,7 @@ export class Camera {
 			this.x = m.x - r.left - sx * z;
 			this.y = m.y - r.top - sy * z;
 			this.auto = false;
+			this.userAt = Date.now();
 			this.apply();
 		});
 		const end = (e: PointerEvent) => {

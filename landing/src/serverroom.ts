@@ -114,9 +114,9 @@ let lightRaf = 0;
 
 /**
  * Apply ambientcss's physical lighting model for any continuous t in [0, 1]
- * (0 = night, 0.5 = golden twilight overhead, 1 = crisp studio daylight).
- * Sweeps light direction (--amb-light-x/y), intensity (key/fill), colour
- * temperature (hue/saturation), and perceptual sRGB-to-linear albedo.
+ * (0 = night, 1 = daylight). Sweeps light direction (--amb-light-x/y),
+ * intensity (key/fill) and albedo. Only brightness moves: the colour of the
+ * light stays put, so nothing turns orange on the way between the two.
  */
 function applyLighting(t: number): void {
 	const c = Math.max(0, Math.min(1, t));
@@ -132,9 +132,9 @@ function applyLighting(t: number): void {
 	const key = 0.46 + (0.92 - 0.46) * c;
 	const fill = 0.30 + (0.76 - 0.30) * c;
 
-	// Colour temperature: subtle warm-neutral night -> golden hour -> crisp warm daylight
-	const hue = 34 + (40 - 34) * c - 8 * arc;
-	const sat = 4 + (6 - 4) * c + 12 * arc;
+	// the same warm-neutral light all the way: no twilight tint
+	const hue = 34 + (40 - 34) * c;
+	const sat = 4 + (6 - 4) * c;
 
 	// Perceptual sRGB interpolation converted to srgb-linear for --amb-albedo
 	// Night graphite: linear (0.0465, 0.0427, 0.0373) -> sRGB (~0.249, 0.239, 0.225)
@@ -1898,6 +1898,7 @@ const EAST_WEST = "#ffd79a";
 
 function onPulse(info: PulseInfo): void {
 	if (!info.podName) return;
+	if (followTimer) warm(slotOf(info.podName)?.node, 0.15);
 	const hops = info.internal ? eastWestHops(info) : northSouthHops(info);
 	if (hops.length === 0) return;
 	const colour = info.internal ? EAST_WEST : NORTH_SOUTH;
@@ -2000,6 +2001,7 @@ function jumpHtml(): string {
 function scrollToRack(key: string): void {
 	if (!camera) return;
 	camera.auto = false;
+	camera.userAt = Date.now();
 	focusRack(key, true);
 }
 
@@ -2186,6 +2188,7 @@ function stopScenario(): void {
 	const interrupted = scenarios.find((x) => x.id === scenarioRunning);
 	scenarioRunning = null;
 	scenarioStepLabel = "";
+	stopFollow(false);
 	scheduleRender();
 	// an interruption must not leave its half-finished effects (a stopped node,
 	// a broken image) as hidden state for whatever the user does next
@@ -2200,6 +2203,7 @@ async function runScenario(scenario: Scenario): Promise<void> {
 	if (scenarioRunning) stopScenario();
 	const token = ++scenarioToken;
 	scenarioRunning = scenario.id;
+	startFollow();
 	for (const [i, step] of scenario.steps.entries()) {
 		if (token !== scenarioToken) return;
 		scenarioStepIdx = i;
@@ -2216,7 +2220,106 @@ async function runScenario(scenario: Scenario): Promise<void> {
 	if (token !== scenarioToken) return;
 	scenarioRunning = null;
 	scenarioStepLabel = "";
+	stopFollow(true);
 	scheduleRender();
+}
+
+// ==========================================================================
+// following the action: while a scenario plays, the camera goes to the node
+// where the most is happening, until the person moves the camera themselves
+// ==========================================================================
+
+/** How much has happened on each node lately; it cools with a 3s half-life. */
+const heat = new Map<string, number>();
+let heatAt = 0;
+let podSigs = new Map<string, string>();
+let nodeSigs = new Map<string, string>();
+let followTimer = 0;
+let followStarted = 0;
+let followKey = "";
+let followSince = 0;
+
+const warm = (node: string | undefined, amount: number) => {
+	if (node) heat.set(node, (heat.get(node) ?? 0) + amount);
+};
+
+const podSig = (p: V1Pod) => `${p.spec?.nodeName ?? ""}|${podStatus(p)}|${podReadyCol(p)}|${p.status?.containerStatuses?.[0]?.restartCount ?? 0}`;
+const nodeSig = (n: string) => `${sim.isPowered(n)}|${nodeReady(n)}|${sim.isCordoned(n)}`;
+
+function snapshotSigs(): void {
+	podSigs = new Map([...sim.pods.values()].map((p) => [p.metadata?.name ?? "", podSig(p)]));
+	nodeSigs = new Map(nodeNames().map((n) => [n, nodeSig(n)]));
+}
+
+function startFollow(): void {
+	window.clearInterval(followTimer);
+	heat.clear();
+	heatAt = performance.now();
+	followStarted = Date.now();
+	followKey = "";
+	followSince = 0;
+	snapshotSigs();
+	followTimer = window.setInterval(followTick, 400);
+}
+
+/** Stop following; back to the whole room if the camera is still the scenario's. */
+function stopFollow(overview: boolean): void {
+	if (!followTimer) return;
+	window.clearInterval(followTimer);
+	followTimer = 0;
+	const ours = !!camera && camera.userAt < followStarted;
+	if (overview && ours && followKey) autoFrame(true);
+	followKey = "";
+}
+
+function followTick(): void {
+	if (!scenarioRunning || !camera) return stopFollow(false);
+	const now = performance.now();
+	const cool = Math.pow(0.5, (now - heatAt) / 3000);
+	heatAt = now;
+	for (const [n, v] of heat) heat.set(n, v * cool);
+
+	// what changed since the last look: a pod's phase, readiness, restarts or node; a node's state
+	const before = podSigs;
+	const beforeNodes = nodeSigs;
+	snapshotSigs();
+	for (const [name, sig] of podSigs) {
+		const was = before.get(name);
+		if (was !== sig) warm(sig.split("|")[0] || was?.split("|")[0], was === undefined ? 2 : 1.5);
+	}
+	for (const [name, was] of before) if (!podSigs.has(name)) warm(was.split("|")[0], 1.5);
+	for (const [n, sig] of nodeSigs) if (beforeNodes.get(n) !== sig) warm(n, 4);
+	for (const p of pullingPods()) warm(p.spec?.nodeName, 0.25);
+
+	// the person has the camera: keep score, but leave the view alone
+	if (camera.userAt >= followStarted || view !== "room") return;
+	let best = "";
+	let hot = 0;
+	for (const n of nodeNames()) {
+		const v = heat.get(n) ?? 0;
+		if (v > hot) {
+			hot = v;
+			best = n;
+		}
+	}
+	if (!best || hot < 1.5 || best === followKey || !boxes.has(best)) return;
+	// stay a moment on each node, and move only for clearly more
+	if (followKey && (now - followSince < 2600 || hot < (heat.get(followKey) ?? 0) * 1.4)) return;
+	followKey = best;
+	followSince = now;
+	frameNode(best);
+}
+
+/** A whole node front in view: its pods are what changes, not its small print. */
+function frameNode(key: string): void {
+	const b = boxes.get(key);
+	if (!b || !camera) return;
+	if (narrow.matches) focusRack(key, true);
+	else {
+		const pts = [onFace(b.face, 0, 0), onFace(b.face, b.w, 0), onFace(b.face, 0, b.h), onFace(b.face, b.w, b.h)].map(P);
+		camera.frame(rectOf(pts), { pad: 22, max: 1.15 });
+	}
+	camera.auto = false;
 }
 
 /** Controls fire and forget, but a failure should be findable. */
@@ -2283,6 +2386,7 @@ function handleAction(act: string): void {
 			break;
 		case "pulses": pulsesEnabled = !pulsesEnabled; scheduleRender(); break;
 		case "cam":
+			if (camera) camera.userAt = Date.now();
 			if (a === "in") camera?.zoomBy(1.25);
 			else if (a === "out") camera?.zoomBy(1 / 1.25);
 			else if (a === "fit") fitRoom(true);
