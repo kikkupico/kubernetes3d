@@ -87,7 +87,7 @@ export const scenarios: Scenario[] = [
 			{ label: "checking the stack is up", run: ensureStack, holdMs: 1200 },
 			{
 				label: "kubectl scale deployment/web --replicas=8",
-				watch: "the ReplicaSet controller creates 5 pods, kube-scheduler spreads them over the nodes, and each joins web-svc's EndpointSlice once its readiness probe passes",
+				watch: "the ReplicaSet controller creates 5 pods, kube-scheduler spreads them over the nodes, and each becomes a ready endpoint of web-svc once its readiness probe passes",
 				run: (sim) => sim.setReplicas("web", 8),
 				holdMs: 6000,
 			},

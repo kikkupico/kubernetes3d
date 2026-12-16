@@ -284,7 +284,7 @@ const podMarks = new Map<string, number>();
 const acts = new Map<string, { text: string; until: number; n: number }>();
 let markSeen: Map<string, { node: string; status: string; ready: string }> | null = null;
 let markTimer = 0;
-/** Pods deleted from the inspector: that deletion was the person's, not a controller's. */
+/** Pods deleted from the inspector or by kubectl drain: that deletion was the person's, not a controller's. */
 const deletedByHand = new Set<string>();
 
 function act(who: string, text: string, now: number): void {
@@ -2515,7 +2515,11 @@ function handleAction(act: string): void {
 		}
 		case "begin": begin(a as StartMode); break;
 		case "cordon": attempt(sim.setCordon(a, !sim.isCordoned(a))); break;
-		case "drain": attempt(sim.drainNode(a)); break;
+		case "drain":
+			// kubectl drain's evictions are the person's, not a controller's
+			for (const p of sim.podsOnNode(a)) if (p.metadata?.name) deletedByHand.add(p.metadata.name);
+			attempt(sim.drainNode(a));
+			break;
 		case "power": attempt(sim.setNodePower(a, !sim.isPowered(a))); break;
 		case "delete-pod": deletedByHand.add(a); attempt(sim.killPod(a)); break;
 		case "bind": if (a && b) attempt(sim.bindPod(b, a)); break;
