@@ -881,6 +881,12 @@ body[data-theme="day"] .wallboard{
 .iso-stage{position:absolute;left:0;top:0;transform-origin:0 0;}
 /* always a layer: pans slide it, they do not repaint it (see Camera in iso.ts) */
 .iso-stage,.iso-stage .rowpulse{will-change:transform;}
+/* every cabinet face is its own layer too. The face is then painted square,
+   the way the flat room is, and the GPU slants the finished picture. Painted
+   slanted instead, a lamp blinking anywhere on a face cost a phone's GPU most
+   of its time (measured on a Redmi Note 9: 82% busy idle, 7% with this). */
+.rkfront,.dmfront,.rktop,.dmtop,.rkside,.dmside{will-change:transform;}
+.iso-stage.repaint :is(.rkfront,.dmfront,.rktop,.dmtop,.rkside,.dmside){will-change:auto;}
 /* dropped for two frames after a zoom, so the room is painted sharp at the new scale */
 .iso-stage.repaint,.iso-stage.repaint .rowpulse{will-change:auto;}
 

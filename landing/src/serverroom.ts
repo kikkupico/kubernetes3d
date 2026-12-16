@@ -1737,9 +1737,10 @@ function drawCables(): void {
 	const svg = document.getElementById("rowcab") as unknown as SVGSVGElement | null;
 	const g = room;
 	if (!svg || !g) return;
+	// re-setting even an equal size repaints a layer the size of the room
 	for (const layer of [svg, document.getElementById("rowpulse")]) {
-		layer?.setAttribute("width", String(g.sceneW));
-		layer?.setAttribute("height", String(g.sceneH));
+		if (layer?.getAttribute("width") !== String(g.sceneW)) layer?.setAttribute("width", String(g.sceneW));
+		if (layer?.getAttribute("height") !== String(g.sceneH)) layer?.setAttribute("height", String(g.sceneH));
 	}
 	const frag: string[] = [trayHtml(g)];
 	const seen = new Map<string, number>();

@@ -90,7 +90,8 @@ export const union = (a: Rect, b: Rect): Rect => ({
 // ==========================================================================
 
 export const ZOOM_MIN = 0.08;
-export const ZOOM_MAX = 2;
+/** Closer than this a phone has to hold each face at more pixels than it has memory for. */
+export const ZOOM_MAX = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? 1.4 : 2;
 
 /**
  * The stage is always its own compositor layer, so a pan only slides a
