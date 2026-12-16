@@ -22,12 +22,19 @@
   --day-t:0;
 
   --accent:#e8692a; --accent-ink:#fbf7f0;
-  --steel:#7d97ae;
-  --ok:#6db57f; --warn:#e0a446; --crit:#e0634a;
+  --ok:color-mix(in oklab, #2b7f44 calc(var(--day-t) * 100%), #6db57f);
+  --warn:color-mix(in oklab, #b57012 calc(var(--day-t) * 100%), #e0a446);
+  --crit:color-mix(in oklab, #c63f27 calc(var(--day-t) * 100%), #e0634a);
+  --steel:color-mix(in oklab, #486985 calc(var(--day-t) * 100%), #7d97ae);
 
   --ground:color-mix(in oklab, #d5d0c6 calc(var(--day-t) * 100%), #131210);
   --ground-hi:color-mix(in oklab, #ede9e1 calc(var(--day-t) * 100%), #24201a);
-  --ink:#efebe3; --ink-dim:#bdb8ae; --ink-line:#d6d1c7; --ink-mute:#938e84; --ink-faint:#6f6a61;
+  /* text and status colours fade with the light, like the room: a flip at the midpoint flashes every big name at once */
+  --ink:color-mix(in oklab, #1c1a17 calc(var(--day-t) * 100%), #efebe3);
+  --ink-dim:color-mix(in oklab, #46423a calc(var(--day-t) * 100%), #bdb8ae);
+  --ink-line:color-mix(in oklab, #2e2b25 calc(var(--day-t) * 100%), #d6d1c7);
+  --ink-mute:color-mix(in oklab, #635e54 calc(var(--day-t) * 100%), #938e84);
+  --ink-faint:color-mix(in oklab, #857f74 calc(var(--day-t) * 100%), #6f6a61);
   --hair:color-mix(in srgb, rgba(24,21,16,.14) calc(var(--day-t) * 100%), rgba(255,255,255,.10));
 
   --screen-bg:#14120f; --screen-ink:#e2bd70; --screen-dim:#a08c5e;
@@ -42,10 +49,6 @@
 body[data-theme="day"]{
   --amb-highlight-color:#d95a1c;
   --accent:#d95a1c; --accent-ink:#fbf7f0;
-  --steel:#486985;
-  --ok:#2b7f44; --warn:#b57012; --crit:#c63f27;
-
-  --ink:#1c1a17; --ink-dim:#46423a; --ink-line:#2e2b25; --ink-mute:#635e54; --ink-faint:#857f74;
   --panel-s:#e2ddd4; --panel-sd:#d2cdc3; --panel-sl:#ece8df; --panel-groove:#c5bfb4;
 }
 body[data-theme="day"] .modal-backdrop{background:rgba(30,27,22,.32);}

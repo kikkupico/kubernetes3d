@@ -617,7 +617,10 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .exrow .exsz{margin-left:auto;color:var(--ink-mute);}
 
 .dmbody{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:9px;
-  padding:14px 12px;border-radius:2px;background:#161412;
+  padding:14px 12px;border-radius:2px;
+  /* an open well, not a rack interior: by day a light recessed panel so day ink reads;
+     it fades there with the room's light rather than flipping at the midpoint */
+  background:linear-gradient(180deg,color-mix(in oklab, #d9d3c6 calc(var(--day-t) * 100%), #161412),color-mix(in oklab, #e4dfd3 calc(var(--day-t) * 100%), #161412));
   box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 14px 26px rgba(0,0,0,.45);}
 .dmlab{font-size:10px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-mute);}
 .dmnote{font-size:12px;line-height:1.5;color:var(--ink-dim);}
@@ -1072,12 +1075,6 @@ body[data-theme="day"] .dmbody,
 body[data-theme="day"] .dmfront .dmbody{
   box-shadow:inset 0 1px 3px rgba(30,26,20,.22), inset 0 0 0 1px rgba(0,0,0,.10),
     0 1px 0 rgba(255,255,255,.65);
-}
-/* a wall plate's readout is an open well, not a rack interior: by day it is a
-   light recessed panel so its day-ink labels stay readable */
-body[data-theme="day"] .dmbody,
-body[data-theme="day"] .dmfront .dmbody{
-  background:linear-gradient(180deg,#d9d3c6,#e4dfd3);
 }
 body[data-theme="day"] .dmwall{
   background:#cfc9bc;
