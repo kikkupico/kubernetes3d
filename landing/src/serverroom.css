@@ -974,11 +974,14 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 /* the status light along the front edge of the roof: what the cabinet is doing, from far off */
 .rkbeacon{position:absolute;left:12px;right:12px;bottom:5px;height:5px;border-radius:3px;
   background:rgba(0,0,0,.4);box-shadow:inset 0 1px 1px rgba(0,0,0,.5);}
-.rkbeacon.ok{background:var(--ok);box-shadow:0 0 10px color-mix(in srgb, var(--ok) 60%, transparent);}
-.rkbeacon.accent{background:var(--accent);box-shadow:0 0 10px color-mix(in srgb, var(--accent) 60%, transparent);}
-.rkbeacon.steel{background:var(--steel);box-shadow:0 0 10px color-mix(in srgb, var(--steel) 60%, transparent);}
-.rkbeacon.warn{background:var(--warn);box-shadow:0 0 10px color-mix(in srgb, var(--warn) 60%, transparent);}
-.rkbeacon.crit{background:var(--crit);box-shadow:0 0 12px color-mix(in srgb, var(--crit) 70%, transparent);animation:blink 1.15s steps(1,end) infinite;}
+/* lit by ambientcss's own LED (.amb-led): its colour and its emissive bloom */
+.rkbeacon.amb-led{width:auto;height:5px;border-radius:3px;}
+.rkbeacon.ok{--amb-led-color:var(--ok);}
+.rkbeacon.accent{--amb-led-color:var(--accent);}
+.rkbeacon.steel{--amb-led-color:var(--steel);}
+.rkbeacon.warn{--amb-led-color:var(--warn);}
+.rkbeacon.crit{--amb-led-color:var(--crit);animation:blink 1.15s steps(1,end) infinite;}
+.rack .rkbeacon.amb-led:not(.amb-led-off){background-color:var(--amb-led-color);box-shadow:0 0 var(--ambx-grid-quarter) var(--amb-led-color);}
 
 .rkside,.dmside{display:flex;flex-direction:column;justify-content:space-around;padding:40px 18px;
   pointer-events:none;--amb-shade:.78;background:var(--amb-lit);
@@ -1523,15 +1526,15 @@ body[data-theme="day"] .jb.on{border-color:rgba(0,0,0,.14);}
   background:
     linear-gradient(115deg, rgba(255,255,255,.07) 0 33%, rgba(255,255,255,.015) 33.2% 60%, transparent 60.2%),
     repeating-linear-gradient(180deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px);}
-.walldisp .vital .vv{text-shadow:0 0 12px color-mix(in srgb, currentColor 45%, transparent);}
+/* a lit figure blooms the way ambientcss's emitters do: 6.2px, its own colour */
+.walldisp .vital .vv{text-shadow:0 0 6.2px color-mix(in srgb, currentColor 55%, transparent);}
 /* its controls on a brushed-metal strip set into the bezel */
 .walldisp .wdstrip{padding:7px 14px;border-radius:5px;--amb-shade:.98;
   background:repeating-linear-gradient(90deg, rgba(255,255,255,.04) 0 1px, rgba(0,0,0,.03) 1px 2px, transparent 2px 4px), var(--amb-lit);
   box-shadow:inset 0 1px 0 var(--wd-hi), inset 0 -1px 0 rgba(0,0,0,.3), 0 0 0 1px rgba(0,0,0,.4);}
 .walldisp .wdname{display:flex;align-items:center;gap:10px;
   text-shadow:0 1px 0 color-mix(in srgb, rgba(255,255,255,.6) calc(var(--day-t) * 100%), rgba(255,255,255,.06));}
-.wdled{width:10px;height:10px;border-radius:50%;flex:none;background:var(--ok);
-  box-shadow:0 0 7px color-mix(in srgb, var(--ok) 70%, transparent), inset 0 -2px 2px rgba(0,0,0,.25);}
+.wdled{width:10px;height:10px;flex:none;}
 
 /* the client and the registry: brushed steel plates, screwed to the wall, a window in each */
 .outcol .wallplate .dmfront.wpfront{padding:20px 24px 18px;border-radius:7px;--amb-shade:1.02;
@@ -1550,4 +1553,61 @@ body[data-theme="day"] .jb.on{border-color:rgba(0,0,0,.14);}
   box-shadow:inset 0 3px 9px color-mix(in srgb, rgba(30,26,20,.28) calc(var(--day-t) * 100%), rgba(0,0,0,.75)),
     inset 0 0 0 1px rgba(0,0,0,.4), 0 1px 0 var(--wp-hi);}
 .outcol .wallplate .wpfront .dmbody::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
-  background:linear-gradient(115deg, rgba(255,255,255,.08) 0 30%, transparent 30.2%);}
+  background:var(--glass-sheen);}
+
+/* ==========================================================================
+   glass on every display: a band of reflected light across the screen.
+   The rooms' two walls face different ways, so the band does too: on the
+   back row it falls from the top left, on the left row from the top right
+   (mirrored), and it slides a little as the light moves between night and day.
+   ========================================================================== */
+[data-row="B"],.walldisp{--sheen-ang:115deg;--sheen-at:calc(31% + var(--amb-light-x) * 6%);--sheen-a:.075;}
+[data-row="L"]{--sheen-ang:245deg;--sheen-at:calc(27% - var(--amb-light-x) * 6%);--sheen-a:.06;}
+:root{--glass-sheen:linear-gradient(var(--sheen-ang,115deg),
+  rgba(255,255,255,var(--sheen-a,.07)) 0 var(--sheen-at,30%),
+  rgba(255,255,255,calc(var(--sheen-a,.07) * .22)) calc(var(--sheen-at,30%) + .2%) calc(var(--sheen-at,30%) + 26%),
+  transparent calc(var(--sheen-at,30%) + 26.2%));}
+.rack .disp,.rack .lcd{position:relative;}
+.rack .disp::after,.rack .lcd::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:var(--glass-sheen);}
+.walldisp .wdscreen::after{background:var(--glass-sheen),
+  repeating-linear-gradient(180deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px);}
+
+/* ==========================================================================
+   cni0, drawn as the 1U switch it stands in for: rack ears, a recessed bank
+   of RJ45 jacks each with its link lamp over it, and two SFP cages
+   ========================================================================== */
+.rack .tor.bridge{position:relative;height:50px;gap:10px;padding:0 14px;border-radius:2px;--amb-shade:.9;
+  --sw-hi:color-mix(in srgb, rgba(255,255,255,.6) calc(var(--day-t) * 100%), rgba(255,255,255,.09));
+  --sw-well:color-mix(in oklab, #3a3731 calc(var(--day-t) * 100%), #100f0d);
+  --sw-metal:color-mix(in oklab, #c9c4ba calc(var(--day-t) * 100%), #6d685f);
+  --sw-lamp-off:color-mix(in srgb, rgba(0,0,0,.28) calc(var(--day-t) * 100%), rgba(255,255,255,.08));
+  background:var(--amb-lit);
+  box-shadow:inset 0 1px 0 var(--sw-hi), inset 0 -1px 0 rgba(0,0,0,.35), 0 1px 2px rgba(0,0,0,.3);}
+/* rack ears with a screw each */
+.rack .tor.bridge::before,.rack .tor.bridge::after{content:"";position:absolute;top:5px;bottom:5px;width:6px;border-radius:1px;
+  background:radial-gradient(circle at 50% 50%, rgba(0,0,0,.55) 0 1.6px, transparent 2px), var(--amb-lit);
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.25);}
+.rack .tor.bridge::before{left:3px;} .rack .tor.bridge::after{right:3px;}
+/* the jack bank */
+.rack .tor.bridge .ports{align-self:center;gap:4px;padding:8px 7px 5px;border-radius:2px;flex:1;
+  background:var(--sw-well);box-shadow:inset 0 1px 3px rgba(0,0,0,.6), 0 1px 0 var(--sw-hi);}
+.rack .tor.bridge .ports i,
+body[data-theme="day"] .rack .tor.bridge .ports i{position:relative;width:13px;height:11px;border-radius:1px;
+  background:linear-gradient(rgba(255,255,255,.07),rgba(255,255,255,.07)) 50% 100%/5px 3px no-repeat, #0b0a09;
+  box-shadow:inset 0 0 0 1px var(--sw-metal), inset 0 0 0 2px rgba(0,0,0,.6);}
+/* each jack's link lamp, over it: lit by ambientcss's LED colour and bloom */
+.rack .tor.bridge .ports i::after{content:"";position:absolute;left:3px;right:3px;top:-5px;height:3px;border-radius:1px;
+  background:var(--sw-lamp-off);}
+.rack .tor.bridge .ports i.on::after{--amb-led-color:var(--ok);background:var(--amb-led-color);box-shadow:0 0 6.2px var(--amb-led-color);}
+.rack .tor.bridge .ports i.amber::after{--amb-led-color:var(--warn);background:var(--amb-led-color);box-shadow:0 0 6.2px var(--amb-led-color);}
+/* the two SFP cages: the uplink onto the pod network, and where Service traffic comes in */
+.rack .tor.bridge .uplinkport,.rack .tor.bridge .progport,
+body[data-theme="day"] .rack .tor.bridge .uplinkport,body[data-theme="day"] .rack .tor.bridge .progport{
+  position:relative;width:18px;height:11px;border-radius:1px;opacity:1;
+  background:linear-gradient(#000,#000) 50% 50%/12px 5px no-repeat, var(--sw-metal);
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.45), 0 1px 0 var(--sw-hi);}
+.rack .tor.bridge .uplinkport::after,.rack .tor.bridge .progport::after{content:"";position:absolute;left:6px;right:6px;top:-5px;height:3px;border-radius:1px;
+  background:var(--sw-lamp-off);}
+.rack:not(.dark) .tor.bridge .uplinkport::after{background:var(--ok);box-shadow:0 0 6.2px var(--ok);}
+.rack .tor.bridge .progport::after{background:var(--sw-lamp-off);}

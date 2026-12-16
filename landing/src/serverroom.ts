@@ -590,7 +590,7 @@ function rackShell(opts: {
 		<div class="rktop" data-act="jump|${esc(opts.jumpKey)}" title="look at ${esc(opts.roofLabel)}">
 			<i class="rkbrush" aria-hidden="true"></i><i class="rkeye a" aria-hidden="true"></i><i class="rkeye b" aria-hidden="true"></i>
 			<div class="rkfans" aria-hidden="true"><i class="fan"></i><i class="fan"></i></div>
-			<span class="rkbeacon ${opts.beacon}"></span>
+			<span class="rkbeacon amb-led ${opts.beacon === "off" ? "amb-led-off" : ""} ${opts.beacon}"></span>
 		</div>
 		<div class="rkfront">
 			<div class="rkhead ${opts.comp && selComp === opts.comp ? "sel" : ""}" ${opts.comp ? `data-comp="${esc(opts.comp)}"` : ""}><span class="rknm">${opts.head}</span><span class="rkz">${opts.zone}</span></div>
@@ -1107,7 +1107,7 @@ function wallDisplayHtml(): string {
 		${pend}
 	</div>
 	<div class="wdstrip">
-		<span class="wdname"><i class="wdled" aria-hidden="true"></i>this room</span>
+		<span class="wdname"><i class="wdled amb-led" style="--amb-led-color:var(--ok)" aria-hidden="true"></i>this room</span>
 		${sw(pulsesEnabled, "pulses", "shown", "hidden", "requests", "draw requests riding the cables")}
 		${sw(!sim.frozen, "freeze", "run", "stop", "cluster clock", "simulation clock: stop pauses the whole cluster", true)}
 	</div>`;
