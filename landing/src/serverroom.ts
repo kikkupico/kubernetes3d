@@ -120,6 +120,7 @@ let themeMode: ThemeMode = "night";
 /** Continuous lighting progress: 0 = night, 1 = day. Drives ambientcss lighting smoothly. */
 let lightT = 0;
 let lightRaf = 0;
+let themeFade: ViewTransition | null = null;
 
 /**
  * Apply ambientcss's physical lighting model for any continuous t in [0, 1]
@@ -195,6 +196,15 @@ function setTheme(next: ThemeMode, persist = true, animate = true): void {
 	}
 	if (!animate || reduceMotion) {
 		applyLighting(target);
+		return;
+	}
+	// Re-lighting the room repaints every face; done frame by frame, each panel's layer
+	// catches up at its own pace and the room shimmers. A view transition paints the new
+	// lighting once and crossfades the two pictures on the compositor, all of it in step.
+	if (typeof document.startViewTransition === "function") {
+		themeFade?.skipTransition();
+		themeFade = document.startViewTransition(() => applyLighting(target));
+		themeFade.finished.finally(() => { themeFade = null; });
 		return;
 	}
 	const start = lightT;

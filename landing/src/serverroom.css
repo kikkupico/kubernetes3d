@@ -1361,3 +1361,6 @@ body[data-theme="day"] .jb.on{border-color:rgba(0,0,0,.14);}
 .wpfront .disp{font-size:18px;padding:2px 8px;}
 .wpfront .exrow .exsz.disp{font-size:15px;}
 .wpfront .pt{zoom:1.5;}
+
+/* day/night: one crossfade of the whole room (see setTheme) */
+::view-transition-old(root),::view-transition-new(root){animation-duration:.9s;animation-timing-function:cubic-bezier(.65,0,.35,1);}
