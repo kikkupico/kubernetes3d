@@ -277,6 +277,12 @@ body[data-theme="day"] .wallboard{
   background:color-mix(in srgb, var(--panel, #1d1b18) 88%, transparent);backdrop-filter:blur(6px);
   box-shadow:inset 0 0 0 1px rgba(232,105,42,.45), 0 4px 14px rgba(0,0,0,.3);}
 .roomchip .sbscen .dim{color:var(--ink-mute);}
+/* narration: the command on top, what to watch for under it */
+.roomchip .sbscen:not(.sbbuild){flex-direction:column;align-items:stretch;gap:5px;}
+.roomchip .sbrow{display:flex;align-items:center;gap:10px;min-width:0;}
+.roomchip .sbwatch{font-size:13.5px;line-height:1.4;color:var(--ink-dim);padding-left:18px;text-wrap:pretty;}
+.roomchip .sbscen.done .sbwatch{color:var(--ink);}
+.roomchip .sbscen.done .rbdot{animation:none;background:var(--ok);}
 .roomchip .sbstep{flex:1;min-width:0;font-family:var(--mono);font-size:13px;color:var(--screen-ink);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .roomchip .sbok{flex:none;font-family:var(--mono);font-size:13px;color:var(--ok);}
@@ -740,6 +746,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
   .roomchip .sbscen{max-width:none;padding:7px 10px;font-size:12.5px;gap:8px;}
   .roomchip .sbbuild{display:flex;}
   .roomchip .sbstep,.roomchip .sbok{font-size:11.5px;}
+  .roomchip .sbwatch{font-size:12px;padding-left:0;}
   .roomchip .wblink{font-size:12.5px;}
   body[data-view="board"] .roomchip{display:none;}
   .room{gap:0;min-height:0;}
@@ -1209,3 +1216,13 @@ body[data-theme="day"] .mobtab[aria-pressed="true"]{background:rgba(255,255,255,
 
 /* a unit that carries its own run/stop switch needs the height of two lines and the switch */
 .ru:has(> .srv.appl .unitsw){min-height:48px;}
+
+/* ---------- what just changed, and who changed it ---------- */
+/* a pod that appeared or changed state, and the component that did it, are
+   ringed for a moment; the unit's readout says what it did */
+.srv.pod.just,.srv.appl.acted{box-shadow:inset 0 0 0 2px var(--accent), 0 0 12px rgba(232,105,42,.55);}
+.srv.appl.acted .disp{color:var(--accent);}
+.srv.pod.just.sel{box-shadow:inset 0 0 0 2px var(--accent), 0 0 12px rgba(232,105,42,.55), 0 0 0 1.5px var(--ink);}
+/* a pod on its way out reads as such, not just dimmer */
+.srv.pod.halt .sname{text-decoration:line-through;text-decoration-color:var(--warn);}
+body[data-theme="day"] .srv.pod.just,body[data-theme="day"] .srv.appl.acted{box-shadow:inset 0 0 0 2px var(--accent), 0 0 10px rgba(200,90,34,.4);}

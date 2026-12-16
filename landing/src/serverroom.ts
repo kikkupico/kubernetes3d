@@ -82,7 +82,11 @@ let readout: "pods" | "events" = "pods";
 /** The scenario playing out, and the step it is on. */
 let scenarioRunning: string | null = null;
 let scenarioStepLabel = "";
+let scenarioStepWatch = "";
 let scenarioStepIdx = 0;
+/** A scenario that played to its end: its takeaway stays over the room until dismissed. */
+let scenarioDone: string | null = null;
+let scenarioDoneTimer = 0;
 let scenarioToken = 0;
 let scenarioCancelSleep: (() => void) | null = null;
 /** On a narrow screen the cluster and kubectl are two views behind a tab bar. */
@@ -263,6 +267,84 @@ function toneOf(p: V1Pod): Tone {
 
 const serviceOf = (podName: string): string | undefined =>
 	[...sim.services.keys()].find((s) => sim.endpointsOf(s).some((e) => e.podName === podName));
+
+// ==========================================================================
+// what just changed, and who changed it
+//
+// Each render compares every pod with the last look. A pod that appeared or
+// changed state is marked for a moment, and so is the component that did it:
+// the ReplicaSet controller creates pods, kube-scheduler binds them, a node's
+// kubelet starts, restarts and stops them. All of it read from real state.
+// ==========================================================================
+
+const MARK_MS = 2800;
+/** Pod name → until when it is marked. */
+const podMarks = new Map<string, number>();
+/** "controllers", "scheduler" or "kubelet:<node>" → what it last did, until when, and how many times. */
+const acts = new Map<string, { text: string; until: number; n: number }>();
+let markSeen: Map<string, { node: string; status: string; ready: string }> | null = null;
+let markTimer = 0;
+/** Pods deleted from the inspector: that deletion was the person's, not a controller's. */
+const deletedByHand = new Set<string>();
+
+function act(who: string, text: string, now: number): void {
+	const was = acts.get(who);
+	const n = was && was.until > now ? was.n + 1 : 1;
+	acts.set(who, { text, until: now + MARK_MS, n });
+}
+
+/** What a component just did, for its readout; undefined once the moment has passed. */
+function actText(who: string): string | undefined {
+	const a = acts.get(who);
+	if (!a || a.until <= Date.now()) return undefined;
+	return a.n > 1 ? `${a.text} · +${a.n - 1} more` : a.text;
+}
+
+const isMarked = (podName: string): boolean => (podMarks.get(podName) ?? 0) > Date.now();
+const actedCls = (who: string): string => (actText(who) ? "acted" : "");
+
+function noteChanges(): void {
+	const now = Date.now();
+	const seen = new Map<string, { node: string; status: string; ready: string }>();
+	for (const p of sim.pods.values()) {
+		const name = p.metadata?.name;
+		if (!name) continue;
+		const cur = { node: p.spec?.nodeName ?? "", status: podStatus(p), ready: podReadyCol(p) };
+		seen.set(name, cur);
+		// the first look is the starting state, not a change
+		if (!markSeen) continue;
+		const was = markSeen.get(name);
+		const owned = p.metadata?.ownerReferences?.some((o) => o.kind === "ReplicaSet");
+		if (!was) {
+			podMarks.set(name, now + MARK_MS);
+			if (owned) act("controllers", `created ${name}`, now);
+		}
+		if ((!was || !was.node) && cur.node) {
+			podMarks.set(name, now + MARK_MS);
+			act("scheduler", `bound ${name} → ${cur.node}`, now);
+		}
+		if (was && was.node && (was.status !== cur.status || was.ready !== cur.ready)) {
+			podMarks.set(name, now + MARK_MS);
+			// a pod a controller deleted (scale-down, rollout, eviction) is the controller's doing first
+			if (cur.status === "Terminating" && owned && !deletedByHand.has(name)) act("controllers", `deleted ${name}`, now);
+			act(
+				`kubelet:${cur.node}`,
+				cur.status === "Terminating" ? `stopping ${name}` : `${name} ${cur.status} ${cur.ready}`,
+				now,
+			);
+		}
+	}
+	markSeen = seen;
+	for (const n of deletedByHand) if (!seen.has(n)) deletedByHand.delete(n);
+	for (const [k, until] of podMarks) if (until <= now) podMarks.delete(k);
+	for (const [k, a] of acts) if (a.until <= now) acts.delete(k);
+	// one more render when the earliest mark runs out, so it goes away
+	const next = Math.min(...podMarks.values(), ...[...acts.values()].map((a) => a.until));
+	if (Number.isFinite(next)) {
+		window.clearTimeout(markTimer);
+		markTimer = window.setTimeout(scheduleRender, next - now + 30);
+	}
+}
 
 /** Pods whose image is still being pulled: containerd reading from the registry. */
 const pullingPods = (): V1Pod[] =>
@@ -486,13 +568,15 @@ function controlPlaneHtml(): string {
 	const scheduler = absent("scheduler")
 		? emptySlotHtml("kube-scheduler", "start kube-scheduler", "install|scheduler", sim.blockedBy("scheduler"))
 		: unitHtml({
-				cls: "cpc",
+				cls: `cpc ${up("scheduler") ? actedCls("scheduler") : ""}`,
 				state: up("scheduler") && live && (pending > 0 || reach) ? "boot" : lampOf("scheduler"),
 				name: `kube-scheduler`,
 				power: componentSwitch("scheduler", "kube-scheduler"),
 				readout: up("scheduler")
 					? reach
 						? reach
+						: actText("scheduler")
+						? esc(actText("scheduler")!)
 						: pending > 0
 						? `${pending} Pending · ${schedulableNodes().length > 0 ? "binding" : "no node fits"}`
 						: "no Pending pods"
@@ -504,12 +588,14 @@ function controlPlaneHtml(): string {
 	const cm = absent("controllers")
 		? emptySlotHtml("kube-controller-manager", "start kube-controller-manager", "install|controllers", sim.blockedBy("controllers"))
 		: unitHtml({
-				cls: "cpc",
+				cls: `cpc ${up("controllers") ? actedCls("controllers") : ""}`,
 				state: up("controllers") && live && reach ? "boot" : lampOf("controllers"),
 				name: `kube-controller-manager`,
 				power: componentSwitch("controllers", "kube-controller-manager"),
 				...(up("controllers") && reach
 					? { readout: reach }
+					: up("controllers") && actText("controllers")
+					? { sub: `Deployment · ReplicaSet · EndpointSlice controllers`, readout: esc(actText("controllers")!) }
 					: up("controllers")
 					? { sub: `Deployment · ReplicaSet · EndpointSlice controllers` }
 					: { readout: sim.stateOf("controllers") === "starting" ? "starting" : "stopped" }),
@@ -662,7 +748,7 @@ function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: bo
 	return `
 	<div class="ru">
 		<span class="ulab">${u}</span>
-		<div class="srv pod ${lamp} ${selPod === podName ? "sel" : ""}" data-sel="${esc(podName)}"
+		<div class="srv pod ${lamp} ${selPod === podName ? "sel" : ""} ${isMarked(podName) ? "just" : ""}" data-sel="${esc(podName)}"
 			title="pod/${esc(podName)} · ${esc(status)} · click to inspect">
 			<i class="ear l"></i>
 			<div class="lamps"><i class="pwr"></i><i class="st"></i></div>
@@ -684,10 +770,12 @@ function nodeComponentsHtml(nodeName: string, powered: boolean, cordoned: boolea
 	const targets = svcs.reduce((n, s) => n + sim.endpointsOf(s).filter((e) => e.ready).length, 0);
 	const np = nodePort();
 	const kubelet = unitHtml({
-		cls: "kl",
+		cls: `kl ${powered ? actedCls(`kubelet:${nodeName}`) : ""}`,
 		state: powered ? (cordoned ? "boot" : "up") : "off",
 		name: `kubelet <span class="dim">node agent</span>`,
-		readout: powered && !up("cni")
+		readout: powered && actText(`kubelet:${nodeName}`)
+			? esc(actText(`kubelet:${nodeName}`)!)
+			: powered && !up("cni")
 			? "cni plugin not initialized"
 			: powered && apiTrouble()
 			? `${pods.length} pods · ${apiTrouble()}`
@@ -911,10 +999,24 @@ function wallDisplayHtml(): string {
  */
 function roomChipHtml(): string {
 	const playing = scenarios.find((x) => x.id === scenarioRunning);
-	if (!playing) return buildLineHtml();
+	if (!playing) {
+		const done = scenarios.find((x) => x.id === scenarioDone);
+		if (done) {
+			return `<div class="sbscen done"><div class="sbrow"><span class="rbdot"></span><b>${esc(done.title)}</b><span class="dim">done</span><span class="sbstep"></span><button class="wblink" type="button" data-act="scenario|${done.id}">replay</button><button class="wblink" type="button" data-act="scenario-dismiss" aria-label="dismiss">×</button></div><div class="sbwatch">${esc(done.summary)}</div></div>`;
+		}
+		return buildLineHtml();
+	}
 	const rate = sim.successRate();
 	const ok = rate === undefined ? "" : `<span class="sbok ${rate < 0.95 ? "crit" : ""}">${Math.floor(rate * 100)}% 2xx</span>`;
-	return `<div class="sbscen" title="${esc(playing.blurb)}"><span class="rbdot"></span><b>${esc(playing.title)}</b><span class="dim">${scenarioStepIdx + 1}/${playing.steps.length}</span><span class="sbstep">${esc(scenarioStepLabel)}</span>${ok}<button class="wblink" type="button" data-act="scenario-stop">stop</button></div>`;
+	const watch = scenarioStepWatch ? `<div class="sbwatch">${esc(scenarioStepWatch)}</div>` : "";
+	return `<div class="sbscen" title="${esc(playing.blurb)}"><div class="sbrow"><span class="rbdot"></span><b>${esc(playing.title)}</b><span class="dim">${scenarioStepIdx + 1}/${playing.steps.length}</span><span class="sbstep">${esc(scenarioStepLabel)}</span>${ok}<button class="wblink" type="button" data-act="scenario-stop">stop</button></div>${watch}</div>`;
+}
+
+function dismissScenarioDone(): void {
+	window.clearTimeout(scenarioDoneTimer);
+	if (scenarioDone === null) return;
+	scenarioDone = null;
+	scheduleRender();
 }
 
 /** The pod inspector: kubectl describe pod, the cables it depends on, and kubectl exec. */
@@ -2108,6 +2210,7 @@ function setView(next: "room" | "board"): void {
 
 function render(): void {
 	noteBuilt();
+	noteChanges();
 	setHtml($("wall"), boardHtml());
 	setHtml($("wallDispFace"), wallDisplayHtml());
 	setHtml($("roomChip"), roomChipHtml());
@@ -2226,6 +2329,7 @@ function stopScenario(): void {
 	const interrupted = scenarios.find((x) => x.id === scenarioRunning);
 	scenarioRunning = null;
 	scenarioStepLabel = "";
+	scenarioStepWatch = "";
 	stopFollow(false);
 	scheduleRender();
 	// an interruption must not leave its half-finished effects (a stopped node,
@@ -2239,6 +2343,7 @@ function stopScenario(): void {
 
 async function runScenario(scenario: Scenario): Promise<void> {
 	if (scenarioRunning) stopScenario();
+	dismissScenarioDone();
 	const token = ++scenarioToken;
 	scenarioRunning = scenario.id;
 	startFollow();
@@ -2246,6 +2351,7 @@ async function runScenario(scenario: Scenario): Promise<void> {
 		if (token !== scenarioToken) return;
 		scenarioStepIdx = i;
 		scenarioStepLabel = step.label;
+		scenarioStepWatch = step.watch ?? "";
 		scheduleRender();
 		try {
 			await step.run(sim);
@@ -2258,7 +2364,11 @@ async function runScenario(scenario: Scenario): Promise<void> {
 	if (token !== scenarioToken) return;
 	scenarioRunning = null;
 	scenarioStepLabel = "";
+	scenarioStepWatch = "";
 	stopFollow(true);
+	// the takeaway stays a while, long enough to read twice
+	scenarioDone = scenario.id;
+	scenarioDoneTimer = window.setTimeout(dismissScenarioDone, 20000);
 	scheduleRender();
 }
 
@@ -2385,6 +2495,7 @@ function handleAction(act: string): void {
 			break;
 		}
 		case "scenario-stop": stopScenario(); break;
+		case "scenario-dismiss": dismissScenarioDone(); break;
 		case "view": setView(a === "board" ? "board" : "room"); break;
 		case "jump": scrollToRack(a); break;
 		case "exec-run": void runInTerminal(act.slice("exec-run|".length)); break;
@@ -2406,7 +2517,7 @@ function handleAction(act: string): void {
 		case "cordon": attempt(sim.setCordon(a, !sim.isCordoned(a))); break;
 		case "drain": attempt(sim.drainNode(a)); break;
 		case "power": attempt(sim.setNodePower(a, !sim.isPowered(a))); break;
-		case "delete-pod": attempt(sim.killPod(a)); break;
+		case "delete-pod": deletedByHand.add(a); attempt(sim.killPod(a)); break;
 		case "bind": if (a && b) attempt(sim.bindPod(b, a)); break;
 		case "burst": sim.burst(); break;
 		case "replicas": {
