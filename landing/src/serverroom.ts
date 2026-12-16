@@ -584,8 +584,9 @@ function rackShell(opts: {
 }): string {
 	return `
 	<div class="rack ${opts.cls}" data-box="${esc(opts.jumpKey)}" ${opts.attrs ?? ""}>
-		<div class="rkside" aria-hidden="true"><div class="rklouvers"></div><div class="rklouvers"></div></div>
+		<div class="rkside" aria-hidden="true"><div class="rklouvers"></div><i class="rklatch"></i><div class="rklouvers"></div></div>
 		<div class="rktop" data-act="jump|${esc(opts.jumpKey)}" title="look at ${esc(opts.roofLabel)}">
+			<i class="rkbrush" aria-hidden="true"></i><i class="rkeye a" aria-hidden="true"></i><i class="rkeye b" aria-hidden="true"></i>
 			<div class="rkfans" aria-hidden="true"><i class="fan"></i><i class="fan"></i></div>
 			<span class="rkbeacon ${opts.beacon}"></span>
 		</div>
@@ -599,6 +600,8 @@ function rackShell(opts: {
 				<div class="rkmgr"></div>
 			</div>
 			<div class="rkfoot">${opts.foot.map((f) => (f.startsWith("~") ? `<span>${f.slice(1)}</span>` : `<span class="disp">${f}</span>`)).join("")}</div>
+			<div class="rkplinth" aria-hidden="true"><i></i><i></i></div>
+			<i class="rkhinge" aria-hidden="true"></i><i class="rkhandle" aria-hidden="true"></i>
 		</div>
 	</div>`;
 }
@@ -2089,7 +2092,10 @@ interface RoomGeom {
 }
 
 const RACK_D = 128;
-const GAP = 26;
+/** The kick plate under a cabinet's front, with its levelling feet. */
+const PLINTH_H = 16;
+/** Cabinets in a row are bolted into one suite: only a seam between them. */
+const GAP = 6;
 const AISLE = 300;
 /** Space between the two rows where they meet in the corner. */
 const CORNER = 32;
@@ -2162,8 +2168,8 @@ function layoutRoom(): void {
 	// measured from scratch every time: a height left from the last layout would only grow
 	for (const f of found) frontOf(f.el).style.height = "";
 	for (const f of found) rackH = Math.max(rackH, frontOf(f.el).offsetHeight);
-	// a little headroom, which the units share out (each grows to at most 64px)
-	rackH += 40;
+	// a little headroom, which the units share out, and the plinth the cabinet stands on
+	rackH += 24 + PLINTH_H;
 	for (const f of found) frontOf(f.el).style.height = `${rackH}px`;
 
 	// along the rows
@@ -2330,11 +2336,11 @@ function layoutRoom(): void {
 			mgrU: 0,
 		});
 	});
-	drawFloor(g, placed.map((p) => cabinetFaces(p.row, p.at, p.w, p.h, p.d, zb).foot));
+	drawFloor(g, placed.map((p) => cabinetFaces(p.row, p.at, p.w, p.h, p.d, zb).foot), placed);
 }
 
 /** The raised floor, the two walls the rows stand against, and the line around the cluster. */
-function drawFloor(g: RoomGeom, feet: V3[][]): void {
+function drawFloor(g: RoomGeom, feet: V3[][], racks: Array<{ row: Row; at: number; w: number }>): void {
 	const svg = document.getElementById("isoFloor") as unknown as SVGSVGElement | null;
 	if (!svg) return;
 	const fp = floorPlan(g);
@@ -2385,8 +2391,64 @@ function drawFloor(g: RoomGeom, feet: V3[][]): void {
 		})
 		.join("");
 
+	// Laid flat on a plane: a floor or wall face, drawn in its own coordinates
+	const onPlane = (face: Face, body: string) => `<g transform="${faceMatrix(face)}">${body}</g>`;
+	const floorFace: Face = { o: v3(0, 0, 0), u: v3(1, 0, 0), v: v3(0, 0, -1) };
+	const backFace: Face = { o: v3(0, 0, fp.wallZ), u: v3(1, 0, 0), v: v3(0, -1, 0) };
+	const leftFace: Face = { o: v3(fp.wallX, 0, 0), u: v3(0, 0, 1), v: v3(0, -1, 0) };
+	const r = (x: number, y: number, w: number, h: number, cls: string, extra = "") =>
+		`<rect class="${cls}" x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}"${extra}/>`;
+
+	// the cold aisle: a row of perforated tiles in front of every cabinet, where the chilled air comes up
+	// pools of light under the fixtures over each aisle
+	const nL = Math.max(1, Math.round((g.zb - 120) / 520));
+	const nB = Math.max(1, Math.round((fp.xFar - AISLE) / 560));
+	const pools = [
+		...Array.from({ length: nL }, (_, k) => ({ x: AISLE / 2, z: ((k + 0.5) * g.zb) / nL, rx: AISLE * 0.6, rz: 230 })),
+		...Array.from({ length: nB }, (_, k) => ({ x: AISLE + ((k + 0.5) * (fp.xFar - AISLE - 60)) / nB, z: g.zb - AISLE / 2, rx: 250, rz: AISLE * 0.6 })),
+	]
+		.map((q) => `<ellipse class="iso-pool" cx="${f(q.x)}" cy="${f(-q.z)}" rx="${f(q.rx)}" ry="${f(q.rz)}"/>`)
+		.join("");
+	const perf = racks
+		.map((k) => (k.row === "B" ? r(k.at, -g.zb, k.w, T, "iso-perf") : r(0, -(k.at + k.w), T, k.w, "iso-perf")))
+		.join("");
+
+	// on the walls, above the roofs: the conduit that feeds the room, its boxes,
+	// a return-air grille for the cooling and the room's temperature sensor
+	const rackTop = g.tray - 74;
+	const pipeY = top - 34;
+	const boxes3 = (from: number, to: number) => {
+		const out: string[] = [];
+		for (let a = from + 180; a < to - 60; a += 520) out.push(r(a - 16, -pipeY - 15, 32, 30, "iso-jbox"), r(a - 2, -pipeY + 15, 4, pipeY - rackTop - 15, "iso-drop"));
+		return out.join("");
+	};
+	const seams = (from: number, to: number) => {
+		const out: string[] = [];
+		for (let a = Math.ceil(from / 300) * 300; a < to; a += 300) out.push(`<path class="iso-seam" d="M${f(a)} ${f(-top)} V0"/>`);
+		return out.join("");
+	};
+	const gx0 = CORNER + 140;
+	const gx1 = Math.min(gx0 + 460, g.dispX0 - 70);
+	const gTop = Math.min(rackTop + 190, pipeY - 40);
+	const grille =
+		gx1 - gx0 >= 220 && gTop - rackTop > 110
+			? r(gx0, -gTop, gx1 - gx0, gTop - rackTop - 40, "iso-grille") +
+				r(gx0 + 8, -gTop + 8, gx1 - gx0 - 16, gTop - rackTop - 56, "iso-louvre") +
+				r(gx1 + 30, -gTop, 40, 54, "iso-sensor") +
+				r(gx1 + 38, -gTop + 10, 24, 14, "iso-sensor-lcd") +
+				`<circle class="iso-sensor-led" cx="${f(gx1 + 50)}" cy="${f(-gTop + 40)}" r="3"/>`
+			: "";
+	// high on the wall, the fire alarm's strobe
+	const cy = pipeY - 30;
+	const strobe = r(gx0 - 64, -cy + 10, 30, 40, "iso-strobe") + r(gx0 - 58, -cy + 16, 18, 12, "iso-strobe-lens");
+	const backDress = onPlane(backFace, seams(fp.wallX, fp.xFar) + r(fp.wallX, -pipeY - 5, fp.xFar - fp.wallX, 10, "iso-pipe") + boxes3(gx1 + 100, fp.xFar) + grille + strobe);
+	const leftDress = onPlane(leftFace, seams(fp.zFront, fp.wallZ) + r(fp.zFront, -pipeY - 5, fp.wallZ - fp.zFront, 10, "iso-pipe"));
+
 	const html = `
 		<defs>
+			<radialGradient id="isoPool"><stop offset="0" class="pool-a"/><stop offset=".6" class="pool-b"/><stop offset="1" class="pool-c"/></radialGradient>
+			<pattern id="isoPerfHoles" width="7.5" height="7.5" patternUnits="userSpaceOnUse"><circle class="iso-perf-hole" cx="3.75" cy="3.75" r="1.9"/></pattern>
+			<pattern id="isoLouvre" width="9" height="9" patternUnits="userSpaceOnUse"><rect class="iso-louvre-slat" x="0" y="0" width="9" height="4"/></pattern>
 			<clipPath id="isoFloorClip"><polygon points="${poly(L)}"/></clipPath>
 			<linearGradient id="isoWallFade" x1="0" y1="1" x2="0" y2="0">
 				<stop offset="0" class="wall-stop-a"/><stop offset="1" class="wall-stop-b"/>
@@ -2394,8 +2456,11 @@ function drawFloor(g: RoomGeom, feet: V3[][]): void {
 		</defs>
 		<polygon class="iso-wall l" points="${poly(leftWall)}"/>
 		<polygon class="iso-wall b" points="${poly(backWall)}"/>
+		${leftDress}${backDress}
 		${edges.map(([a, b, c]) => `<polygon class="iso-lip ${c}" points="${lip(a, b)}"/>`).join("")}
 		<polygon class="iso-slab" points="${poly(L)}"/>
+		<g clip-path="url(#isoFloorClip)">${onPlane(floorFace, pools)}</g>
+		${onPlane(floorFace, perf)}
 		<path class="iso-grid" clip-path="url(#isoFloorClip)" d="${grid.join(" ")}"/>
 		<g class="iso-shadows">${shadows}</g>
 		<polygon class="iso-cluster-zone" points="${poly(cl)}"/>

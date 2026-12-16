@@ -1364,3 +1364,86 @@ body[data-theme="day"] .jb.on{border-color:rgba(0,0,0,.14);}
 
 /* day/night: one crossfade of the whole room (see setTheme) */
 ::view-transition-old(root),::view-transition-new(root){animation-duration:.9s;animation-timing-function:cubic-bezier(.65,0,.35,1);}
+
+/* ==========================================================================
+   the room, dressed: suites, plinths, door hardware, cold-aisle tiles, wall
+   services. All of it low contrast: the names and the lamps stay what you see.
+   Every colour rides the light (--amb-lit or --day-t), never a theme flip.
+   ========================================================================== */
+/* --- floor: perforated cold-aisle tiles in front of each cabinet --- */
+.iso-perf{fill:url(#isoPerfHoles);
+  stroke:color-mix(in srgb, rgba(40,34,26,.3) calc(var(--day-t) * 100%), rgba(255,255,255,.12));stroke-width:1.5;}
+.iso-perf-hole{fill:color-mix(in srgb, rgba(40,32,22,.42) calc(var(--day-t) * 100%), rgba(0,0,0,.75));}
+/* --- walls --- */
+.iso-seam{fill:none;stroke-width:1.2;
+  stroke:color-mix(in srgb, rgba(40,34,26,.10) calc(var(--day-t) * 100%), rgba(255,255,255,.035));}
+.iso-pipe{--amb-shade:.7;fill:var(--amb-lit);
+  stroke:color-mix(in srgb, rgba(40,34,26,.22) calc(var(--day-t) * 100%), rgba(0,0,0,.45));stroke-width:1;}
+.iso-jbox{--amb-shade:.76;fill:var(--amb-lit);
+  stroke:color-mix(in srgb, rgba(40,34,26,.28) calc(var(--day-t) * 100%), rgba(0,0,0,.5));stroke-width:1;rx:2px;}
+.iso-drop{--amb-shade:.66;fill:var(--amb-lit);}
+.iso-grille{--amb-shade:.8;fill:var(--amb-lit);rx:3px;
+  stroke:color-mix(in srgb, rgba(40,34,26,.25) calc(var(--day-t) * 100%), rgba(0,0,0,.55));stroke-width:1.5;}
+.iso-louvre{fill:url(#isoLouvre);}
+.iso-louvre-slat{fill:color-mix(in srgb, rgba(40,32,22,.2) calc(var(--day-t) * 100%), rgba(0,0,0,.5));}
+.iso-sensor{--amb-shade:.9;fill:var(--amb-lit);rx:3px;
+  stroke:color-mix(in srgb, rgba(40,34,26,.25) calc(var(--day-t) * 100%), rgba(0,0,0,.5));stroke-width:1;}
+.iso-sensor-lcd{fill:#1d2a22;}
+.iso-sensor-led{fill:var(--ok);}
+
+/* --- a cabinet's own hardware --- */
+.rkfront{position:absolute;}
+/* the kick plate it stands on: vent slots, and two levelling feet under it */
+.rkplinth{position:relative;flex:none;height:16px;margin:8px -12px -10px;border-radius:0 0 2px 2px;
+  --amb-shade:.62;background:
+    repeating-linear-gradient(90deg, transparent 0 10px, color-mix(in srgb, rgba(0,0,0,.22) calc(var(--day-t) * 100%), rgba(0,0,0,.6)) 10px 13px) 50% 50%/62% 6px no-repeat,
+    var(--amb-lit);
+  box-shadow:inset 0 1px 0 rgba(0,0,0,.3);}
+.rkplinth i{position:absolute;bottom:-5px;width:22px;height:6px;border-radius:0 0 3px 3px;
+  --amb-shade:.5;background:var(--amb-lit);}
+.rkplinth i:first-child{left:16px;}
+.rkplinth i:last-child{right:16px;}
+/* the front door's hinges on the left post, its swing handle and lock on the right:
+   the door itself is off, so everything inside can be seen and touched */
+.rkhinge{position:absolute;left:3px;top:18%;bottom:18%;width:6px;pointer-events:none;
+  background:
+    linear-gradient(var(--hw), var(--hw)) 0 0/100% 34px no-repeat,
+    linear-gradient(var(--hw), var(--hw)) 0 100%/100% 34px no-repeat;
+  --hw:color-mix(in oklab, #a39d91 calc(var(--day-t) * 100%), #4a463f);border-radius:2px;}
+.rkhandle{position:absolute;right:2px;top:calc(50% - 46px);width:8px;height:92px;pointer-events:none;border-radius:4px;
+  background:
+    radial-gradient(circle at 50% 74%, color-mix(in srgb, rgba(0,0,0,.35) calc(var(--day-t) * 100%), rgba(0,0,0,.8)) 0 1.6px, transparent 2px),
+    linear-gradient(90deg, color-mix(in oklab, #b9b3a7 calc(var(--day-t) * 100%), #57524a), color-mix(in oklab, #8f897d calc(var(--day-t) * 100%), #383530));
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.3), 0 1px 2px rgba(0,0,0,.3);}
+/* roof: a brush grommet where the cables leave for the tray, and lifting eyes */
+.rktop{position:absolute;}
+.rkbrush{position:absolute;right:14px;top:14px;bottom:20px;width:14px;border-radius:3px;
+  background:repeating-linear-gradient(90deg, color-mix(in srgb, rgba(0,0,0,.35) calc(var(--day-t) * 100%), rgba(0,0,0,.75)) 0 1px, transparent 1px 2.5px),
+    color-mix(in srgb, rgba(0,0,0,.18) calc(var(--day-t) * 100%), rgba(0,0,0,.5));
+  box-shadow:inset 0 0 0 1.5px rgba(0,0,0,.35);}
+.rkeye{position:absolute;top:10px;width:9px;height:9px;border-radius:50%;
+  box-shadow:inset 0 0 0 2px color-mix(in oklab, #9a9488 calc(var(--day-t) * 100%), #4c4841), 0 1px 1px rgba(0,0,0,.4);}
+.rkeye.a{left:10px;}
+.rkeye.b{left:10px;top:auto;bottom:14px;}
+/* side panel: a seam down the middle and its latch */
+.rkside{position:absolute;}
+.rkside::before{content:"";position:absolute;top:8px;bottom:12px;left:50%;width:1px;
+  background:color-mix(in srgb, rgba(0,0,0,.2) calc(var(--day-t) * 100%), rgba(0,0,0,.55));}
+.rklatch{align-self:center;width:12px;height:30px;border-radius:2px;flex:none;
+  --amb-shade:.6;background:var(--amb-lit);box-shadow:inset 0 0 0 1px rgba(0,0,0,.35);}
+/* finger duct in the cable manager: the comb the cables are dressed through */
+.rack .rkbody .rkmgr{background-image:
+    repeating-linear-gradient(180deg, transparent 0 9px, color-mix(in srgb, rgba(0,0,0,.25) calc(var(--day-t) * 100%), rgba(0,0,0,.6)) 9px 12px),
+    linear-gradient(90deg, transparent 0 5px, color-mix(in srgb, rgba(0,0,0,.12) calc(var(--day-t) * 100%), rgba(0,0,0,.45)) 5px calc(100% - 5px), transparent calc(100% - 5px));}
+/* rack ears carry a captive screw top and bottom */
+.rkstack .srv .ear.l,.rkstack .srv .ear.r{width:7px;background:
+    radial-gradient(circle at 50% 4px, color-mix(in srgb, rgba(0,0,0,.3) calc(var(--day-t) * 100%), rgba(0,0,0,.7)) 0 1.6px, transparent 2px),
+    radial-gradient(circle at 50% calc(100% - 4px), color-mix(in srgb, rgba(0,0,0,.3) calc(var(--day-t) * 100%), rgba(0,0,0,.7)) 0 1.6px, transparent 2px),
+    var(--amb-lit);}
+/* light from the fixtures over the aisles: brighter floor, the same neutral light */
+.iso-pool{fill:url(#isoPool);}
+.pool-a{stop-color:color-mix(in srgb, rgba(255,255,255,.34) calc(var(--day-t) * 100%), rgba(255,246,230,.085));}
+.pool-b{stop-color:color-mix(in srgb, rgba(255,255,255,.12) calc(var(--day-t) * 100%), rgba(255,246,230,.03));}
+.pool-c{stop-color:rgba(255,255,255,0);}
+.iso-strobe{fill:color-mix(in oklab, #b8432c calc(var(--day-t) * 100%), #7a3022);rx:2px;}
+.iso-strobe-lens{fill:color-mix(in srgb, rgba(255,255,255,.85) calc(var(--day-t) * 100%), rgba(255,255,255,.45));rx:1px;}
