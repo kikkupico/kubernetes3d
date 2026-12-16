@@ -33,8 +33,6 @@
         </div>
       </header>
 
-      <div class="statusbar" id="statusbar"></div>
-
       <div class="room">
         <div class="wall" id="wall"></div>
         <div class="floor">
@@ -42,10 +40,12 @@
           <div class="iso-viewport" id="isoViewport">
             <div class="iso-stage" id="isoStage">
               <svg class="iso-floor-svg" id="isoFloor" aria-hidden="true"></svg>
+              <div class="walldisp" data-box="status"><div class="wdface" id="wallDispFace"></div></div>
               <div class="dcrow" id="dcrow"></div>
               <svg class="rowcab" id="rowcab" aria-hidden="true"></svg>
               <svg class="rowpulse" id="rowpulse" aria-hidden="true"></svg>
             </div>
+            <div class="roomchip" id="roomChip" aria-live="polite"></div>
             <div class="iso-hud" id="isoHud" role="toolbar" aria-label="room camera controls">
               <div class="iso-hud-grp">
                 <button class="iso-btn" type="button" data-act="cam|out" title="Zoom out (-)" aria-label="Zoom out">−</button>

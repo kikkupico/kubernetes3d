@@ -841,7 +841,12 @@ function outsideHtml(): string {
 /** Nodes kube-scheduler would consider: Ready, running and not cordoned. */
 const schedulableNodes = (): string[] => nodeNames().filter((n) => !sim.isCordoned(n) && nodeReady(n));
 
-function statusBarHtml(): string {
+/**
+ * The display on the back wall: the cluster's vitals and why anything is
+ * Pending, on a screen, and under it the room's own two switches. Its box
+ * never changes size, so a changing number never moves the room.
+ */
+function wallDisplayHtml(): string {
 	const pods = [...sim.pods.values()];
 	const running = pods.filter((p) => p.spec?.nodeName && sim.podUiState(p) === "ready").length;
 	const faults = pods.filter((p) => sim.podUiState(p) === "crashloop").length;
@@ -888,19 +893,28 @@ function statusBarHtml(): string {
 
 	const sw = (on: boolean, act: string, a: string, b: string, label: string, aria: string, warnOff = false) =>
 		`<div class="sbsw">${rocker(on, act, a, b, aria)}<span class="lbl">${label} · <b class="${!on && warnOff ? "off" : ""}">${on ? a : b}</b></span></div>`;
-	const playing = scenarios.find((x) => x.id === scenarioRunning);
-	const scen = playing
-		? `<div class="sbscen"><span class="rbdot"></span><b>${esc(playing.title)}</b><span class="dim">${scenarioStepIdx + 1}/${playing.steps.length}</span><span class="sbstep">${esc(scenarioStepLabel)}</span><button class="wblink" type="button" data-act="scenario-stop">stop</button></div>`
-		: buildLineHtml();
 	return `
-	<div class="vitals">${vitals}</div>
-	${scen}
-	${pend}
-	<div class="sbctl">
-		${absent("scheduler") ? "" : sw(sim.stateOf("scheduler") !== "off", "component|scheduler", "run", "stop", "kube-scheduler", "kube-scheduler: while it is stopped, you bind Pending pods to nodes", true)}
+	<div class="wdscreen">
+		<div class="vitals">${vitals}</div>
+		${pend}
+	</div>
+	<div class="wdstrip">
+		<span class="wdname">this room</span>
 		${sw(pulsesEnabled, "pulses", "shown", "hidden", "requests", "draw requests riding the cables")}
 		${sw(!sim.frozen, "freeze", "run", "stop", "cluster clock", "simulation clock: stop pauses the whole cluster", true)}
 	</div>`;
+}
+
+/**
+ * On a narrow screen the board is behind a tab, so what is playing (or the
+ * next build step) floats over the room: it costs the room no height.
+ */
+function roomChipHtml(): string {
+	const playing = scenarios.find((x) => x.id === scenarioRunning);
+	if (!playing) return buildLineHtml();
+	const rate = sim.successRate();
+	const ok = rate === undefined ? "" : `<span class="sbok ${rate < 0.95 ? "crit" : ""}">${Math.floor(rate * 100)}% 2xx</span>`;
+	return `<div class="sbscen" title="${esc(playing.blurb)}"><span class="rbdot"></span><b>${esc(playing.title)}</b><span class="dim">${scenarioStepIdx + 1}/${playing.steps.length}</span><span class="sbstep">${esc(scenarioStepLabel)}</span>${ok}<button class="wblink" type="button" data-act="scenario-stop">stop</button></div>`;
 }
 
 /** The pod inspector: kubectl describe pod, the cables it depends on, and kubectl exec. */
@@ -1121,16 +1135,6 @@ function scenariosHtml(): string {
 		<div class="wbrow"><button class="wblink" type="button" data-act="complete">start what is missing</button></div>
 	</div>`;
 	}
-	const running = scenarios.find((x) => x.id === scenarioRunning);
-	const status = running
-		? `<div class="rbnow">
-			<div class="rbnowhd"><span class="rbdot"></span>${esc(running.title)} <span class="dim">· step ${scenarioStepIdx + 1}/${running.steps.length}</span>
-				<button class="wblink" type="button" data-act="scenario-stop">stop</button></div>
-			<div class="rbblurb">${esc(running.blurb)}</div>
-			<div class="rbstep">${esc(scenarioStepLabel)}</div>
-			<div class="rbprog">${running.steps.map((_, i) => `<i class="${i < scenarioStepIdx ? "done" : i === scenarioStepIdx ? "on" : ""}"></i>`).join("")}</div>
-		</div>`
-		: "";
 	const items = scenarios
 		.map(
 			(sc) => `
@@ -1142,7 +1146,6 @@ function scenariosHtml(): string {
 	return `
 	<div class="wbsec">
 		<div class="wbtitle">scenarios <span class="dim">· press one and watch the cluster react</span></div>
-		${status}
 		<div class="rblist">${items}</div>
 	</div>`;
 }
@@ -1393,6 +1396,9 @@ interface RoomGeom {
 	xEnd: number;
 	/** Height of the top of the walls. */
 	wallTop: number;
+	/** Where the wall display spans along the back wall: no tray rods there. */
+	dispX0: number;
+	dispX1: number;
 	/** What "fit" frames: every cabinet and the tray. */
 	fit: Rect;
 	sceneW: number;
@@ -1512,12 +1518,24 @@ function layoutRoom(): void {
 		return face;
 	});
 	const plateTop = Math.max(0, ...plates.map((pl) => PLATE_Y + pl.h));
+
+	// the display hangs on the back wall over the far nodes, where the room
+	// slopes away and the wall above the roofs is empty
+	const dispEl = document.getElementById("wallDispFace");
+	const dispW = dispEl?.offsetWidth ?? 0;
+	const dispH = dispEl?.offsetHeight ?? 0;
+	const xBack = Math.max(x - GAP, CORNER + 400);
+	const dispX = Math.max(CORNER + 60, xBack - 24 - dispW);
+	const dispY = rackH + 30 + dispH;
 	const g: RoomGeom = {
 		zb,
 		tray,
 		zStart: 0,
-		xEnd: Math.max(x - GAP, CORNER + 400),
-		wallTop: Math.max(tray + WALL_H_OVER, plateTop + 30),
+		// the back wall runs at least as far as the display that hangs on it
+		xEnd: Math.max(xBack, dispX + dispW + 24),
+		wallTop: Math.max(tray + WALL_H_OVER, plateTop + 30, dispY + 40),
+		dispX0: dispX - 30,
+		dispX1: dispX + dispW + 30,
 		fit: { x0: 0, y0: 0, x1: 0, y1: 0 },
 		sceneW: 0,
 		sceneH: 0,
@@ -1526,6 +1544,8 @@ function layoutRoom(): void {
 
 	// what the camera frames, and what the stage has to hold
 	const fp = floorPlan(g);
+	const dispFace: Face | null = dispEl ? { o: v3(dispX, dispY, fp.wallZ), u: v3(1, 0, 0), v: v3(0, -1, 0) } : null;
+	const dispCorners = dispFace ? [onFace(dispFace, 0, 0), onFace(dispFace, dispW, 0), onFace(dispFace, 0, dispH), onFace(dispFace, dispW, dispH)] : [];
 	const plateCorners = plates.flatMap((pl, k) => [onFace(plateFaces[k], 0, 0), onFace(plateFaces[k], pl.w, 0), onFace(plateFaces[k], 0, pl.h), onFace(plateFaces[k], pl.w, pl.h)]);
 	const trayPts = [v3(RAIL_OUT, g.tray + 8, g.zStart), v3(RAIL_OUT, g.tray, g.zb), v3(g.xEnd + 20, g.tray, g.zb - RAIL_OUT)];
 	setOrigin(0, 0);
@@ -1534,7 +1554,7 @@ function layoutRoom(): void {
 		const fc = cabinetFaces(p.row, p.at, p.w, p.h, p.d, zb);
 		for (const c of fc.foot) corners.push(c, v3(c.x, p.h, c.z));
 	}
-	const raw = rectOf([...corners, ...trayPts, ...plateCorners].map(P));
+	const raw = rectOf([...corners, ...trayPts, ...plateCorners, ...dispCorners].map(P));
 	const wallTop = g.wallTop;
 	const sceneRaw = union(
 		raw,
@@ -1553,7 +1573,7 @@ function layoutRoom(): void {
 	setOrigin(-sceneRaw.x0 + pad, -sceneRaw.y0 + pad);
 	g.sceneW = Math.ceil(sceneRaw.x1 - sceneRaw.x0 + pad * 2);
 	g.sceneH = Math.ceil(sceneRaw.y1 - sceneRaw.y0 + pad * 2);
-	g.fit = rectOf([...corners, ...trayPts, ...plateCorners].map(P));
+	g.fit = rectOf([...corners, ...trayPts, ...plateCorners, ...dispCorners].map(P));
 	stage.style.width = `${g.sceneW}px`;
 	stage.style.height = `${g.sceneH}px`;
 
@@ -1593,6 +1613,21 @@ function layoutRoom(): void {
 			mgrU: mgrPos ? mgrPos.x : p.w - 14,
 		};
 		boxes.set(p.key, box);
+	}
+	if (dispEl && dispFace) {
+		dispEl.style.transform = faceMatrix(dispFace);
+		boxes.set("status", {
+			key: "status",
+			row: "B",
+			front: dispEl,
+			w: dispW,
+			h: dispH,
+			d: 0,
+			at: dispX,
+			face: dispFace,
+			rect: rectOf(dispCorners.map(P)),
+			mgrU: 0,
+		});
 	}
 	plates.forEach((pl, k) => {
 		const face = plateFaces[k];
@@ -1751,7 +1786,7 @@ function trayHtml(g: RoomGeom): string {
 	// threaded rods up to the ceiling
 	const rods: string[] = [];
 	for (let z = z0 + 40; z < g.zb - 200; z += 420) for (const r of [RAIL_IN, RAIL_OUT]) rods.push(line(v3(r, T, z), v3(r, g.wallTop, z), "iso-rod"));
-	for (let x = 200; x < xEnd; x += 420) for (const r of [RAIL_IN, RAIL_OUT]) rods.push(line(v3(x, T, g.zb - r), v3(x, g.wallTop, g.zb - r), "iso-rod"));
+	for (let x = 200; x < xEnd; x += 420) if (x < g.dispX0 || x > g.dispX1) for (const r of [RAIL_IN, RAIL_OUT]) rods.push(line(v3(x, T, g.zb - r), v3(x, g.wallTop, g.zb - r), "iso-rod"));
 	return `<g class="iso-tray">${rods.join("")}${parts.join("")}${rail(RAIL_IN, T)}${rail(RAIL_OUT, T)}${rail(RAIL_IN, T - 5)}${rail(RAIL_OUT, T - 5)}</g>`;
 }
 
@@ -1966,6 +2001,7 @@ function pulsePulls(): void {
 function jumpTargets(): Array<{ key: string; label: string }> {
 	return [
 		{ key: "out", label: "client · registry" },
+		{ key: "status", label: "status" },
 		{ key: "cp", label: "control plane" },
 		{ key: "net", label: "cluster network" },
 		...nodeNames().map((n) => ({ key: n, label: n })),
@@ -2020,7 +2056,8 @@ function focusRack(key: string, animate: boolean): void {
 	const vw = vp.clientWidth;
 	const vh = vp.clientHeight;
 	const pad = 20;
-	const z = Math.max(0.9, Math.min(1.15, (vw - pad * 2) / (r.x1 - r.x0), (vh - pad * 2) / (r.y1 - r.y0)));
+	// the wall display is read from further back: its print is twice a cabinet's
+	const z = Math.max(key === "status" ? 0.45 : 0.9, Math.min(1.15, (vw - pad * 2) / (r.x1 - r.x0), (vh - pad * 2) / (r.y1 - r.y0)));
 	const x = vw / 2 - ((r.x0 + r.x1) / 2) * z;
 	const fits = (r.y1 - r.y0) * z <= vh - pad * 2;
 	const y = fits ? vh / 2 - ((r.y0 + r.y1) / 2) * z : pad - r.y0 * z;
@@ -2072,7 +2109,8 @@ function setView(next: "room" | "board"): void {
 function render(): void {
 	noteBuilt();
 	setHtml($("wall"), boardHtml());
-	setHtml($("statusbar"), statusBarHtml());
+	setHtml($("wallDispFace"), wallDisplayHtml());
+	setHtml($("roomChip"), roomChipHtml());
 	const roomChanged = patchRoom([
 		outsideHtml(),
 		controlPlaneHtml(),

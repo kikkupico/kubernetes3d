@@ -172,11 +172,6 @@ body[data-theme="day"] .wallboard{
 .rbnowhd .wblink:hover{color:var(--ink);text-decoration-color:var(--ink);}
 .rbdot{width:8px;height:8px;border-radius:50%;background:var(--accent);animation:blink 1.15s steps(1,end) infinite;}
 .rbblurb{font-size:12px;line-height:1.4;color:var(--ink-dim);}
-.rbstep{font-family:var(--mono);font-size:12px;color:var(--screen-ink);}
-.rbprog{display:flex;gap:3px;}
-.rbprog i{flex:1;height:3px;border-radius:2px;background:#3d3a34;}
-.rbprog i.done{background:var(--ink-mute);}
-.rbprog i.on{background:var(--accent);}
 
 /* ---------- building by hand: what changed, what is next, and the list ---------- */
 .bghd{font-size:13px;font-weight:600;color:var(--wb-ink2);}
@@ -231,35 +226,64 @@ body[data-theme="day"] .wallboard{
 .evs .evm{color:var(--screen-ink);}
 .evs li.warnev .evr{color:#f0907a;}
 
-/* ---------- the status bar: vitals, boot requests, the room's switches ---------- */
-.statusbar{flex:none;display:flex;align-items:center;gap:22px;margin-bottom:14px;
-  min-height:58px;padding:8px 16px;border-radius:6px;
-  --amb-shade:1.02;background:var(--amb-lit);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.08), inset 0 0 0 1px rgba(255,255,255,.06);
-  transition:box-shadow .45s ease;}
-.vitals{display:flex;gap:24px;flex:none;}
-.vital{display:flex;flex-direction:column;gap:1px;}
-.vital .vv{font-family:var(--mono);font-size:19px;font-weight:500;line-height:1.1;color:var(--ink);
-  font-variant-numeric:tabular-nums;}
-.vital .vv small{font-size:12px;color:var(--ink-mute);font-weight:400;}
-.vital .vl{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-mute);}
+/* ---------- the wall display: vitals and Pending on a screen, the room's switches under it ---------- */
+/* a fixed box: changing numbers must never resize it, or the room would re-lay itself out */
+.walldisp{position:absolute;left:0;top:0;width:0;height:0;z-index:4;}
+.wdface{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform;
+  width:720px;height:292px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:12px;
+  --amb-shade:.95;background:var(--amb-lit);border-radius:3px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10), inset 0 0 0 1px rgba(0,0,0,.35), inset 0 -4px 0 rgba(0,0,0,.35);}
+.wdscreen{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;padding:14px 16px 12px;border-radius:3px;
+  background:var(--screen-bg);box-shadow:inset 0 2px 6px rgba(0,0,0,.8), inset 0 0 0 1px rgba(0,0,0,.5);overflow:hidden;}
+.vitals{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 14px;}
+.vital{display:flex;flex-direction:column;gap:2px;min-width:0;}
+.vital .vv{font-family:var(--mono);font-size:34px;font-weight:500;line-height:1.05;color:var(--screen-ink);
+  font-variant-numeric:tabular-nums;white-space:nowrap;}
+.vital .vv small{font-size:20px;color:var(--screen-dim);font-weight:400;}
+.vital .vl{font-size:16px;color:var(--screen-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .vital.warn .vv{color:var(--warn);}
 .vital.crit .vv{color:var(--crit);}
-.vital.quiet .vv{color:var(--ink-faint);}
-.bootreq{flex:1;min-width:0;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
-  padding:6px 12px;border-radius:4px;background:rgba(224,164,70,.09);
-  box-shadow:inset 0 0 0 1px rgba(224,164,70,.35);}
-.bootreq.quiet{background:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.05);}
-.bqlab{font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--warn);flex:none;}
-.bootreq.quiet .bqlab{color:var(--ink-mute);}
-.bq{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:12px;color:var(--ink);}
-.bq i{width:8px;height:8px;border-radius:50%;background:var(--warn);flex:none;
+.vital.quiet .vv{color:var(--screen-dim);}
+.bootreq{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;margin-top:auto;
+  padding-top:8px;border-top:1px solid rgba(226,189,112,.16);
+  max-height:58px;overflow:hidden;}
+.bqlab{font-size:15px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--warn);flex:none;}
+.bootreq.quiet .bqlab{color:var(--screen-dim);}
+.bq{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:15px;color:var(--screen-ink);}
+.bq i{width:9px;height:9px;border-radius:50%;background:var(--warn);flex:none;
   animation:blink 1.15s steps(1,end) infinite;}
-.bq.more{color:var(--ink-mute);}
-.bqnote{font-size:12px;color:var(--ink-dim);}
-.sbctl{display:flex;gap:18px;flex:none;margin-left:auto;}
-.sbsw{display:flex;flex-direction:column;align-items:center;gap:4px;}
+.bq.more{color:var(--screen-dim);}
+.bqnote{font-family:var(--mono);font-size:15px;line-height:1.35;color:var(--screen-ink);}
+.bootreq.quiet .bqnote{color:var(--screen-dim);}
+/* printed under the screen: these two belong to the room, not to the cluster */
+.wdstrip{flex:none;display:flex;align-items:center;gap:26px;padding:0 4px;}
+.wdname{font-size:15px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-mute);margin-right:auto;}
+.sbsw{display:flex;align-items:center;gap:10px;}
+.sbsw .lbl{font-size:16px;color:var(--ink-dim);}
 .sbsw .lbl b{color:var(--ink);font-weight:600;}
+.sbsw .lbl b.off{color:var(--warn);}
+
+/* ---------- the chip over the room: what is playing ---------- */
+/* on a desk it sits in the empty floor at the bottom, clear of the camera
+   buttons; on a phone it moves to the top (see the narrow block) */
+.roomchip{position:absolute;left:12px;right:200px;bottom:12px;z-index:58;display:flex;justify-content:center;pointer-events:none;}
+.roomchip .sbscen{max-width:820px;flex:1;}
+/* the board has the whole build guide on a desk; the one-line version is for phones */
+.roomchip .sbbuild{display:none;}
+/* while something plays, the narration takes the hint's place */
+.iso-viewport:has(.roomchip .sbscen:not(.sbbuild)) .iso-hint{display:none;}
+.roomchip .sbscen{pointer-events:auto;display:flex;align-items:center;gap:10px;min-width:0;
+  padding:9px 14px;border-radius:6px;font-size:14px;color:var(--ink);
+  background:color-mix(in srgb, var(--panel, #1d1b18) 88%, transparent);backdrop-filter:blur(6px);
+  box-shadow:inset 0 0 0 1px rgba(232,105,42,.45), 0 4px 14px rgba(0,0,0,.3);}
+.roomchip .sbscen .dim{color:var(--ink-mute);}
+.roomchip .sbstep{flex:1;min-width:0;font-family:var(--mono);font-size:13px;color:var(--screen-ink);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.roomchip .sbok{flex:none;font-family:var(--mono);font-size:13px;color:var(--ok);}
+.roomchip .sbok.crit{color:var(--crit);}
+.roomchip .wblink{color:var(--ink-dim);text-decoration-color:var(--ink-faint);font-size:14px;}
+body[data-theme="day"] .roomchip .sbscen{background:rgba(238,234,226,.92);box-shadow:inset 0 0 0 1px rgba(200,90,34,.45), 0 4px 14px rgba(30,26,20,.12);}
+body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .sbsw .lbl b.off{color:var(--warn);}
 
 /* ---------- the cable layer ---------- */
@@ -685,17 +709,17 @@ body[data-theme="day"] .wallboard{
 .jb .jf{font-style:normal;font-size:10.5px;font-weight:600;color:#1a1714;background:var(--crit);
   border-radius:8px;padding:0 5px;line-height:15px;}
 
-/* the status bar's scenario line and the phone's tab bar exist for narrow screens only */
-.sbscen,.mobtabs,.headlink .short{display:none;}
+/* the phone's tab bar exists for narrow screens only */
+.mobtabs,.headlink .short{display:none;}
 
 /* ==========================================================================
    narrow screens — phones held upright, small tablets
 
    The room and the whiteboard stop sharing the floor and become two views
-   behind a tab bar at the bottom. The room scrolls rack by rack and snaps;
-   the jump strip names every rack so none of them is lost off-screen. The
-   status bar folds into one scrolling row of vitals, and while a runbook
-   entry plays it carries the step, so the room can be watched while it runs.
+   behind a tab bar at the bottom. The jump strip names every rack so none of
+   them is lost off-screen. While a scenario plays, or a build waits for its
+   next step, a chip floats over the room with it, so the room can be watched
+   while it runs.
    Modals become sheets that fill the screen.
    ========================================================================== */
 @media (max-width:900px){
@@ -710,31 +734,14 @@ body[data-theme="day"] .wallboard{
   .apphead .headlink{padding:7px 9px;font-size:13px;}
   .headlink .long{display:none;} .headlink .short{display:inline;}
 
-  /* status bar: vitals in one swipeable row, then the switches */
-  .statusbar{flex-wrap:wrap;gap:8px 12px;padding:8px 10px;margin-bottom:8px;min-height:0;}
-  .vitals{order:1;width:100%;gap:16px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;}
-  .vitals::-webkit-scrollbar{display:none;}
-  .vital{flex:none;}
-  .vital .vv{font-size:16px;}
-  .vital .vl{font-size:9.5px;white-space:nowrap;}
-  .sbscen{order:2;width:100%;display:flex;align-items:center;gap:8px;min-width:0;
-    padding:6px 9px;border-radius:4px;background:rgba(232,105,42,.1);
-    box-shadow:inset 0 0 0 1px rgba(232,105,42,.35);font-size:12.5px;}
-  .sbscen .dim{color:var(--ink-mute);}
-  .sbscen .sbstep{flex:1;min-width:0;font-family:var(--mono);font-size:11.5px;color:var(--screen-ink);
-    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-  .sbscen .wblink{color:var(--ink-dim);text-decoration-color:var(--ink-faint);font-size:12.5px;}
-  .bootreq{order:3;flex:1 1 100%;padding:5px 9px;gap:8px;}
-  .bootreq.quiet{display:none;}
-  .bootreq .bqnote{font-size:11.5px;}
-  .sbctl{order:4;width:100%;margin-left:0;justify-content:space-between;gap:8px;}
-  .sbsw{flex-direction:row;gap:12px;}
-  .sbsw .te-rocker{flex:none;}
-  .sbsw .lbl{text-align:left;letter-spacing:.04em;}
-  /* the board has the whole guide; the one-line version is for watching the room */
-  body[data-view="board"] .sbbuild{display:none;}
 
   /* two views behind a tab bar */
+  .roomchip{left:8px;right:8px;top:8px;bottom:auto;}
+  .roomchip .sbscen{max-width:none;padding:7px 10px;font-size:12.5px;gap:8px;}
+  .roomchip .sbbuild{display:flex;}
+  .roomchip .sbstep,.roomchip .sbok{font-size:11.5px;}
+  .roomchip .wblink{font-size:12.5px;}
+  body[data-view="board"] .roomchip{display:none;}
   .room{gap:0;min-height:0;}
   body[data-view="room"] .wall{display:none;}
   body[data-view="board"] .floor{display:none;}
@@ -779,13 +786,6 @@ body[data-theme="day"] .wallboard{
 @media (max-width:900px) and (max-height:520px){
   body.hall #app{padding-top:6px;}
   body.hall .apphead{margin-bottom:4px;}
-  .statusbar{padding:5px 10px;margin-bottom:4px;gap:5px 12px;}
-  .vitals{width:auto;flex:1;min-width:0;}
-  .vital .vv{font-size:14px;}
-  .sbctl{order:2;width:auto;flex:none;gap:14px;}
-  .sbsw .lbl{font-size:9px;}
-  /* the scenario line and pending boot requests still get a row, but only while they exist */
-  .sbscen,.bootreq{order:3;padding:3px 8px;}
   .jump{display:none;}
   .mobtabs{padding-top:4px;padding-bottom:max(4px,env(safe-area-inset-bottom));}
   .mobtab{padding:6px 8px;font-size:13px;}
@@ -839,13 +839,6 @@ body[data-theme="day"] .wallboard{
 .vsvg .viplab{fill:var(--screen-ink);}
 .vsvg .viplab.dim{fill:var(--screen-dim);}
 
-/* status bar vitals: a row of readouts */
-.vital .vv{padding:2px 8px;border-radius:3px;background:var(--screen-bg);color:var(--screen-ink);
-  box-shadow:inset 0 1px 3px rgba(0,0,0,.75), inset 0 0 0 1px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.05);}
-.vital .vv small{color:var(--screen-dim);}
-.vital.quiet .vv{color:var(--screen-dim);}
-.vital .vl{margin-top:3px;}
-.vital{align-items:flex-start;}
 .wbstepper b.disp.num{color:var(--screen-ink);}
 
 /* ==========================================================================
@@ -878,8 +871,8 @@ body[data-theme="day"] .wallboard{
    the way the flat room is, and the GPU slants the finished picture. Painted
    slanted instead, a lamp blinking anywhere on a face cost a phone's GPU most
    of its time (measured on a Redmi Note 9: 82% busy idle, 7% with this). */
-.rkfront,.dmfront,.rktop,.dmtop,.rkside,.dmside{will-change:transform;}
-.iso-stage.repaint :is(.rkfront,.dmfront,.rktop,.dmtop,.rkside,.dmside){will-change:auto;}
+.rkfront,.dmfront,.rktop,.dmtop,.rkside,.dmside,.wdface{will-change:transform;}
+.iso-stage.repaint :is(.rkfront,.dmfront,.rktop,.dmtop,.rkside,.dmside,.wdface){will-change:auto;}
 /* dropped for two frames after a zoom, so the room is painted sharp at the new scale */
 .iso-stage.repaint,.iso-stage.repaint .rowpulse{will-change:auto;}
 
@@ -1032,20 +1025,6 @@ body[data-theme="day"] .wallboard{
    Driven by ambientcss's physical lighting model (--amb-lit, --amb-shade,
    --amb-key-light-intensity, --amb-fill-light-intensity).
    ========================================================================== */
-body[data-theme="day"] .statusbar{
-  --amb-shade:1.02;
-  background:var(--amb-lit);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.65), inset 0 0 0 1px rgba(0,0,0,.09),
-    0 2px 8px rgba(30,26,20,.08);
-}
-body[data-theme="day"] .bootreq{
-  background:rgba(181,112,18,.11);
-  box-shadow:inset 0 0 0 1px rgba(181,112,18,.35);
-}
-body[data-theme="day"] .bootreq.quiet{
-  background:rgba(0,0,0,.03);
-  box-shadow:inset 0 0 0 1px rgba(0,0,0,.08);
-}
 body[data-theme="day"] .wallboard{
   box-shadow:var(--wb-edge), 0 12px 28px rgba(35,30,22,.14);
 }
