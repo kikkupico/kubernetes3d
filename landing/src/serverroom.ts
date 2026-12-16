@@ -68,6 +68,9 @@ let lastHitPod = "—";
 let eastWest = 0;
 /** The pod the inspector is open on. */
 let selPod: string | null = null;
+/** The component being inspected instead of a pod: see compInspectorHtml for its ids. */
+let selComp: string | null = null;
+const inspecting = (): boolean => selPod !== null || selComp !== null;
 let infoOpen = false;
 let aboutOpen = false;
 /** How this cluster began. Null until the start screen has been answered. */
@@ -406,11 +409,13 @@ function unitHtml(opts: {
 	lampId?: string;
 	/** A component that can be stopped carries its own run/stop switch. */
 	power?: string;
+	/** Clicking the unit inspects this component. */
+	comp?: string;
 }): string {
 	return `
 	<div class="ru">
 		<span class="ulab"></span>
-		<div class="srv appl ${opts.cls} ${opts.state}" ${opts.title ? `title="${esc(opts.title)}"` : ""}>
+		<div class="srv appl ${opts.cls} ${opts.state} ${opts.comp && selComp === opts.comp ? "sel" : ""}" ${opts.comp ? `data-comp="${esc(opts.comp)}"` : ""} ${opts.title ? `title="${esc(opts.title)}"` : ""}>
 			<i class="ear l"></i>
 			<div class="srvface">
 				<span class="sname">${opts.name}</span>
@@ -435,11 +440,12 @@ function tallUnitHtml(
 	readout = "",
 	state: "up" | "off" = "up",
 	power = "",
+	comp = "",
 ): string {
 	return `
 	<div class="ru tall" style="height:${height}px;">
 		<span class="ulab"></span>
-		<div class="srv appl ${cls} ${state}">
+		<div class="srv appl ${cls} ${state} ${comp && selComp === comp ? "sel" : ""}" ${comp ? `data-comp="${esc(comp)}"` : ""}>
 			<i class="ear l"></i>
 			<div class="swface">
 				<div class="swtop"><span class="sname">${name}</span>${sub ? `<span class="simg">${sub}</span>` : ""}${readout ? `<span class="disp">${readout}</span>` : ""}</div>
@@ -493,6 +499,8 @@ function rackShell(opts: {
 	roofLabel: string;
 	jumpKey: string;
 	beacon: "ok" | "accent" | "steel" | "warn" | "crit" | "off";
+	/** Clicking the rack's name plate inspects this (a node). */
+	comp?: string;
 }): string {
 	return `
 	<div class="rack ${opts.cls}" data-box="${esc(opts.jumpKey)}" ${opts.attrs ?? ""}>
@@ -502,7 +510,7 @@ function rackShell(opts: {
 			<span class="rkbeacon ${opts.beacon}"></span>
 		</div>
 		<div class="rkfront">
-			<div class="rkhead"><span class="rknm">${opts.head}</span><span class="rkz">${opts.zone}</span></div>
+			<div class="rkhead ${opts.comp && selComp === opts.comp ? "sel" : ""}" ${opts.comp ? `data-comp="${esc(opts.comp)}"` : ""}><span class="rknm">${opts.head}</span><span class="rkz">${opts.zone}</span></div>
 			<div class="rkctl">${opts.ctl}</div>
 			<div class="rkbody">
 				<div class="rkpost l"></div>
@@ -557,11 +565,13 @@ function controlPlaneHtml(): string {
 							: "etcdserver: request timed out",
 				api ? "up" : "off",
 				sim.stateOf("apiserver") === "starting" ? "" : componentSwitch("apiserver", "kube-apiserver"),
+				"apiserver",
 			);
 	const etcd = absent("etcd")
 		? emptySlotHtml("etcd", "start etcd", "install|etcd", undefined)
 		: unitHtml({
 				cls: "cpc etcd",
+				comp: "etcd",
 				state: lampOf("etcd"),
 				name: `etcd <span class="dim">key-value store</span>`,
 				// until kube-apiserver has used it once there is nothing in it, and nothing to stop
@@ -573,6 +583,7 @@ function controlPlaneHtml(): string {
 		? emptySlotHtml("kube-scheduler", "start kube-scheduler", "install|scheduler", sim.blockedBy("scheduler"))
 		: unitHtml({
 				cls: `cpc ${up("scheduler") ? actedCls("scheduler") : ""}`,
+				comp: "scheduler",
 				state: up("scheduler") && live && (pending > 0 || reach) ? "boot" : lampOf("scheduler"),
 				name: `kube-scheduler`,
 				power: componentSwitch("scheduler", "kube-scheduler"),
@@ -593,6 +604,7 @@ function controlPlaneHtml(): string {
 		? emptySlotHtml("kube-controller-manager", "start kube-controller-manager", "install|controllers", sim.blockedBy("controllers"))
 		: unitHtml({
 				cls: `cpc ${up("controllers") ? actedCls("controllers") : ""}`,
+				comp: "controllers",
 				state: up("controllers") && live && reach ? "boot" : lampOf("controllers"),
 				name: `kube-controller-manager`,
 				power: componentSwitch("controllers", "kube-controller-manager"),
@@ -645,6 +657,10 @@ function podNetworkHtml(): string {
 		`pod network <span class="dim">CNI</span>`,
 		`every pod gets an IP from its node's podCIDR`,
 		`<div class="swports">${ports}</div><div class="lcd swroutes">${routes || `<span class="dim">no nodes</span>`}</div>`,
+		"",
+		"up",
+		"",
+		"podnet",
 	);
 }
 
@@ -686,6 +702,9 @@ function serviceHtml(svcName: string, kind: "web" | "api"): string {
 			</svg>
 		</div>`,
 		portLine,
+		"up",
+		"",
+		`svc:${svcName}`,
 	);
 }
 
@@ -699,6 +718,7 @@ function clusterNetworkHtml(): string {
 		? emptySlotHtml("CoreDNS", "install CoreDNS", "install|dns", sim.blockedBy("dns"))
 		: unitHtml({
 				cls: "dns",
+				comp: "dns",
 				state: lampOf("dns"),
 				name: `CoreDNS <span class="dim">Service kube-dns</span>`,
 				power: componentSwitch("dns", "CoreDNS"),
@@ -775,6 +795,7 @@ function nodeComponentsHtml(nodeName: string, powered: boolean, cordoned: boolea
 	const np = nodePort();
 	const kubelet = unitHtml({
 		cls: `kl ${powered ? actedCls(`kubelet:${nodeName}`) : ""}`,
+		comp: `kubelet:${nodeName}`,
 		state: powered ? (cordoned ? "boot" : "up") : "off",
 		name: `kubelet <span class="dim">node agent</span>`,
 		readout: powered && actText(`kubelet:${nodeName}`)
@@ -792,6 +813,7 @@ function nodeComponentsHtml(nodeName: string, powered: boolean, cordoned: boolea
 		? emptySlotHtml("kube-proxy", "add to all nodes", "install|proxy", sim.blockedBy("proxy"))
 		: unitHtml({
 		cls: "kp",
+		comp: `proxy:${nodeName}`,
 		state: powered ? lampOf("proxy") : "off",
 		name: `kube-proxy <span class="dim">iptables</span>`,
 		// one DaemonSet, so the switch on any node stops it on all of them
@@ -810,6 +832,7 @@ function nodeComponentsHtml(nodeName: string, powered: boolean, cordoned: boolea
 		.sort();
 	const runtime = unitHtml({
 		cls: "ctr",
+		comp: `containerd:${nodeName}`,
 		state: powered ? (pods.some((p) => sim.podUiState(p) === "creating") ? "boot" : "up") : "off",
 		name: `containerd <span class="dim">container runtime</span>`,
 		readout: cached.length > 0 ? cached.map(esc).join(" · ") : "no images",
@@ -836,7 +859,7 @@ function nodeRackHtml(nodeName: string): string {
 	const bridge = !up("cni")
 		? `<div class="tor bridge bare"><span class="torname">no cni0</span><span class="blanknote">a CNI plugin makes this bridge</span></div>`
 		: `
-		<div class="tor bridge">
+		<div class="tor bridge ${selComp === `cni0:${nodeName}` ? "sel" : ""}" data-comp="cni0:${esc(nodeName)}">
 			<div class="brname"><span class="torname">cni0 · bridge</span><span class="disp">${allocated}/254 pod IPs</span></div>
 			<div class="ports">${ports}</div>
 			<i class="progport" id="br-${esc(nodeName)}" title="Service traffic arrives here, DNATed by kube-proxy's rules"></i>
@@ -862,6 +885,7 @@ function nodeRackHtml(nodeName: string): string {
 		],
 		roofLabel: nodeName,
 		jumpKey: nodeName,
+		comp: `node:${nodeName}`,
 		beacon: !powered ? "off" : hasFault ? "crit" : cordoned || !ready ? "warn" : "ok",
 	});
 }
@@ -905,7 +929,7 @@ function outsideHtml(): string {
 	return `
 	<div class="outcol">
 		<div class="wallplate" data-box="registry">
-			<div class="dmfront wpfront">
+			<div class="dmfront wpfront ${selComp === "registry" ? "sel" : ""}" data-comp="registry">
 				<div class="rkhead"><span class="rknm">container registry</span><span class="dmlab">outside the cluster</span></div>
 				<div class="dmbody">
 					<span class="wprow"><i class="pt hba" id="reg-p"></i><span class="dmlab">images containerd pulls</span></span>
@@ -915,7 +939,7 @@ function outsideHtml(): string {
 			</div>
 		</div>
 		<div class="wallplate" data-box="client">
-			<div class="dmfront wpfront">
+			<div class="dmfront wpfront ${selComp === "client" ? "sel" : ""}" data-comp="client">
 				<div class="rkhead"><span class="rknm">client</span><span class="dmlab">outside the cluster</span></div>
 				<div class="dmbody">
 					<span class="wprow"><i class="pt wan" id="client-p"></i><span class="disp">${target && np ? `GET http://${esc(target)}:${np}/` : `<span class="dim">no NodePort to call</span>`}</span></span>
@@ -1024,7 +1048,386 @@ function dismissScenarioDone(): void {
 }
 
 /** The pod inspector: kubectl describe pod, the cables it depends on, and kubectl exec. */
+// ==========================================================================
+// the inspector's wiring: each line names cables in the room, and pointing at
+// a line lights only those. Pods and components share this.
+// ==========================================================================
+
+interface Wire {
+	id: string;
+	/** Swatch colour: the kind of cable it is. */
+	cls: "net" | "svc" | "ew" | "mg" | "stor" | "fab" | "ext" | "etcd";
+	text: string;
+	keys: string[];
+	/** Only lit when pointed at: too many cables to light by default. */
+	quiet?: boolean;
+}
+
+function wiresHtml(wires: Wire[], notes: string[] = []): string {
+	return (
+		wires
+			.map((w) => `<span class="dep ${w.cls} ${depHover === w.id ? "hi" : ""}" data-dep="${w.id}"><i></i>${w.text}</span>`)
+			.join("") +
+		notes
+			.filter(Boolean)
+			.map((n) => `<span class="dep off"><i></i>${n}</span>`)
+			.join("")
+	);
+}
+
+/**
+ * A pod's cables. Calls between web and api go out of one pod's veth, across
+ * the pod network only when the other pod is on another node, and into the
+ * other pod's veth.
+ */
+function podWires(podName: string): Wire[] {
+	const pod = sim.pods.get(podName);
+	const node = pod?.spec?.nodeName;
+	if (!node) return [];
+	const svc = serviceOf(podName);
+	const image = pod?.spec?.containers?.[0]?.image ?? "";
+	const peer = podName.startsWith("web") ? "api" : podName.startsWith("api") ? "web" : "";
+	const ew = new Set<string>([`net:${podName}`]);
+	for (const p of sim.pods.values()) {
+		const name = p.metadata?.name;
+		const at = p.spec?.nodeName;
+		if (!peer || !name?.startsWith(`${peer}-`) || !at) continue;
+		ew.add(`net:${name}`);
+		if (at !== node) {
+			ew.add(`fab:${node}`);
+			ew.add(`fab:${at}`);
+		}
+	}
+	const wires: Wire[] = [{ id: "net", cls: "net", text: `veth → cni0 on ${esc(node)}`, keys: [`net:${podName}`, `fab:${node}`] }];
+	if (svc) wires.push({ id: "svc", cls: "svc", text: `${esc(svc)} → this endpoint, by kube-proxy's rules`, keys: [`svc:${node}`, ...(podName.startsWith("web") ? ["ext"] : [])] });
+	if (peer === "api") wires.push({ id: "ew", cls: "ew", text: "calls api-svc over the pod network", keys: [...ew], quiet: true });
+	if (peer === "web") wires.push({ id: "ew", cls: "ew", text: "called by web pods through api-svc", keys: [...ew], quiet: true });
+	wires.push({ id: "mg", cls: "mg", text: `kubelet on ${esc(node)} reports its status`, keys: [`watch:kl:${node}`] });
+	wires.push({ id: "stor", cls: "stor", text: `image ${esc(image)} from the container registry`, keys: [`pull:${node}`] });
+	return wires;
+}
+
+/** What a component's id names: "apiserver", "kubelet:node-1", "svc:web-svc", … */
+const splitComp = (id: string): [string, string] => {
+	const i = id.indexOf(":");
+	return i < 0 ? [id, ""] : [id.slice(0, i), id.slice(i + 1)];
+};
+
+const STATE_WORD: Record<string, string> = { up: "Running", starting: "Starting", off: "Stopped", absent: "Not installed" };
+
+function compWires(id: string): Wire[] {
+	const [kind, arg] = splitComp(id);
+	const nodes = nodeNames();
+	const powered = nodes.filter((n) => sim.isPowered(n));
+	const ingress = sim.ingressNode();
+	const podsOn = (n: string) => sim.podsOnNode(n).map((p) => `net:${p.metadata?.name ?? ""}`);
+	switch (kind) {
+		case "apiserver":
+			return [
+				{ id: "etcd", cls: "etcd", text: "reads and writes every object in etcd", keys: ["etcd"] },
+				{ id: "sch", cls: "mg", text: "kube-scheduler watches it for unbound pods", keys: ["watch:sch"] },
+				{ id: "cm", cls: "mg", text: "kube-controller-manager watches it and writes back", keys: ["watch:cm"] },
+				{ id: "kl", cls: "mg", text: "each node's kubelet watches its pods and reports their status", keys: nodes.map((n) => `watch:kl:${n}`) },
+				{ id: "kp", cls: "mg", text: "each node's kube-proxy watches Services and EndpointSlices", keys: nodes.map((n) => `watch:kp:${n}`) },
+			];
+		case "etcd":
+			return [{ id: "etcd", cls: "etcd", text: "only kube-apiserver talks to it", keys: ["etcd"] }];
+		case "scheduler":
+			return [{ id: "w", cls: "mg", text: "watches unbound pods and nodes, writes Bindings, all through kube-apiserver", keys: ["watch:sch"] }];
+		case "controllers":
+			return [{ id: "w", cls: "mg", text: "watches objects and writes the fixes, all through kube-apiserver", keys: ["watch:cm"] }];
+		case "podnet":
+			return [{ id: "fab", cls: "fab", text: "each node's cni0 uplinks onto it", keys: nodes.map((n) => `fab:${n}`) }];
+		case "svc": {
+			const svc = sim.services.get(arg);
+			const eps = sim.endpointsOf(arg).filter((e) => e.ready);
+			const np = svc?.spec?.ports?.[0]?.nodePort;
+			const w: Wire[] = [{ id: "rules", cls: "svc", text: "kube-proxy on every node turns it into DNAT rules into cni0", keys: powered.map((n) => `svc:${n}`) }];
+			if (np) w.push({ id: "ext", cls: "ext", text: `the client calls nodePort ${np} on a node`, keys: ["ext"] });
+			w.push({ id: "eps", cls: "net", text: `${eps.length} ready endpoint${eps.length === 1 ? "" : "s"}: each a pod's veth`, keys: eps.map((e) => `net:${e.podName}`) });
+			w.push({ id: "kp", cls: "mg", text: "kube-proxy learns its endpoints by watching kube-apiserver", keys: nodes.map((n) => `watch:kp:${n}`), quiet: true });
+			return w;
+		}
+		case "kubelet":
+			return [{ id: "w", cls: "mg", text: "watches pods bound to this node, reports their status to kube-apiserver", keys: [`watch:kl:${arg}`] }];
+		case "proxy": {
+			const w: Wire[] = [
+				{ id: "w", cls: "mg", text: "watches Services and EndpointSlices", keys: [`watch:kp:${arg}`] },
+				{ id: "dnat", cls: "svc", text: "sends Service traffic (DNAT) into cni0", keys: [`svc:${arg}`] },
+			];
+			if (ingress === arg) w.push({ id: "ext", cls: "ext", text: "receives the client's requests on the NodePort", keys: ["ext"] });
+			return w;
+		}
+		case "containerd":
+			return [{ id: "pull", cls: "stor", text: "pulls images from the container registry", keys: [`pull:${arg}`] }];
+		case "cni0":
+			return [
+				{ id: "veth", cls: "net", text: "a veth from each pod on this node", keys: podsOn(arg) },
+				{ id: "fab", cls: "fab", text: "uplink onto the pod network", keys: [`fab:${arg}`] },
+				{ id: "svc", cls: "svc", text: "Service traffic arrives here, DNATed by kube-proxy", keys: [`svc:${arg}`] },
+			];
+		case "node": {
+			const w: Wire[] = [
+				{ id: "fab", cls: "fab", text: "on the pod network through cni0", keys: [`fab:${arg}`] },
+				{ id: "w", cls: "mg", text: "its kubelet and kube-proxy watch kube-apiserver", keys: [`watch:kl:${arg}`, `watch:kp:${arg}`] },
+				{ id: "pull", cls: "stor", text: "its containerd pulls from the container registry", keys: [`pull:${arg}`] },
+				{ id: "pods", cls: "net", text: "its pods' veths", keys: podsOn(arg), quiet: true },
+			];
+			if (ingress === arg) w.push({ id: "ext", cls: "ext", text: "the client's requests arrive at its NodePort", keys: ["ext"] });
+			return w;
+		}
+		case "registry":
+			return [{ id: "pull", cls: "stor", text: "each node's containerd pulls from it", keys: nodes.map((n) => `pull:${n}`) }];
+		case "client":
+			return [{ id: "ext", cls: "ext", text: ingress ? `calls the NodePort on ${esc(ingress)}` : "nothing to call yet", keys: ["ext"] }];
+	}
+	return [];
+}
+
+/**
+ * The inspector for anything that is not a pod: what it is for, its live
+ * state as the cluster has it, and how it is wired. Every value is read from
+ * the simulated cluster; nothing here is made up for the page.
+ */
+function compInspectorHtml(id: string): string {
+	const [kind, arg] = splitComp(id);
+	const row = (k: string, v: string) => `<span class="ck">${k}</span><span class="cv">${v}</span>`;
+	const dim = (t: string) => `<span class="dim">${t}</span>`;
+	const state = (c: ComponentId) => {
+		const st = sim.stateOf(c);
+		return `<b class="st-${st === "up" ? "up" : st === "starting" ? "boot" : "fault"}">${STATE_WORD[st]}</b>`;
+	};
+	const nodes = nodeNames();
+	const objects = `${sim.nodes.size} Nodes · ${sim.deployments.size} Deployments · ${sim.pods.size} Pods · ${sim.services.size} Services`;
+	let title = id;
+	let sub = "";
+	let what = "";
+	let rows: string[] = [];
+	let notes: string[] = [];
+	let events = "";
+	switch (kind) {
+		case "apiserver": {
+			const kubelets = nodes.filter((n) => sim.isPowered(n)).length;
+			const watches = !up("apiserver") ? 0 : (up("scheduler") ? 1 : 0) + (up("controllers") ? 1 : 0) + kubelets + (up("proxy") ? kubelets : 0);
+			title = "kube-apiserver";
+			sub = "kube-system · control plane";
+			what = "The front door of the cluster. kubectl and every component read and write cluster state through it, and watch it for changes. It is the only component that talks to etcd.";
+			rows = [
+				row("State", state("apiserver")),
+				row("Storage", up("etcd") ? `etcd ${dim(`· revision ${sim.etcdRev}`)}` : `<span class="warnt">etcd unreachable</span> ${dim("· requests time out")}`),
+				row("Watches open", String(watches)),
+				row("Objects", esc(objects)),
+			];
+			break;
+		}
+		case "etcd":
+			title = "etcd";
+			sub = "kube-system · control plane";
+			what = "A consistent key-value store that holds every object in the cluster. Every write gets a new revision number. Only kube-apiserver reads or writes it.";
+			rows = [row("State", state("etcd")), row("Revision", String(sim.etcdRev)), row("Holds", esc(objects))];
+			break;
+		case "scheduler": {
+			const pending = sim.pendingPods().map((p) => p.metadata?.name ?? "");
+			const fits = schedulableNodes();
+			title = "kube-scheduler";
+			sub = "kube-system · control plane";
+			what = "Watches for pods with no node, picks a node that fits, and writes a Binding. It doesn't start anything: the kubelet on that node does.";
+			rows = [
+				row("State", state("scheduler")),
+				row("Pending pods", pending.length ? esc(pending.join(", ")) : dim("none")),
+				row("Schedulable", fits.length ? esc(fits.join(", ")) : `<span class="warnt">no node fits</span>`),
+				row("Last binding", actText("scheduler") ? esc(actText("scheduler")!) : dim("—")),
+			];
+			break;
+		}
+		case "controllers": {
+			title = "kube-controller-manager";
+			sub = "kube-system · control plane";
+			what = "Runs the control loops. Each one compares what is declared with what exists and acts on the difference: Deployments make ReplicaSets, ReplicaSets make or delete pods, the EndpointSlice controller lists a Service's ready pods, the node lifecycle controller evicts pods from dead nodes.";
+			rows = [row("State", state("controllers"))];
+			for (const name of [...sim.deployments.keys()].sort()) {
+				const r = sim.rolloutOf(name);
+				const image = sim.deployments.get(name)?.spec?.template?.spec?.containers?.[0]?.image ?? "";
+				rows.push(row(`Deployment/${esc(name)}`, r ? `${r.ready}/${r.desired} ready ${dim(`· ${esc(image)}${r.done ? "" : " · rolling out"}`)}` : "—"));
+			}
+			for (const svc of [...sim.services.keys()].sort()) {
+				const eps = sim.endpointsOf(svc);
+				rows.push(row(`EndpointSlice ${esc(svc)}`, `${eps.filter((e) => e.ready).length}/${eps.length} ready`));
+			}
+			const notReady = nodes.filter((n) => !nodeReady(n));
+			rows.push(row("Nodes", notReady.length ? `<span class="warnt">${esc(notReady.join(", "))} NotReady</span>` : "all Ready"));
+			rows.push(row("Last change", actText("controllers") ? esc(actText("controllers")!) : dim("—")));
+			break;
+		}
+		case "dns":
+			title = "CoreDNS";
+			sub = "kube-system · Service kube-dns";
+			what = "Answers name lookups inside the cluster, so web pods can call api-svc by name instead of by IP. Each pod's resolver points at the kube-dns Service.";
+			rows = [
+				row("State", state("dns")),
+				row("Domain", "cluster.local"),
+				...[...sim.services.values()].map((sv) =>
+					row(`${esc(sv.metadata?.name ?? "")}`, `${esc(`${sv.metadata?.name}.default.svc.cluster.local`)} ${dim(`→ ${esc(String(sv.spec?.clusterIP ?? "—"))}`)}`),
+				),
+			];
+			notes = ["no cable drawn: lookups go to the kube-dns Service IP"];
+			break;
+		case "podnet":
+			title = "pod network";
+			sub = "the CNI plugin's network";
+			what = "Gives each node a podCIDR, so every pod gets its own IP, and routes those IPs between nodes. Any pod can reach any other pod directly, on whatever node it is.";
+			rows = nodes.map((n) => row(esc(n), `${esc(podCidrOf(n))} ${dim(`via ${esc(nodeIpOf(n))}`)}`));
+			break;
+		case "svc": {
+			const svc = sim.services.get(arg);
+			const port = svc?.spec?.ports?.[0];
+			const eps = sim.endpointsOf(arg);
+			const selector = Object.entries(svc?.spec?.selector ?? {}).map(([k, v]) => `${k}=${v}`).join(",");
+			title = `service/${arg}`;
+			sub = "namespace default";
+			what = svc?.spec?.type === "NodePort"
+				? "A stable IP and name in front of a changing set of pods, picked by label. A NodePort Service also opens the same port on every node, so something outside the cluster can call it."
+				: "A stable IP and name in front of a changing set of pods, picked by label. kube-proxy on every node turns it into rules; the EndpointSlice lists which pods are ready.";
+			rows = [
+				row("Type", esc(svc?.spec?.type ?? "ClusterIP")),
+				row("IP", esc(String(svc?.spec?.clusterIP ?? "—"))),
+				row("Port", `${port?.port ?? "—"}/TCP → ${esc(String(port?.targetPort ?? "—"))}${port?.nodePort ? ` ${dim(`· NodePort ${port.nodePort}`)}` : ""}`),
+				row("Selector", esc(selector || "—")),
+				row("Endpoints", eps.length ? eps.map((e) => `${esc(e.ip)} ${dim(esc(short(e.podName)))}${e.ready ? "" : ` <span class="warnt">not ready</span>`}`).join("<br>") : dim("none")),
+			];
+			break;
+		}
+		case "kubelet": {
+			const pods = sim.podsOnNode(arg);
+			const running = pods.filter((p) => sim.podUiState(p) === "ready").length;
+			const crash = pods.filter((p) => sim.podUiState(p) === "crashloop").length;
+			title = "kubelet";
+			sub = `node agent on ${arg}`;
+			what = "Watches kube-apiserver for pods bound to its node, asks containerd to run them, runs their liveness and readiness probes, and reports their status back.";
+			rows = [
+				row("Node", esc(arg)),
+				row("State", sim.isPowered(arg) ? (apiTrouble() ? `<span class="warnt">${esc(apiTrouble())}</span>` : `<b class="st-up">Running</b>`) : `<b class="st-fault">no power</b>`),
+				row("Pods", `${pods.length} ${dim(`· ${running} ready${crash ? ` · ${crash} in CrashLoopBackOff` : ""}`)}`),
+				row("Probes", `${running * 2} ${dim("· liveness and readiness on each ready pod")}`),
+				row("Last change", actText(`kubelet:${arg}`) ? esc(actText(`kubelet:${arg}`)!) : dim("—")),
+			];
+			break;
+		}
+		case "proxy": {
+			title = "kube-proxy";
+			sub = `iptables mode on ${arg}`;
+			what = "Watches Services and EndpointSlices and writes iptables rules on its node, so a packet to a Service IP or a NodePort is rewritten (DNAT) to a ready pod's IP. It does not carry the traffic itself.";
+			rows = [row("State", sim.isPowered(arg) ? state("proxy") : `<b class="st-fault">no power</b>`)];
+			for (const sv of sim.services.values()) {
+				const name = sv.metadata?.name ?? "";
+				const p = sv.spec?.ports?.[0];
+				const ready = sim.endpointsOf(name).filter((e) => e.ready).map((e) => `${e.ip}:${p?.targetPort ?? ""}`);
+				const to = ready.length ? esc(ready.join(", ")) : `<span class="warnt">no ready endpoint: REJECT</span>`;
+				rows.push(row(esc(name), `${esc(String(sv.spec?.clusterIP ?? ""))}:${p?.port ?? ""} → ${to}`));
+				if (p?.nodePort) rows.push(row("", `${dim(`:${p.nodePort} on this node →`)} ${esc(String(sv.spec?.clusterIP ?? ""))}:${p.port}`));
+			}
+			if (sim.stateOf("proxy") === "off") notes = ["stopped: the rules it already wrote stay, but stop following changes"];
+			break;
+		}
+		case "containerd": {
+			const pods = sim.podsOnNode(arg);
+			const cached = [...new Set([...pods.map((p) => p.spec?.containers?.[0]?.image ?? ""), ...sim.cachedImages(arg)])].filter(Boolean).sort();
+			const pulling = pullingPods().filter((p) => p.spec?.nodeName === arg);
+			title = "containerd";
+			sub = `container runtime on ${arg}`;
+			what = "Pulls images and runs containers when the kubelet asks. An image pulled once stays on the node, so the next pod that uses it starts without a pull.";
+			rows = [
+				row("Images", cached.length ? esc(cached.join(", ")) : dim("none")),
+				row("Starting", pulling.length ? esc(pulling.map((p) => p.metadata?.name ?? "").join(", ")) : dim("nothing")),
+				row("Containers", String(pods.filter((p) => p.status?.containerStatuses?.[0]?.state?.running).length)),
+			];
+			break;
+		}
+		case "cni0": {
+			const pods = sim.podsOnNode(arg).filter((p) => p.status?.podIP);
+			title = "cni0";
+			sub = `Linux bridge on ${arg}`;
+			what = "A bridge the CNI plugin made on this node. Each pod's veth plugs into it and gets an IP from the node's podCIDR; its uplink joins the pod network.";
+			rows = [
+				row("podCIDR", esc(podCidrOf(arg))),
+				row("IPs in use", `${pods.length}/254`),
+				row("veths", pods.length ? pods.map((p) => `${esc(p.status!.podIP!)} ${dim(esc(p.metadata?.name ?? ""))}`).join("<br>") : dim("none")),
+			];
+			break;
+		}
+		case "node": {
+			const node = sim.nodes.get(arg);
+			const cordoned = sim.isCordoned(arg);
+			const ready = nodeReady(arg);
+			const taints = [cordoned ? "node.kubernetes.io/unschedulable:NoSchedule" : "", !ready ? "node.kubernetes.io/not-ready" : ""].filter(Boolean);
+			const conds = (node?.status?.conditions ?? []).map((c) => `${esc(c.type)}=${esc(c.status)}${c.reason ? ` ${dim(esc(c.reason))}` : ""}`);
+			title = `node/${arg}`;
+			sub = sim.isPowered(arg) ? "a machine in the cluster" : "a machine in the cluster · no power";
+			what = "A machine running a kubelet, kube-proxy and containerd. kube-scheduler places pods on it; its podCIDR gives them IPs. If its kubelet stops reporting, the node controller marks it NotReady and later evicts its pods.";
+			rows = [
+				row("Status", `${ready ? `<b class="st-up">Ready</b>` : `<b class="st-fault">NotReady</b>`}${cordoned ? ",SchedulingDisabled" : ""}`),
+				row("InternalIP", esc(nodeIpOf(arg))),
+				row("PodCIDR", esc(podCidrOf(arg))),
+				row("Pods", String(sim.podsOnNode(arg).length)),
+				row("Taints", taints.length ? esc(taints.join(", ")) : dim("none")),
+				row("Conditions", conds.length ? conds.join("<br>") : dim("—")),
+			];
+			if (!sim.isPowered(arg) && !sim.isLost(arg)) notes = ["off, but nobody has noticed yet: it still counts as Ready"];
+			events = sim.events
+				.filter((e) => e.object === arg)
+				.slice(0, 5)
+				.map((e) => `<li class="${e.type === "Warning" ? "warnev" : ""}"><span class="evr">${esc(e.reason)}</span>${esc(e.message)}</li>`)
+				.join("");
+			break;
+		}
+		case "registry": {
+			const inUse = new Set([...sim.pods.values()].map((p) => p.spec?.containers?.[0]?.image));
+			title = "container registry";
+			sub = "outside the cluster";
+			what = "Stores container images. Kubernetes doesn't run one: each node's containerd pulls the images its pods need from here, then keeps a copy.";
+			rows = [
+				row("Images", [...WEB_VERSIONS, "go-api:2.4"].map((im) => `${esc(im)}${inUse.has(im) ? ` ${dim("· in use")}` : ""}`).join("<br>")),
+				row("Pulls", pullingPods().length ? `${pullingPods().length} in progress` : dim("none in progress")),
+			];
+			break;
+		}
+		case "client": {
+			const target = sim.ingressNode();
+			const np = nodePort();
+			const rate = sim.successRate();
+			title = "client";
+			sub = "outside the cluster";
+			what = "Something outside the cluster sending HTTP requests. It can only reach a NodePort on a node's IP; from there kube-proxy's rules take each request to a ready web pod.";
+			rows = [
+				row("Calls", target && np ? esc(`GET http://${nodeIpOf(target)}:${np}/`) + ` ${dim(esc(target))}` : dim("no NodePort to call")),
+				row("Rate", sim.rps > 0 ? `${sim.rps} req/s` : dim("idle")),
+				row("2xx", rate === undefined ? dim("—") : `${Math.floor(rate * 100)}% ${dim("· last 10s")}`),
+				row("Latency", sim.rps > 0 ? `${Math.round(sim.avgLatency())} ms avg` : dim("—")),
+			];
+			break;
+		}
+	}
+	return `
+	<div class="carthd">
+		<span class="carttag">${esc(title)}</span>
+		<span class="cartsub">${esc(sub)}</span>
+	</div>
+	<p class="cwhat">${what}</p>
+	<div class="cart">
+		<div class="cscreen"><div class="kv">${rows.join("")}</div></div>
+		<div class="cartnote">
+			<span class="cnhd">how it is wired <span class="cnhint">· point at a line to see its cable</span></span>
+			<div class="deps">${wiresHtml(compWires(id), notes)}</div>
+		</div>
+		${events ? `<div class="cscreen"><div class="evhd first">Events</div><ul class="evs">${events}</ul></div>` : ""}
+	</div>`;
+}
+
 function inspectorHtml(): string {
+	return selComp ? compInspectorHtml(selComp) : podInspectorHtml();
+}
+
+function podInspectorHtml(): string {
 	const podName = selPod!;
 	const pod = sim.pods.get(podName);
 	if (!pod) {
@@ -1073,24 +1476,10 @@ function inspectorHtml(): string {
 		.slice(0, 5)
 		.map((e) => `<li class="${e.type === "Warning" ? "warnev" : ""}"><span class="evr">${esc(e.reason)}</span>${esc(e.message)}</li>`)
 		.join("");
-	// each line names cables in the room: pointing at one lights only those
-	const dep = (id: string, text: string) =>
-		`<span class="dep ${id} ${depHover === id ? "hi" : ""}" data-dep="${id}"><i></i>${text}</span>`;
-	const deps = [
-		nodeName ? dep("net", `veth → cni0 on ${esc(nodeName)}`) : `<span class="dep off"><i></i>no node yet · no network</span>`,
-		svc
-			? dep("svc", `${esc(svc)} → this endpoint, by kube-proxy's rules`)
-			: `<span class="dep off"><i></i>no Service sends traffic here</span>`,
-		!nodeName
-			? ""
-			: podName.startsWith("web")
-				? dep("ew", "calls api-svc over the pod network")
-				: podName.startsWith("api")
-					? dep("ew", "called by web pods through api-svc")
-					: "",
-		nodeName ? dep("mg", `kubelet on ${esc(nodeName)} reports its status`) : "",
-		nodeName ? dep("stor", `image ${esc(image ?? "")} from the container registry`) : "",
-	].join("");
+	const deps = wiresHtml(podWires(podName), [
+		!nodeName ? "no node yet · no network" : "",
+		!svc ? "no Service sends traffic here" : "",
+	]);
 	const chain = app && rs ? `Deployment/${esc(app)}<br>└ ${esc(rs.kind)}/${esc(rs.name)}<br>&nbsp;&nbsp;└ Pod/${esc(podName)}` : `Pod/${esc(podName)}`;
 	return `
 	<div class="carthd">
@@ -1911,6 +2300,7 @@ function drawCables(): void {
 	}
 	const frag: string[] = [trayHtml(g)];
 	const seen = new Map<string, number>();
+	const lighting = litSet();
 	for (const l of leads()) {
 		const a = portOf(l.from);
 		const b = portOf(l.to);
@@ -1924,11 +2314,11 @@ function drawCables(): void {
 		else if (a.box === b.box) pts = faceRoute(a, b, (tier - 1.5) * 4.5);
 		else pts = [onFace(a.box.face, a.lu, a.lv), onFace(b.box.face, b.lu, b.lv)];
 		const d = dressed(pts.map(P), 7);
-		const lit = selPod ? litFor(l.key) : false;
+		const lit = lighting.has(l.key);
 		frag.push(`<path class="lead ${l.kind} ${lit ? "lit" : ""}" data-lead="${l.key}" d="${d}"/>`);
 	}
-	svg.classList.toggle("focus", selPod !== null);
-	svg.classList.toggle("solo", selPod !== null && depHover !== null);
+	svg.classList.toggle("focus", inspecting());
+	svg.classList.toggle("solo", inspecting() && depHover !== null);
 	const html = frag.join("");
 	const key = `${g.sceneW}x${g.sceneH}|${html}`;
 	if (key === lastCables) return;
@@ -1971,44 +2361,11 @@ function fitRoom(animate = true): void {
 	camera.frame(room.fit, { pad: 18, max: 1, animate });
 }
 
-/**
- * The cables behind each "how it is wired" line of the inspector. Calls
- * between web and api go out of one pod's veth, across the pod network only
- * when the other pod is on another node, and into the other pod's veth.
- */
-function depLeads(podName: string): Record<string, string[]> {
-	const node = sim.pods.get(podName)?.spec?.nodeName;
-	if (!node) return {};
-	const peer = podName.startsWith("web") ? "api" : podName.startsWith("api") ? "web" : "";
-	const ew = new Set<string>([`net:${podName}`]);
-	for (const p of sim.pods.values()) {
-		const name = p.metadata?.name;
-		const at = p.spec?.nodeName;
-		if (!peer || !name?.startsWith(`${peer}-`) || !at) continue;
-		ew.add(`net:${name}`);
-		if (at !== node) {
-			ew.add(`fab:${node}`);
-			ew.add(`fab:${at}`);
-		}
-	}
-	return {
-		net: [`net:${podName}`],
-		svc: [`svc:${node}`, ...(podName.startsWith("web") ? ["ext"] : [])],
-		ew: [...ew],
-		mg: [`watch:kl:${node}`],
-		stor: [`pull:${node}`],
-	};
-}
-
-/** The cables the inspected pod depends on, and nothing else; or one line's cables, while it is pointed at. */
-function litFor(key: string): boolean {
-	if (!selPod) return false;
-	const node = sim.pods.get(selPod)?.spec?.nodeName;
-	if (!node) return false;
-	if (depHover) return (depLeads(selPod)[depHover] ?? []).includes(key);
-	if (key === `net:${selPod}` || key === `fab:${node}` || key === `svc:${node}`) return true;
-	if (key === `watch:kl:${node}` || key === `pull:${node}`) return true;
-	return key === "ext" && selPod.startsWith("web");
+/** The cables lit for what is inspected: all its wiring lines, or the one pointed at. */
+function litSet(): Set<string> {
+	const wires = selPod ? podWires(selPod) : selComp ? compWires(selComp) : [];
+	const pick = depHover ? wires.filter((w) => w.id === depHover) : wires.filter((w) => !w.quiet);
+	return new Set(pick.flatMap((w) => w.keys));
 }
 
 // ==========================================================================
@@ -2204,20 +2561,23 @@ function focusRack(key: string, animate: boolean): void {
 }
 
 /**
- * Bring an inspected pod into the part of the room the inspector leaves
- * uncovered: left of it on a desk, above it on a phone. Its cabinet's front
- * at reading size, its own row in the middle.
+ * Bring what is inspected (a pod, a unit, a plate) into the part of the room
+ * the inspector leaves uncovered: left of it on a desk, above it on a phone.
+ * Its cabinet's front at reading size, the thing itself in the middle.
  */
-function framePod(podName: string, animate = true): void {
-	const s = slotOf(podName);
-	const box = s ? boxes.get(s.node) : undefined;
-	const port = s ? portOf(`nic-${s.node}-${s.slot}`) : null;
-	if (!camera || !box || !port) return;
+const podSelector = (podName: string): string => `#dcrow [data-sel="${CSS.escape(podName)}"]`;
+
+function frameSel(selector: string, animate = true): void {
+	const el = document.querySelector<HTMLElement>(selector);
+	const key = el?.closest<HTMLElement>("[data-box]")?.dataset.box;
+	const box = key ? boxes.get(key) : undefined;
+	const at = el && box ? localPos(el, box.front) : null;
+	if (!camera || !box || !at) return;
 	const { w: aw, h: ah } = camera.area();
 	const f = box.face;
 	const front = rectOf([onFace(f, 0, 0), onFace(f, box.w, 0), onFace(f, 0, box.h), onFace(f, box.w, box.h)].map(P));
 	const z = Math.max(0.75, Math.min(1.1, (aw - 40) / (front.x1 - front.x0)));
-	const row = P(onFace(f, port.lu, port.lv));
+	const row = P(onFace(f, at.x, at.y));
 	camera.auto = false;
 	camera.userAt = Date.now();
 	camera.animateTo(aw / 2 - ((front.x0 + front.x1) / 2) * z, ah / 2 - row.y * z, z, animate ? 420 : 0);
@@ -2292,9 +2652,11 @@ function render(): void {
 		$("jump").innerHTML = jh;
 		lastJumpHtml = jh;
 	}
-	if (selPod) {
+	if (inspecting()) {
 		$("cart").innerHTML = inspectorHtml();
-		syncTerminal();
+		// a shell is a pod's; a component has none here
+		$("term").hidden = !selPod;
+		if (selPod) syncTerminal();
 	}
 	syncModals();
 	requestAnimationFrame(() => relayout(roomChanged));
@@ -2340,7 +2702,7 @@ function patchRoom(next: string[]): boolean {
 }
 
 function syncModals(): void {
-	const podOpen = !!selPod;
+	const podOpen = inspecting();
 	$("cartModal").hidden = !podOpen;
 	$("infoModal").hidden = !infoOpen;
 	$("aboutModal").hidden = !aboutOpen;
@@ -2608,6 +2970,7 @@ function handleAction(act: string): void {
 		case "rps": sim.setRps(Math.max(0, sim.rps + Number(a))); break;
 		case "close-modals":
 			selPod = null;
+			selComp = null;
 			depHover = null;
 			infoOpen = false;
 			aboutOpen = false;
@@ -2665,16 +3028,23 @@ function initRoom(simulator: Sim): void {
 		}
 		// clicking a pod (in a rack, or a row of get pods) opens the inspector on it
 		const pod = target.closest<HTMLElement>("[data-sel]");
-		if (pod?.dataset.sel) {
-			selPod = selPod === pod.dataset.sel ? null : pod.dataset.sel;
+		const comp = pod ? null : target.closest<HTMLElement>("[data-comp]");
+		if (pod?.dataset.sel || comp?.dataset.comp) {
+			if (pod?.dataset.sel) {
+				selPod = selPod === pod.dataset.sel ? null : pod.dataset.sel;
+				selComp = null;
+			} else {
+				selComp = selComp === comp!.dataset.comp ? null : comp!.dataset.comp!;
+				selPod = null;
+			}
 			infoOpen = false;
 			aboutOpen = false;
 			depHover = null;
 			// the inspector lives in the room: from the phone's kubectl tab, go there
-			if (selPod && view === "board") setView("room");
+			if (inspecting() && view === "board") setView("room");
 			render();
-			const opened = selPod;
-			if (opened) requestAnimationFrame(() => requestAnimationFrame(() => framePod(opened)));
+			const opened = selPod ? podSelector(selPod) : selComp ? `[data-comp="${CSS.escape(selComp)}"]` : null;
+			if (opened) requestAnimationFrame(() => requestAnimationFrame(() => frameSel(opened)));
 		}
 	});
 	// the inspector sits inside the room's viewport: its scrolling is its own, not the camera's
@@ -2702,6 +3072,7 @@ function initRoom(simulator: Sim): void {
 		infoOpen = !infoOpen;
 		aboutOpen = false;
 		selPod = null;
+		selComp = null;
 		render();
 	});
 	$("startbtn").addEventListener("click", () => {
@@ -2709,16 +3080,18 @@ function initRoom(simulator: Sim): void {
 		infoOpen = false;
 		aboutOpen = false;
 		selPod = null;
+		selComp = null;
 		render();
 	});
 	$("aboutbtn").addEventListener("click", () => {
 		aboutOpen = !aboutOpen;
 		infoOpen = false;
 		selPod = null;
+		selComp = null;
 		render();
 	});
 	document.addEventListener("keydown", (e) => {
-		if (e.key === "Escape" && (selPod || infoOpen || aboutOpen || startOpen)) {
+		if (e.key === "Escape" && (inspecting() || infoOpen || aboutOpen || startOpen)) {
 			handleAction("close-modals");
 			return;
 		}

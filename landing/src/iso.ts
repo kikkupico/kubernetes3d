@@ -243,6 +243,7 @@ export class Camera {
 		let start: { x: number; y: number; cx: number; cy: number; dist: number; zoom: number } | null = null;
 		let moved = false;
 		let suppress = false;
+		let slop = 5;
 
 		const mid = () => {
 			const a = [...pts.values()];
@@ -261,6 +262,8 @@ export class Camera {
 			pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
 			if (pts.size > 2) return;
 			moved = pts.size === 2;
+			// a fingertip wanders further than a mouse during a tap; past this it is a drag
+			slop = e.pointerType === "mouse" ? 5 : 12;
 			this.stop();
 			begin();
 		});
@@ -268,7 +271,7 @@ export class Camera {
 			if (!pts.has(e.pointerId) || !start) return;
 			pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
 			const m = mid();
-			if (!moved && Math.hypot(m.x - start.x, m.y - start.y) < 5) return;
+			if (!moved && Math.hypot(m.x - start.x, m.y - start.y) < slop) return;
 			if (!moved || !vp.hasPointerCapture(e.pointerId)) {
 				moved = true;
 				vp.classList.add("panning");

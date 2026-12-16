@@ -668,6 +668,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 
 /* ---------- the terminal: kubectl exec, kept out of the re-render ---------- */
 .term{display:flex;flex-direction:column;gap:8px;}
+.term[hidden]{display:none;}
 .termhd{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
 .termhd .cnhd{margin:0;}
 .termquick{display:flex;gap:6px;flex-wrap:wrap;}
@@ -1259,3 +1260,16 @@ body[data-theme="day"] .dep.hi{background:rgba(0,0,0,.06);}
 /* one wiring line pointed at: its cables stand out, everything else steps back */
 .rowcab.solo .lead{opacity:.07;}
 .rowcab.solo .lead.lit{opacity:1;stroke-width:3.4;}
+
+/* ---------- inspecting components ---------- */
+/* everything that can be inspected says so under a mouse */
+[data-comp]{cursor:pointer;}
+.srv[data-sel]:hover:not(.sel),.srv[data-comp]:hover:not(.sel){box-shadow:inset 0 0 0 1.5px rgba(232,105,42,.55);}
+.rkhead[data-comp]:hover:not(.sel) .rknm,.wpfront[data-comp]:hover:not(.sel) .rknm{text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:4px;}
+.rkhead.sel .rknm,.wpfront.sel .rknm{text-decoration:underline 2px;text-decoration-color:var(--accent);text-underline-offset:4px;}
+.tor.bridge[data-comp]:hover:not(.sel),.tor.bridge.sel{box-shadow:inset 0 0 0 1.5px var(--accent);}
+.cwhat{margin:0;font-size:13.5px;line-height:1.55;color:var(--ink-dim);text-wrap:pretty;}
+.dep.fab i{background:var(--ok);height:3px;}
+.dep.ext i{background:#d6d1c7;}
+.dep.etcd i{background:var(--steel);}
+body[data-theme="day"] .dep.ext i{background:#3a3732;}
