@@ -294,7 +294,18 @@ let markTimer = 0;
 /** Pods deleted from the inspector or by kubectl drain: that deletion was the person's, not a controller's. */
 const deletedByHand = new Set<string>();
 
+/** What each component did last, kept for the inspector after its ring has gone. */
+const lastActs = new Map<string, { text: string; at: number }>();
+
+function lastActText(who: string): string | undefined {
+	const a = lastActs.get(who);
+	if (!a) return undefined;
+	const s = Math.round((Date.now() - a.at) / 1000);
+	return `${a.text} · ${s < 2 ? "just now" : `${s}s ago`}`;
+}
+
 function act(who: string, text: string, now: number): void {
+	lastActs.set(who, { text, at: now });
 	const was = acts.get(who);
 	const n = was && was.until > now ? was.n + 1 : 1;
 	acts.set(who, { text, until: now + MARK_MS, n });
@@ -352,6 +363,10 @@ function noteChanges(): void {
 		markTimer = window.setTimeout(scheduleRender, next - now + 30);
 	}
 }
+
+/** Containers running on a node: each has a liveness and a readiness probe the kubelet runs. */
+const runningContainers = (nodeName: string): number =>
+	sim.podsOnNode(nodeName).filter((p) => p.status?.containerStatuses?.[0]?.state?.running).length;
 
 /** Pods whose image is still being pulled: containerd reading from the registry. */
 const pullingPods = (): V1Pod[] =>
@@ -788,7 +803,6 @@ function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: bo
 
 function nodeComponentsHtml(nodeName: string, powered: boolean, cordoned: boolean): string {
 	const pods = sim.podsOnNode(nodeName);
-	const running = pods.filter((p) => sim.podUiState(p) === "ready").length;
 	const crash = pods.filter((p) => sim.podUiState(p) === "crashloop").length;
 	const svcs = [...sim.services.keys()];
 	const targets = svcs.reduce((n, s) => n + sim.endpointsOf(s).filter((e) => e.ready).length, 0);
@@ -805,7 +819,7 @@ function nodeComponentsHtml(nodeName: string, powered: boolean, cordoned: boolea
 			: powered && apiTrouble()
 			? `${pods.length} pods · ${apiTrouble()}`
 			: powered
-			? `${pods.length} pods · ${running * 2} probes${crash > 0 ? ` · ${crash} in back-off` : ""}${cordoned ? " · SchedulingDisabled" : ""}`
+			? `${pods.length} pods · ${runningContainers(nodeName) * 2} probes${crash > 0 ? ` · ${crash} in back-off` : ""}${cordoned ? " · SchedulingDisabled" : ""}`
 			: "no power",
 		ports: `<i class="mgport" id="kl-mg-${esc(nodeName)}" title="watches kube-apiserver"></i>`,
 	});
@@ -1187,7 +1201,8 @@ function compWires(id: string): Wire[] {
 /**
  * The inspector for anything that is not a pod: what it is for, its live
  * state as the cluster has it, and how it is wired. Every value is read from
- * the simulated cluster; nothing here is made up for the page.
+ * the simulated cluster, or derived from it the way Kubernetes would (a
+ * node's taints from its Ready condition).
  */
 function compInspectorHtml(id: string): string {
 	const [kind, arg] = splitComp(id);
@@ -1236,7 +1251,7 @@ function compInspectorHtml(id: string): string {
 				row("State", state("scheduler")),
 				row("Pending pods", pending.length ? esc(pending.join(", ")) : dim("none")),
 				row("Schedulable", fits.length ? esc(fits.join(", ")) : `<span class="warnt">no node fits</span>`),
-				row("Last binding", actText("scheduler") ? esc(actText("scheduler")!) : dim("—")),
+				row("Last binding", lastActText("scheduler") ? esc(lastActText("scheduler")!) : dim("—")),
 			];
 			break;
 		}
@@ -1256,7 +1271,7 @@ function compInspectorHtml(id: string): string {
 			}
 			const notReady = nodes.filter((n) => !nodeReady(n));
 			rows.push(row("Nodes", notReady.length ? `<span class="warnt">${esc(notReady.join(", "))} NotReady</span>` : "all Ready"));
-			rows.push(row("Last change", actText("controllers") ? esc(actText("controllers")!) : dim("—")));
+			rows.push(row("Last change", lastActText("controllers") ? esc(lastActText("controllers")!) : dim("—")));
 			break;
 		}
 		case "dns":
@@ -1275,7 +1290,7 @@ function compInspectorHtml(id: string): string {
 		case "podnet":
 			title = "pod network";
 			sub = "the CNI plugin's network";
-			what = "Gives each node a podCIDR, so every pod gets its own IP, and routes those IPs between nodes. Any pod can reach any other pod directly, on whatever node it is.";
+			what = "Each node has a podCIDR, handed out by kube-controller-manager; the CNI plugin gives each pod an IP from its node's range and routes those IPs between nodes. Any pod can reach any other pod directly, on whatever node it is.";
 			rows = nodes.map((n) => row(esc(n), `${esc(podCidrOf(n))} ${dim(`via ${esc(nodeIpOf(n))}`)}`));
 			break;
 		case "svc": {
@@ -1301,6 +1316,7 @@ function compInspectorHtml(id: string): string {
 			const pods = sim.podsOnNode(arg);
 			const running = pods.filter((p) => sim.podUiState(p) === "ready").length;
 			const crash = pods.filter((p) => sim.podUiState(p) === "crashloop").length;
+			const containers = runningContainers(arg);
 			title = "kubelet";
 			sub = `node agent on ${arg}`;
 			what = "Watches kube-apiserver for pods bound to its node, asks containerd to run them, runs their liveness and readiness probes, and reports their status back.";
@@ -1308,8 +1324,8 @@ function compInspectorHtml(id: string): string {
 				row("Node", esc(arg)),
 				row("State", sim.isPowered(arg) ? (apiTrouble() ? `<span class="warnt">${esc(apiTrouble())}</span>` : `<b class="st-up">Running</b>`) : `<b class="st-fault">no power</b>`),
 				row("Pods", `${pods.length} ${dim(`· ${running} ready${crash ? ` · ${crash} in CrashLoopBackOff` : ""}`)}`),
-				row("Probes", `${running * 2} ${dim("· liveness and readiness on each ready pod")}`),
-				row("Last change", actText(`kubelet:${arg}`) ? esc(actText(`kubelet:${arg}`)!) : dim("—")),
+				row("Probes", `${containers * 2} ${dim("· liveness and readiness on each running container")}`),
+				row("Last change", lastActText(`kubelet:${arg}`) ? esc(lastActText(`kubelet:${arg}`)!) : dim("—")),
 			];
 			break;
 		}
@@ -1324,7 +1340,7 @@ function compInspectorHtml(id: string): string {
 				const ready = sim.endpointsOf(name).filter((e) => e.ready).map((e) => `${e.ip}:${p?.targetPort ?? ""}`);
 				const to = ready.length ? esc(ready.join(", ")) : `<span class="warnt">no ready endpoint: REJECT</span>`;
 				rows.push(row(esc(name), `${esc(String(sv.spec?.clusterIP ?? ""))}:${p?.port ?? ""} → ${to}`));
-				if (p?.nodePort) rows.push(row("", `${dim(`:${p.nodePort} on this node →`)} ${esc(String(sv.spec?.clusterIP ?? ""))}:${p.port}`));
+				if (p?.nodePort) rows.push(row("", `${dim(`:${p.nodePort} on this node →`)} the same endpoints`));
 			}
 			if (sim.stateOf("proxy") === "off") notes = ["stopped: the rules it already wrote stay, but stop following changes"];
 			break;
@@ -1359,7 +1375,14 @@ function compInspectorHtml(id: string): string {
 			const node = sim.nodes.get(arg);
 			const cordoned = sim.isCordoned(arg);
 			const ready = nodeReady(arg);
-			const taints = [cordoned ? "node.kubernetes.io/unschedulable:NoSchedule" : "", !ready ? "node.kubernetes.io/not-ready" : ""].filter(Boolean);
+			// the taints the node lifecycle controller would set, from the Ready condition (and cordon's)
+			const readyStatus = node?.status?.conditions?.find((c) => c.type === "Ready")?.status;
+			const derived =
+				readyStatus === "Unknown" ? "node.kubernetes.io/unreachable" : readyStatus === "False" ? "node.kubernetes.io/not-ready" : "";
+			const taints = [
+				...(cordoned ? ["node.kubernetes.io/unschedulable:NoSchedule"] : []),
+				...(derived ? [`${derived}:NoSchedule`, `${derived}:NoExecute`] : []),
+			];
 			const conds = (node?.status?.conditions ?? []).map((c) => `${esc(c.type)}=${esc(c.status)}${c.reason ? ` ${dim(esc(c.reason))}` : ""}`);
 			title = `node/${arg}`;
 			sub = sim.isPowered(arg) ? "a machine in the cluster" : "a machine in the cluster · no power";
@@ -1369,7 +1392,7 @@ function compInspectorHtml(id: string): string {
 				row("InternalIP", esc(nodeIpOf(arg))),
 				row("PodCIDR", esc(podCidrOf(arg))),
 				row("Pods", String(sim.podsOnNode(arg).length)),
-				row("Taints", taints.length ? esc(taints.join(", ")) : dim("none")),
+				row("Taints", taints.length ? taints.map(esc).join("<br>") : dim("none")),
 				row("Conditions", conds.length ? conds.join("<br>") : dim("—")),
 			];
 			if (!sim.isPowered(arg) && !sim.isLost(arg)) notes = ["off, but nobody has noticed yet: it still counts as Ready"];
@@ -3028,7 +3051,9 @@ function initRoom(simulator: Sim): void {
 		}
 		// clicking a pod (in a rack, or a row of get pods) opens the inspector on it
 		const pod = target.closest<HTMLElement>("[data-sel]");
-		const comp = pod ? null : target.closest<HTMLElement>("[data-comp]");
+		// a switch (and its label) sits inside an inspectable unit: using it is not asking about the unit
+		const onControl = !!target.closest("button, input, label, .unitsw, .powersw, .amb-switch");
+		const comp = pod || onControl ? null : target.closest<HTMLElement>("[data-comp]");
 		if (pod?.dataset.sel || comp?.dataset.comp) {
 			if (pod?.dataset.sel) {
 				selPod = selPod === pod.dataset.sel ? null : pod.dataset.sel;
