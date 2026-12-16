@@ -1636,10 +1636,15 @@ function drawFloor(g: RoomGeom, feet: V3[][]): void {
 	};
 	const shadows = feet
 		.map((ft) => {
-			const grow = 10;
+			// soft edges from stacked rings, not a blur filter: a filter this size
+			// is very slow to paint on a phone
 			const c = ft.reduce((a, p) => ({ x: a.x + p.x / 4, z: a.z + p.z / 4 }), { x: 0, z: 0 });
-			const out = ft.map((p) => fl(p.x + Math.sign(p.x - c.x) * grow, p.z + Math.sign(p.z - c.z) * grow));
-			return `<polygon class="iso-shadow" points="${poly(out)}"/>`;
+			return [16, 10, 4]
+				.map((grow) => {
+					const out = ft.map((p) => fl(p.x + Math.sign(p.x - c.x) * grow, p.z + Math.sign(p.z - c.z) * grow));
+					return `<polygon class="iso-shadow" points="${poly(out)}"/>`;
+				})
+				.join("");
 		})
 		.join("");
 
@@ -1649,14 +1654,13 @@ function drawFloor(g: RoomGeom, feet: V3[][]): void {
 			<linearGradient id="isoWallFade" x1="0" y1="1" x2="0" y2="0">
 				<stop offset="0" class="wall-stop-a"/><stop offset="1" class="wall-stop-b"/>
 			</linearGradient>
-			<filter id="isoSoft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="9"/></filter>
 		</defs>
 		<polygon class="iso-wall l" points="${poly(leftWall)}"/>
 		<polygon class="iso-wall b" points="${poly(backWall)}"/>
 		${edges.map(([a, b, c]) => `<polygon class="iso-lip ${c}" points="${lip(a, b)}"/>`).join("")}
 		<polygon class="iso-slab" points="${poly(L)}"/>
 		<path class="iso-grid" clip-path="url(#isoFloorClip)" d="${grid.join(" ")}"/>
-		<g filter="url(#isoSoft)">${shadows}</g>
+		<g class="iso-shadows">${shadows}</g>
 		<polygon class="iso-cluster-zone" points="${poly(cl)}"/>
 		${label("cluster", "accent", 26, zc + 26)}
 		${label("outside the cluster", "mute", 26, zc - 54)}`;
@@ -2125,7 +2129,8 @@ function scheduleRender(): void {
 	const wait = Math.max(0, 90 - (Date.now() - lastRender));
 	const go = () => {
 		// wait out a press, but not a finger that never lifts
-		if (Date.now() - pressedAt < 600) {
+		// and a camera that is still moving: a repaint mid-pan stalls a phone
+		if (Date.now() - pressedAt < 600 || Date.now() < (camera?.busyUntil ?? 0)) {
 			window.setTimeout(go, 40);
 			return;
 		}

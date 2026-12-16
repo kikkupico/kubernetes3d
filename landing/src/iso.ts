@@ -93,10 +93,13 @@ export const ZOOM_MIN = 0.08;
 export const ZOOM_MAX = 2;
 
 /**
- * Text stays sharp because the stage is only a compositor layer while it is
- * moving. A layer is rasterised once and then scaled as a bitmap, which is what
- * blurred the room on zoom; once the camera settles the hint is dropped and the
- * browser paints the room again at the scale it is actually shown at.
+ * The stage is always its own compositor layer, so a pan only slides a
+ * picture the GPU already holds: nothing is painted again. A layer keeps the
+ * scale it was painted at, though, so after a zoom settles the layer is
+ * dropped for two frames and made again, and the room is painted once at the
+ * scale it is now shown at. Pans never repaint, zooms repaint once at the end.
+ * (Making and dropping the layer on every move was what made phones stall and
+ * show a blank room: each switch repaints the whole room.)
  */
 export class Camera {
 	x = 0;
@@ -106,6 +109,10 @@ export class Camera {
 	auto = true;
 	private raf = 0;
 	private settle = 0;
+	/** The zoom the layer was last painted at. */
+	private paintedZoom = 1;
+	/** Until when the camera counts as moving: work that repaints the room waits for it. */
+	busyUntil = 0;
 
 	private readonly vp: HTMLElement;
 	private readonly stage: HTMLElement;
@@ -120,9 +127,16 @@ export class Camera {
 	}
 
 	private moving(): void {
-		this.stage.classList.add("moving");
+		this.busyUntil = Date.now() + 220;
 		window.clearTimeout(this.settle);
-		this.settle = window.setTimeout(() => this.stage.classList.remove("moving"), 180);
+		this.settle = window.setTimeout(() => this.repaintIfZoomed(), 220);
+	}
+
+	private repaintIfZoomed(): void {
+		if (Math.abs(this.zoom - this.paintedZoom) < 1e-4) return;
+		this.paintedZoom = this.zoom;
+		this.stage.classList.add("repaint");
+		requestAnimationFrame(() => requestAnimationFrame(() => this.stage.classList.remove("repaint")));
 	}
 
 	apply(): void {
