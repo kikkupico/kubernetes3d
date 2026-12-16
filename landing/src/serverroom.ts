@@ -2591,3 +2591,21 @@ else {
 	startOpen = true;
 	render();
 }
+
+/**
+ * Lift the loader once the page is styled, its fonts are in (or have had a
+ * moment to arrive) and the room has been laid out at least once.
+ */
+function reveal(): void {
+	const fonts = document.fonts ? document.fonts.ready : Promise.resolve();
+	const late = new Promise((r) => window.setTimeout(r, 2500));
+	void Promise.race([fonts, late]).then(() =>
+		requestAnimationFrame(() =>
+			requestAnimationFrame(() => {
+				document.documentElement.classList.add("ready");
+				window.setTimeout(() => document.querySelector(".k3d-loader")?.remove(), 400);
+			}),
+		),
+	);
+}
+reveal();

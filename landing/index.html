@@ -14,8 +14,30 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+    <!-- Until the styles and fonts are in, show only the mark, pulsing, on the
+         room's own background: no unstyled page flashes by. -->
+    <style>
+      html:not(.ready){background:#131210;}
+      html.day:not(.ready){background:#ddd9d0;}
+      html:not(.ready) body>:not(.k3d-loader){visibility:hidden;}
+      .k3d-loader{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;
+        background:#131210;transition:opacity .35s ease;}
+      html.day .k3d-loader{background:#ddd9d0;}
+      html.ready .k3d-loader{opacity:0;pointer-events:none;}
+      .k3d-loader img{width:64px;height:auto;animation:k3d-pulse 1.3s ease-in-out infinite;}
+      html.day .k3d-loader img{filter:invert(1);}
+      @keyframes k3d-pulse{0%,100%{opacity:.3;transform:scale(.9);}50%{opacity:1;transform:scale(1);}}
+      @media (prefers-reduced-motion:reduce){.k3d-loader img{animation:none;opacity:.8;}}
+    </style>
+    <script>
+      try {
+        var t = new URLSearchParams(location.search).get("theme") || localStorage.getItem("k3d-theme");
+        if (t === "day") document.documentElement.classList.add("day");
+      } catch (e) {}
+    </script>
   </head>
   <body class="hall" data-view="room" data-theme="night">
+    <div class="k3d-loader" role="status" aria-label="loading"><img src="/logo-cube.png" alt="" /></div>
     <div id="app">
       <header class="apphead">
         <div class="brand">
