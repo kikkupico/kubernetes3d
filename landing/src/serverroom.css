@@ -53,10 +53,6 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
 .room{display:flex;gap:20px;flex:1 1 auto;min-height:320px;}
 .floor{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;}
 
-/* a rack has a real minimum height (ten 1U bays plus its switch and pdu);
-   below that the row scrolls vertically instead of crushing the hardware */
-.hallscroll{flex:1;min-height:0;overflow-x:auto;overflow-y:auto;}
-.floorplate{position:relative;width:max-content;min-width:100%;min-height:100%;display:flex;flex-direction:column;}
 .booting{padding:70px 0;text-align:center;font-family:var(--mono);
   font-size:12px;letter-spacing:.14em;color:var(--ink-dim);}
 
@@ -68,87 +64,108 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
    rest. It stays mostly text: a marker checklist and underlined words to
    press, not the room's own beveled hardware.
    ========================================================================== */
+/* the board's own palette: a graphite board under the night lights, a cream
+   one by day — same marker-and-underline affordances either way */
+.wallboard{
+  --wb-bg-a:#25221e; --wb-bg-b:#1e1c19;
+  --wb-ink:#f1ede5; --wb-ink2:#e2ddd3; --wb-ink3:#c9c4b9; --wb-mute:#9a9489; --wb-faint:#6f6a61;
+  --wb-line:#3e3a34; --wb-title:#d9a356; --wb-accent:#f08a4f; --wb-err:#f0907a; --wb-warn:#e6ad55; --wb-ok:#7cc590;
+  --wb-off:#5d5850; --wb-off-line:#3a3631; --wb-screw:#4a463f; --wb-screw-hi:rgba(255,255,255,.08);
+  --wb-hover:rgba(255,255,255,.05); --wb-wash:rgba(255,255,255,.05); --wb-raised:rgba(255,255,255,.08);
+  --wb-card:rgba(255,255,255,.03); --wb-card-hover:rgba(255,255,255,.07);
+  --wb-edge:inset 0 0 0 1px rgba(255,255,255,.07), inset 0 1px 0 rgba(255,255,255,.06);
+}
+body[data-theme="day"] .wallboard{
+  --wb-bg-a:#ece7da; --wb-bg-b:#dfd9c9;
+  --wb-ink:#1d1b15; --wb-ink2:#26241f; --wb-ink3:#3d3a2f; --wb-mute:#6f6957; --wb-faint:#948d76;
+  --wb-line:#c3bca9; --wb-title:#8a6a2c; --wb-accent:#b84a17; --wb-err:#b8391f; --wb-warn:#a0620b; --wb-ok:#2f7a45;
+  --wb-off:#b3ad9b; --wb-off-line:#d5cfbe; --wb-screw:#b7b0a0; --wb-screw-hi:rgba(255,255,255,.5);
+  --wb-hover:rgba(0,0,0,.05); --wb-wash:rgba(0,0,0,.045); --wb-raised:rgba(255,255,255,.55);
+  --wb-card:rgba(255,255,255,.4); --wb-card-hover:rgba(255,255,255,.7);
+  --wb-edge:inset 0 0 0 1px rgba(255,255,255,.55), inset 0 -3px 0 rgba(0,0,0,.07);
+}
 .wall{width:384px;flex:none;overflow-y:auto;scrollbar-width:thin;}
 .wallboard{position:relative;min-height:100%;display:flex;flex-direction:column;gap:14px;
-  padding:20px 18px 16px;border-radius:8px;color:#26241f;
-  background:linear-gradient(180deg,#ece7da,#dfd9c9);
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.55), inset 0 -3px 0 rgba(0,0,0,.07),
-    0 20px 36px rgba(0,0,0,.5);}
+  padding:20px 18px 16px;border-radius:8px;color:var(--wb-ink2);
+  background:linear-gradient(180deg,var(--wb-bg-a),var(--wb-bg-b));
+  box-shadow:var(--wb-edge), 0 20px 36px rgba(0,0,0,.5);}
 /* two mounting screws — the board is fixed to the wall, not floating on it */
 .wallboard::before,.wallboard::after{content:"";position:absolute;top:8px;width:9px;height:9px;
-  border-radius:50%;background:#b7b0a0;
-  box-shadow:inset 0 1px 2px rgba(0,0,0,.35), 0 1px 0 rgba(255,255,255,.5);}
+  border-radius:50%;background:var(--wb-screw);
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.35), 0 1px 0 var(--wb-screw-hi);}
 .wallboard::before{left:9px;} .wallboard::after{right:9px;}
 
 .wbhead{flex:none;display:flex;flex-direction:column;gap:2px;padding:0 4px;}
-.wbname{font-family:var(--mono);font-size:17px;font-weight:600;color:#1d1b15;}
+.wbname{font-family:var(--mono);font-size:17px;font-weight:600;color:var(--wb-ink);}
 .wbtitle .seg3.inline{display:inline-flex;vertical-align:middle;margin-left:2px;}
 .wbtitle .seg3.inline .segb{padding:1px 8px;text-transform:none;letter-spacing:0;font-size:11.5px;}
-.wbsub{font-size:12px;color:#6b6553;}
+.wbsub{font-size:12px;color:var(--wb-mute);}
 
 /* ---------- a section of the board ---------- */
 .wbsec{flex:none;display:flex;flex-direction:column;gap:8px;padding-bottom:14px;
-  border-bottom:1.5px dashed #bdb6a5;}
-.wbtitle{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#8a6a2c;}
-.wbtitle .dim{color:#7d7662;font-weight:400;text-transform:none;letter-spacing:0;}
+  border-bottom:1.5px dashed var(--wb-line);}
+.wbtitle{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--wb-title);}
+.wbtitle .dim{color:var(--wb-mute);font-weight:400;text-transform:none;letter-spacing:0;}
 .wblist{display:flex;flex-direction:column;gap:1px;}
 .wborder{display:flex;align-items:baseline;gap:8px;text-align:left;background:none;border:none;
-  padding:4px 6px;margin:0 -6px;cursor:pointer;font-size:13px;color:#3d3a2f;border-radius:4px;}
-.wborder:hover{background:rgba(0,0,0,.05);}
-.wborder .wbmark{color:#948d76;flex:none;width:12px;}
-.wborder.active{color:#1d1b15;font-weight:600;}
+  padding:4px 6px;margin:0 -6px;cursor:pointer;font-size:13px;color:var(--wb-ink3);border-radius:4px;}
+.wborder:hover{background:var(--wb-hover);}
+.wborder .wbmark{color:var(--wb-faint);flex:none;width:12px;}
+.wborder.active{color:var(--wb-ink);font-weight:600;}
 .wborder.active .wbmark{color:var(--accent);}
-.wborder .dim{color:#7d7662;font-weight:400;font-family:var(--mono);font-size:11.5px;}
+.wborder .dim{color:var(--wb-mute);font-weight:400;font-family:var(--mono);font-size:11.5px;}
 .wbactions{display:flex;flex-wrap:wrap;gap:4px 18px;}
 .wbactions .wblink{white-space:nowrap;}
 .wbrow{display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
 /* a word underlined like a marker circled it — the whiteboard's plainest "button" */
 .wblink{background:none;border:none;padding:2px 0;margin:0;cursor:pointer;
-  font-family:var(--mono);font-size:12.5px;color:#3d3a2f;text-decoration:underline;
-  text-underline-offset:3px;text-decoration-color:#aaa28e;text-decoration-thickness:1.5px;}
-.wblink:hover:not(:disabled){color:#1d1b15;text-decoration-color:#1d1b15;}
-.wblink.accent{color:#c4521b;text-decoration-color:#c4521b;font-weight:600;}
-.wblink:disabled{color:#b3ad9b;text-decoration-color:#d5cfbe;cursor:not-allowed;}
+  font-family:var(--mono);font-size:12.5px;color:var(--wb-ink3);text-decoration:underline;
+  text-underline-offset:3px;text-decoration-color:var(--wb-faint);text-decoration-thickness:1.5px;}
+.wblink:hover:not(:disabled){color:var(--wb-ink);text-decoration-color:var(--wb-ink);}
+.wblink.accent{color:var(--wb-accent);text-decoration-color:var(--wb-accent);font-weight:600;}
+.wblink:disabled{color:var(--wb-off);text-decoration-color:var(--wb-off-line);cursor:not-allowed;}
 
 /* a labelled row: key on the left, the control or value on the right */
-.wbfield{display:flex;align-items:center;gap:12px;min-height:28px;font-size:13px;color:#3d3a2f;flex-wrap:wrap;}
-.wbk{width:62px;flex:none;font-size:12px;color:#7d7662;}
-.wbv{font-family:var(--mono);font-size:12px;color:#2c2a22;}
-.wbv .dim{color:#7d7662;} .wbv .err{color:#b8391f;font-weight:600;}
-.wbstatus{font-size:12.5px;color:#3d3a2f;padding:6px 9px;border-radius:4px;background:rgba(0,0,0,.045);}
-.okt{color:#2f7a45;font-weight:600;}
-.wbstatus .warnt{color:#a0620b;font-weight:600;}
+.wbfield{display:flex;align-items:center;gap:12px;min-height:28px;font-size:13px;color:var(--wb-ink3);flex-wrap:wrap;}
+.wbk{width:62px;flex:none;font-size:12px;color:var(--wb-mute);}
+.wbv{font-family:var(--mono);font-size:12px;color:var(--wb-ink2);}
+.wbv .dim{color:var(--wb-mute);} .wbv .err{color:var(--wb-err);font-weight:600;}
+.wbstatus{font-size:12.5px;color:var(--wb-ink3);padding:6px 9px;border-radius:4px;background:var(--wb-wash);}
+.okt{color:var(--wb-ok);font-weight:600;}
+.wbstatus .warnt{color:var(--wb-warn);font-weight:600;}
 
 /* a segmented choice drawn in marker: the chosen word is boxed */
 .seg3{display:inline-flex;gap:4px;flex-wrap:wrap;}
-.segb{appearance:none;border:1.5px solid #c3bca9;background:none;border-radius:4px;cursor:pointer;
-  padding:3px 10px;font-family:var(--mono);font-size:12px;color:#4d4a3d;}
-.segb:hover{border-color:#6b6553;color:#1d1b15;}
-.segb.on{border-color:#1d1b15;color:#1d1b15;font-weight:600;background:rgba(255,255,255,.55);}
-.segb.risky{color:#a8401f;}
-.segb.risky.on{border-color:#a8401f;}
+.segb{appearance:none;border:1.5px solid var(--wb-line);background:none;border-radius:4px;cursor:pointer;
+  padding:3px 10px;font-family:var(--mono);font-size:12px;color:var(--wb-ink3);}
+.segb:hover{border-color:var(--wb-mute);color:var(--wb-ink);}
+.segb.on{border-color:var(--wb-ink);color:var(--wb-ink);font-weight:600;background:var(--wb-raised);}
+.segb.risky{color:var(--wb-accent);}
+.segb.risky.on{border-color:var(--wb-accent);}
 
-.wbstepper{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:12px;color:#4d4a3d;}
-.wbstepper b{color:#1d1b15;font-size:14px;min-width:16px;text-align:center;}
+.wbstepper{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:12px;color:var(--wb-ink3);}
+.wbstepper b{color:var(--wb-ink);font-size:14px;min-width:16px;text-align:center;}
 .wbstep{width:22px;height:22px;flex:none;line-height:19px;border-radius:50%;
-  border:1.5px solid #948d76;background:none;color:#3d3a2f;cursor:pointer;font-size:14px;padding:0;}
-.wbstep:hover:not(:disabled){border-color:#1d1b15;color:#1d1b15;}
+  border:1.5px solid var(--wb-faint);background:none;color:var(--wb-ink3);cursor:pointer;font-size:14px;padding:0;}
+.wbstep:hover:not(:disabled){border-color:var(--wb-ink);color:var(--wb-ink);}
 .wbstep:disabled{opacity:.35;cursor:not-allowed;}
-.wallboard .hbar .hseg.amb-led-off{background:rgba(0,0,0,.14);}
+.wallboard .hbar .hseg.amb-led-off{background:var(--wb-line);}
 
 /* ---------- the runbook ---------- */
 .rblist{display:grid;grid-template-columns:1fr 1fr;gap:4px;}
 .rbitem{display:flex;align-items:center;gap:7px;text-align:left;
-  background:rgba(255,255,255,.4);border:1.5px solid #cfc8b6;border-radius:5px;padding:6px 9px;cursor:pointer;}
-.rbitem::before{content:"▸";color:#a39b85;font-size:11px;}
-.rbitem:hover{border-color:#6b6553;background:rgba(255,255,255,.7);}
+  background:var(--wb-card);border:1.5px solid var(--wb-line);border-radius:5px;padding:6px 9px;cursor:pointer;}
+.rbitem::before{content:"▸";color:var(--wb-faint);font-size:11px;}
+.rbitem:hover{border-color:var(--wb-mute);background:var(--wb-card-hover);}
 .rbitem.active{border-color:var(--accent);}
 .rbitem.active::before{color:var(--accent);}
-.rbitem .rbt{font-size:13px;font-weight:600;color:#26241f;}
+.rbitem .rbt{font-size:13px;font-weight:600;color:var(--wb-ink2);}
 
-.rbitem.active .rbt{color:#b84a17;}
+.rbitem.active .rbt{color:var(--wb-accent);}
 .rbnow{display:flex;flex-direction:column;gap:6px;padding:10px 11px;border-radius:5px;
-  background:#22201c;color:var(--ink);}
+  background:var(--screen-bg);color:#efebe3;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);
+  /* a lit screen keeps its own light ink, whatever the room's lighting */
+  --ink:#efebe3;--ink-dim:#bdb8ae;--ink-mute:#938e84;--ink-faint:#6f6a61;}
 .rbnowhd{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;}
 .rbnowhd .dim{color:var(--ink-mute);font-weight:400;}
 .rbnowhd .wblink{margin-left:auto;color:var(--ink-dim);text-decoration-color:var(--ink-faint);}
@@ -162,19 +179,19 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
 .rbprog i.on{background:var(--accent);}
 
 /* ---------- building by hand: what changed, what is next, and the list ---------- */
-.bghd{font-size:13px;font-weight:600;color:#26241f;}
-.bghd .dim{color:#7d7662;font-weight:400;}
-.bgtext{font-size:13px;line-height:1.45;color:#3d3a2f;}
+.bghd{font-size:13px;font-weight:600;color:var(--wb-ink2);}
+.bghd .dim{color:var(--wb-mute);font-weight:400;}
+.bgtext{font-size:13px;line-height:1.45;color:var(--wb-ink3);}
 .bgdo{appearance:none;cursor:pointer;align-self:stretch;margin-top:4px;padding:9px 12px;border:0;border-radius:4px;
   background:var(--accent);color:#1a0f07;font-family:var(--mono);font-size:12.5px;font-weight:600;text-align:center;}
 .bgdo:hover:not(:disabled){background:#f27a3d;}
-.bgdo:disabled{background:#3d3a34;color:var(--ink-mute);cursor:not-allowed;}
-.bglist{list-style:none;columns:2;column-gap:14px;font-size:12px;line-height:1.75;color:#7d7662;}
+.bgdo:disabled{background:#3d3a34;color:#938e84;cursor:not-allowed;}
+.bglist{list-style:none;columns:2;column-gap:14px;font-size:12px;line-height:1.75;color:var(--wb-mute);}
 .bglist li{break-inside:avoid;padding-left:18px;position:relative;}
-.bglist li::before{content:"○";position:absolute;left:1px;color:#a39b85;}
-.bglist li.done{color:#3d3a2f;}
-.bglist li.done::before{content:"●";color:#2f7a45;}
-.bglist li.on{color:#1d1b15;font-weight:600;}
+.bglist li::before{content:"○";position:absolute;left:1px;color:var(--wb-faint);}
+.bglist li.done{color:var(--wb-ink3);}
+.bglist li.done::before{content:"●";color:var(--wb-ok);}
+.bglist li.on{color:var(--wb-ink);font-weight:600;}
 .bglist li.on::before{content:"▸";color:var(--accent);}
 .bgtry{list-style:none;display:flex;flex-direction:column;gap:7px;font-size:12px;line-height:1.4;color:var(--ink);}
 
@@ -195,7 +212,7 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
 .wbscreen{flex:1;min-height:180px;display:flex;flex-direction:column;}
 .wbtabs{display:flex;gap:2px;}
 .wbtab{appearance:none;border:none;cursor:pointer;padding:6px 12px 5px;border-radius:5px 5px 0 0;
-  font-family:var(--mono);font-size:12px;color:#6b6553;background:rgba(0,0,0,.06);}
+  font-family:var(--mono);font-size:12px;color:var(--wb-mute);background:var(--wb-hover);}
 .wbtab.on{background:var(--screen-bg);color:var(--screen-ink);}
 .wallboard .biglcd.wbtable{flex:1;min-height:140px;border-top-left-radius:0;}
 .podt{width:100%;border-collapse:collapse;font-size:10.5px;}
@@ -216,8 +233,10 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
 
 /* ---------- the status bar: vitals, boot requests, the room's switches ---------- */
 .statusbar{flex:none;display:flex;align-items:center;gap:22px;margin-bottom:14px;
-  min-height:58px;padding:8px 16px;border-radius:6px;background:#1b1916;
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);}
+  min-height:58px;padding:8px 16px;border-radius:6px;
+  --amb-shade:1.02;background:var(--amb-lit);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08), inset 0 0 0 1px rgba(255,255,255,.06);
+  transition:box-shadow .45s ease;}
 .vitals{display:flex;gap:24px;flex:none;}
 .vital{display:flex;flex-direction:column;gap:1px;}
 .vital .vv{font-family:var(--mono);font-size:19px;font-weight:500;line-height:1.1;color:var(--ink);
@@ -243,22 +262,8 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
 .sbsw .lbl b{color:var(--ink);font-weight:600;}
 .sbsw .lbl b.off{color:var(--warn);}
 
-/* ---------- the row, with the cable layer over it ---------- */
-.dcrow{position:relative;display:flex;gap:28px;align-items:stretch;flex:1;min-height:900px;padding:66px 12px 26px 0;}
-/* the cluster boundary: everything inside the dashed line is the cluster */
-.cluster{position:relative;display:flex;gap:24px;align-items:stretch;padding:30px 18px 16px;
-  border-radius:10px;border:1.5px dashed rgba(232,105,42,.32);}
-.clusterlab{position:absolute;left:16px;top:8px;font-size:10.5px;font-weight:600;letter-spacing:.14em;
-  text-transform:uppercase;color:var(--accent);}
-/* outside the cluster: the client and the registry are wall plates, not racks */
-.outcol{width:200px;flex:none;display:flex;flex-direction:column;gap:22px;padding-top:30px;position:relative;}
-.outlab{position:absolute;left:2px;top:8px;font-size:10.5px;font-weight:600;letter-spacing:.14em;
-  text-transform:uppercase;color:var(--ink-mute);}
+/* ---------- the cable layer ---------- */
 .dcrow.frozen{filter:saturate(.5) brightness(.86);}
-.rowcab{position:absolute;left:0;top:0;pointer-events:none;z-index:5;overflow:visible;}
-/* packets live on their own layer, so redrawing the cables never wipes one
-   mid-flight — a request crossing the room takes longer than a re-render */
-.rowpulse{position:absolute;left:0;top:0;pointer-events:none;z-index:6;overflow:visible;}
 .rowcab .lead{fill:none;stroke-linecap:round;stroke-linejoin:round;}
 .rowcab .lead.net{stroke:var(--ok);stroke-width:1.6;opacity:.85;}
 .rowcab .lead.fab{stroke:var(--ok);stroke-width:2.4;opacity:.7;}
@@ -299,7 +304,7 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
 .rack.cprack{width:404px;}
 .rack.cprack .rknm{color:var(--accent);}
 /* everything goes dim but the switch that brings it back */
-.rack.dark>.rkctl,.rack.dark>.rkbody,.rack.dark>.rkfoot,.rack.dark .rknm{opacity:.55;}
+.rack.dark .rkctl,.rack.dark .rkbody,.rack.dark .rkfoot,.rack.dark .rknm{opacity:.55;}
 .rack.cordoned .rkbody{box-shadow:inset 0 0 0 1px rgba(210,154,61,.35),
   inset 0 1px 0 rgba(255,255,255,.05), 0 14px 26px rgba(0,0,0,.45);}
 
@@ -743,18 +748,9 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
   .wallboard{min-height:auto;}
   .wbscreen{min-height:260px;}
 
-  /* the row: rack-by-rack, snapping, with room left under the last one */
-  .hallscroll{scroll-snap-type:x proximity;overscroll-behavior-x:contain;}
-  .rack,.outcol{scroll-snap-align:center;}
-  .rack{width:min(388px,calc(100vw - 40px));}
-  .rack.netrack{width:min(452px,calc(100vw - 30px));}
-  .rack.cprack{width:min(404px,calc(100vw - 30px));}
   .srv.appl .sname{white-space:normal;line-height:1.15;}
   /* a unit with a switch has no room for what it is, only its name and state */
   .srv.appl:has(.unitsw) .simg,.srv.appl:has(.unitsw) .sname .dim{display:none;}
-  .dcrow{gap:16px;padding:50px 12px 20px;}
-  .cluster{gap:16px;padding:30px 12px 14px;}
-  .floorplate{min-width:0;width:max-content;}
   .jump{padding-bottom:8px;}
 
   .mobtabs{display:flex;flex:none;gap:6px;position:relative;z-index:30;
@@ -857,3 +853,371 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
 .vital .vl{margin-top:3px;}
 .vital{align-items:flex-start;}
 .wbstepper b.disp.num{color:var(--screen-ink);}
+
+/* ==========================================================================
+   the room in projection — two rows of cabinets meeting in a corner, on a
+   raised floor, under one cable tray. Every face is laid onto the room by a
+   matrix computed in iso.ts; nothing here decides where anything is.
+   ========================================================================== */
+
+/* ---------- the viewport and the camera ---------- */
+.iso-viewport{
+  position:relative;flex:1;min-height:0;overflow:hidden;
+  cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;
+  border-radius:8px;
+  background:
+    radial-gradient(120% 95% at 38% 30%,
+      color-mix(in oklab, #ebe7df calc(var(--day-t) * 100%), #1f1c18) 0%,
+      color-mix(in oklab, #d3cdc2 calc(var(--day-t) * 100%), #121110) 70%,
+      color-mix(in oklab, #c6c0b4 calc(var(--day-t) * 100%), #0d0c0a) 100%);
+  box-shadow:inset 0 0 0 1px var(--hair),
+    inset 0 2px 22px color-mix(in srgb, rgba(30,26,20,.08) calc(var(--day-t) * 100%), rgba(0,0,0,.55));
+}
+.iso-viewport.panning{cursor:grabbing;}
+.iso-viewport.panning *{pointer-events:none !important;}
+/* a compositor layer only while it moves: a still room is painted at the
+   scale it is shown at, so text stays sharp at every zoom */
+.iso-stage{position:absolute;left:0;top:0;transform-origin:0 0;}
+.iso-stage.moving{will-change:transform;}
+
+.iso-hud{position:absolute;right:12px;bottom:12px;z-index:60;display:flex;align-items:center;gap:6px;
+  padding:4px;border-radius:7px;
+  background:color-mix(in oklab, rgba(240,236,228,.9) calc(var(--day-t) * 100%), rgba(26,24,21,.88));
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  box-shadow:inset 0 0 0 1px var(--hair), 0 6px 18px color-mix(in srgb, rgba(30,26,20,.14) calc(var(--day-t) * 100%), rgba(0,0,0,.5));}
+.iso-hud-grp{display:flex;align-items:center;border-radius:4px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--hair);}
+.iso-btn{appearance:none;border:none;background:none;cursor:pointer;padding:5px 10px;
+  font-family:var(--mono);font-size:12px;font-weight:500;color:var(--ink-dim);line-height:1.2;}
+.iso-btn:hover{background:color-mix(in srgb, rgba(0,0,0,.06) calc(var(--day-t) * 100%), rgba(255,255,255,.07));color:var(--ink);}
+.iso-zoom-val{min-width:52px;text-align:center;font-variant-numeric:tabular-nums;
+  box-shadow:inset 1px 0 0 var(--hair), inset -1px 0 0 var(--hair);}
+.iso-hint{position:absolute;left:12px;bottom:14px;z-index:55;pointer-events:none;
+  font-family:var(--mono);font-size:11px;color:var(--ink-mute);
+  padding:4px 9px;border-radius:4px;
+  background:color-mix(in oklab, rgba(240,236,228,.85) calc(var(--day-t) * 100%), rgba(19,18,16,.75));
+  box-shadow:inset 0 0 0 1px var(--hair);}
+.jb-overview{border-style:dashed;}
+
+/* ---------- the layers on the stage ---------- */
+.iso-floor-svg{position:absolute;left:0;top:0;z-index:1;pointer-events:none;overflow:visible;}
+.dcrow{position:absolute;left:0;top:0;z-index:10;}
+.rowcab{position:absolute;left:0;top:0;pointer-events:none;z-index:500;overflow:visible;}
+/* packets live on their own layer, so redrawing the cables never wipes one mid-flight */
+.rowpulse{position:absolute;left:0;top:0;pointer-events:none;z-index:501;overflow:visible;}
+
+/* ---------- the floor, the walls, the cluster line ---------- */
+.wall-stop-a{stop-color:color-mix(in oklab, #c4bdb0 calc(var(--day-t) * 100%), #2a2722);stop-opacity:1;}
+.wall-stop-b{stop-color:color-mix(in oklab, #e4dfd6 calc(var(--day-t) * 100%), #161412);stop-opacity:0;}
+.iso-wall{fill:url(#isoWallFade);}
+.iso-wall.l{opacity:.8;}
+.iso-slab{--amb-shade:.74;fill:var(--amb-lit);}
+.iso-lip.fz{--amb-shade:.52;fill:var(--amb-lit);}
+.iso-lip.fx{--amb-shade:.42;fill:var(--amb-lit);}
+.iso-grid{fill:none;stroke-width:1;
+  stroke:color-mix(in srgb, rgba(40,34,26,.13) calc(var(--day-t) * 100%), rgba(255,255,255,.055));}
+.iso-shadow{fill:color-mix(in srgb, rgba(40,32,22,.3) calc(var(--day-t) * 100%), rgba(0,0,0,.7));}
+.iso-cluster-zone{fill:rgba(232,105,42,.035);stroke:var(--accent);stroke-opacity:.7;stroke-width:2.5;stroke-dasharray:14 8;}
+.iso-floor-label{font-family:var(--mono);font-size:22px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;}
+.iso-floor-label.accent{fill:var(--accent);}
+.iso-floor-label.mute{fill:var(--ink-mute);}
+
+/* ---------- the tray ---------- */
+.iso-rail{stroke-width:2.2;stroke-linecap:round;
+  stroke:color-mix(in srgb, #8c8678 calc(var(--day-t) * 100%), #6e695f);}
+.iso-rung{stroke-width:1.4;stroke:color-mix(in srgb, #a49e90 calc(var(--day-t) * 100%), #4d4941);}
+.iso-rod{stroke-width:1.2;stroke:color-mix(in srgb, #a49e90 calc(var(--day-t) * 100%), #4a463f);opacity:.55;}
+
+/* ---------- a cabinet: front, top, one side ---------- */
+.rack,.demarc{position:absolute;left:0;top:0;width:0;height:0;}
+.outcol{position:absolute;left:0;top:0;width:0;height:0;}
+.rkfront,.dmfront,.rktop,.dmtop,.rkside,.dmside{position:absolute;left:0;top:0;transform-origin:0 0;}
+
+.rkfront,.dmfront{display:flex;flex-direction:column;padding:12px 12px 10px;
+  --amb-shade:.95;background:var(--amb-lit);border-radius:2px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10), inset 1px 0 0 rgba(255,255,255,.05),
+    inset -1px 0 0 rgba(0,0,0,.5), inset 0 -5px 0 rgba(0,0,0,.42);}
+.rack .rkfront{width:388px;}
+.rack.cprack .rkfront{width:404px;}
+.rack.netrack .rkfront{width:452px;}
+.dmfront{width:236px;}
+.rkfront .rkbody{flex:1;}
+.dmfront .dmbody{flex:1;}
+/* light falls from one side; the two rows face different ways */
+[data-row="B"]>.rkfront,[data-row="B"]>.dmfront{--amb-shade:calc(.95 - var(--amb-light-x) * .05);}
+[data-row="L"]>.rkfront,[data-row="L"]>.dmfront{--amb-shade:calc(.95 + var(--amb-light-x) * .05);}
+
+.rktop,.dmtop{display:flex;align-items:center;justify-content:center;gap:14px;padding:14px 18px 18px;overflow:hidden;
+  --amb-shade:1.1;background:var(--amb-lit);cursor:pointer;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.08), inset 0 -2px 0 rgba(0,0,0,.3);}
+.rktop:hover,.dmtop:hover{--amb-shade:1.2;}
+.rack.dark .rktop{--amb-shade:.92;}
+/* the name on the cabinet is the one thing to read from across the room */
+.rkfront .rknm{font-size:19px;letter-spacing:-.005em;}
+.dmfront .rknm{font-size:17px;}
+.rkfans{display:flex;gap:10px;flex:none;}
+.rkfans .fan{display:block;width:44px;height:44px;border-radius:50%;
+  background:radial-gradient(circle, rgba(0,0,0,.55) 20%, transparent 22%),
+    repeating-radial-gradient(circle, rgba(0,0,0,.6) 0 2px, transparent 2px 5px);
+  box-shadow:inset 0 1px 3px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.06);}
+.dmtop .rkfans{display:none;}
+/* the status light along the front edge of the roof: what the cabinet is doing, from far off */
+.rkbeacon{position:absolute;left:12px;right:12px;bottom:5px;height:5px;border-radius:3px;
+  background:rgba(0,0,0,.4);box-shadow:inset 0 1px 1px rgba(0,0,0,.5);}
+.rkbeacon.ok{background:var(--ok);box-shadow:0 0 10px color-mix(in srgb, var(--ok) 60%, transparent);}
+.rkbeacon.accent{background:var(--accent);box-shadow:0 0 10px color-mix(in srgb, var(--accent) 60%, transparent);}
+.rkbeacon.steel{background:var(--steel);box-shadow:0 0 10px color-mix(in srgb, var(--steel) 60%, transparent);}
+.rkbeacon.warn{background:var(--warn);box-shadow:0 0 10px color-mix(in srgb, var(--warn) 60%, transparent);}
+.rkbeacon.crit{background:var(--crit);box-shadow:0 0 12px color-mix(in srgb, var(--crit) 70%, transparent);animation:blink 1.15s steps(1,end) infinite;}
+
+.rkside,.dmside{display:flex;flex-direction:column;justify-content:space-around;padding:40px 18px;
+  pointer-events:none;--amb-shade:.78;background:var(--amb-lit);
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.35), inset 0 -5px 0 rgba(0,0,0,.5);}
+[data-row="B"]>.rkside{--amb-shade:calc(.76 + var(--amb-light-x) * .1);}
+[data-row="L"]>.rkside,[data-row="L"]>.dmside{--amb-shade:calc(.76 - var(--amb-light-x) * .1);}
+.rklouvers{height:30%;border-radius:2px;
+  background:repeating-linear-gradient(180deg, rgba(0,0,0,.45) 0 3px, rgba(255,255,255,.04) 3px 4px, transparent 4px 10px);}
+
+@media (max-width:1180px){ .iso-hint{display:none;} }
+/* on a phone the header holds the mark, the lighting switch and three words */
+@media (max-width:440px){ .apphead .brandtext{display:none;} }
+@media (max-width:900px){
+  .iso-hud{right:8px;bottom:8px;}
+  .iso-btn{padding:5px 8px;}
+  .themesw{padding:2px 6px;gap:5px;margin-right:2px;}
+  .themesw-lbl{display:none;}
+}
+
+/* ---------- server blades, bridges, posts & cable managers lit natively by ambientcss ---------- */
+.rkpost{
+  --amb-shade:.76;
+  background-color:var(--amb-lit);
+}
+.rkmgr{
+  --amb-shade:.72;
+  background-color:var(--amb-lit);
+}
+.tor,.rkpdu{
+  --amb-shade:.92;
+  background:var(--amb-lit);
+}
+.srv,.srv.appl.kp,.srv.appl.kl,.srv.appl.ctr,.srv.appl.cpc{
+  --amb-shade:calc(1.02 - var(--amb-light-x) * .04);
+  background:var(--amb-lit);
+}
+.srv.off,.rack.dark .srv.appl.kp,.rack.dark .srv.appl.kl,.rack.dark .srv.appl.ctr{
+  --amb-shade:.84;
+  background:var(--amb-lit);
+}
+.srv.blank{
+  --amb-shade:.88;
+  background:repeating-linear-gradient(90deg, rgba(0,0,0,.05) 0 6px, rgba(255,255,255,.05) 6px 7px), var(--amb-lit);
+}
+.srv .ear{
+  --amb-shade:.88;
+  background:var(--amb-lit);
+}
+.rowcab .lead{transition:stroke .45s ease, opacity .25s ease;}
+
+/* ==========================================================================
+   day mode — studio daylight over Braun stone-grey hardware
+   Driven by ambientcss's physical lighting model (--amb-lit, --amb-shade,
+   --amb-key-light-intensity, --amb-fill-light-intensity).
+   ========================================================================== */
+body[data-theme="day"] .statusbar{
+  --amb-shade:1.02;
+  background:var(--amb-lit);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.65), inset 0 0 0 1px rgba(0,0,0,.09),
+    0 2px 8px rgba(30,26,20,.08);
+}
+body[data-theme="day"] .bootreq{
+  background:rgba(181,112,18,.11);
+  box-shadow:inset 0 0 0 1px rgba(181,112,18,.35);
+}
+body[data-theme="day"] .bootreq.quiet{
+  background:rgba(0,0,0,.03);
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.08);
+}
+body[data-theme="day"] .wallboard{
+  box-shadow:var(--wb-edge), 0 12px 28px rgba(35,30,22,.14);
+}
+
+/* ---------- jump strip & camera HUD in daylight ---------- */
+body[data-theme="day"] .jb{
+  border-color:rgba(0,0,0,.14);background:rgba(255,255,255,.42);color:var(--ink-dim);
+}
+body[data-theme="day"] .jb:hover{color:var(--ink);border-color:rgba(0,0,0,.32);background:rgba(255,255,255,.72);}
+body[data-theme="day"] .jb.on{color:var(--accent);border-color:var(--accent);background:rgba(217,90,28,.12);font-weight:600;}
+body[data-theme="day"] .iso-hud{
+  background:rgba(236,232,224,.88);border-color:rgba(0,0,0,.12);
+  box-shadow:0 8px 22px rgba(30,26,20,.16), inset 0 1px 0 rgba(255,255,255,.7);
+}
+body[data-theme="day"] .iso-hud-grp{background:rgba(0,0,0,.04);border-color:rgba(0,0,0,.09);}
+body[data-theme="day"] .iso-btn:hover{background:rgba(0,0,0,.06);color:var(--ink);}
+body[data-theme="day"] .iso-btn.on{background:rgba(217,90,28,.18);color:var(--accent);}
+body[data-theme="day"] .iso-zoom-val{border-color:rgba(0,0,0,.09);}
+body[data-theme="day"] .iso-hint{
+  background:rgba(236,232,224,.82);color:var(--ink-mute);border-color:rgba(0,0,0,.1);
+}
+
+/* ---------- daylight edge & label contrast refinements (surfaces sweep via --amb-lit) ---------- */
+body[data-theme="day"] .iso-floor-label.accent{fill:rgba(196,74,18,.9);}
+body[data-theme="day"] .iso-floor-label.mute{fill:rgba(70,66,58,.78);}
+body[data-theme="day"] .iso-floor-label.rowtag{fill:rgba(70,66,58,.52);}
+
+body[data-theme="day"] .rkfront{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.72), inset 1px 0 0 rgba(255,255,255,.45),
+    inset -1px 0 0 rgba(0,0,0,.18), inset 0 -4px 0 rgba(0,0,0,.16);
+}
+body[data-theme="day"] .dmfront{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.65), inset 1px 0 0 rgba(0,0,0,.16),
+    inset -1px 0 0 rgba(255,255,255,.35), inset 0 -4px 0 rgba(0,0,0,.16);
+}
+body[data-theme="day"] .rkbody,
+body[data-theme="day"] .rkfront .rkbody,
+body[data-theme="day"] .dmbody,
+body[data-theme="day"] .dmfront .dmbody{
+  box-shadow:inset 0 1px 3px rgba(30,26,20,.22), inset 0 0 0 1px rgba(0,0,0,.10),
+    0 1px 0 rgba(255,255,255,.65);
+}
+/* the demarc's plate is an open well, not a rack interior: by day it is a
+   light recessed panel so its day-ink labels stay readable */
+body[data-theme="day"] .dmbody,
+body[data-theme="day"] .dmfront .dmbody{
+  background:linear-gradient(180deg,#d9d3c6,#e4dfd3);
+}
+body[data-theme="day"] .dmwall{
+  background:#cfc9bc;
+  background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.07) 0 1px,transparent 1px 9px);
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.08);
+}
+body[data-theme="day"] .rktop,
+body[data-theme="day"] .dmtop{
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.65), inset 0 -2px 0 rgba(0,0,0,.12);
+}
+body[data-theme="day"] .rktop:hover,
+body[data-theme="day"] .dmtop:hover{filter:brightness(1.04);}
+body[data-theme="day"] .rkside{
+  box-shadow:inset 1px 0 0 rgba(255,255,255,.28), inset -1px 0 0 rgba(0,0,0,.22),
+    inset 0 -4px 0 rgba(0,0,0,.22);
+}
+body[data-theme="day"] .dmside{
+  box-shadow:inset 1px 0 0 rgba(255,255,255,.65), inset -1px 0 0 rgba(0,0,0,.16),
+    inset 0 -4px 0 rgba(0,0,0,.18);
+}
+body[data-theme="day"] .rklouvers{
+  background:repeating-linear-gradient(180deg, rgba(25,22,18,.38) 0 3px, rgba(255,255,255,.28) 3px 4px, transparent 4px 10px);
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.12);
+}
+body[data-theme="day"] .rkfans .fan{
+  background:
+    radial-gradient(circle, #38342e 22%, transparent 24%),
+    repeating-radial-gradient(circle, #38342e 0 2px, #a59f94 2px 5px);
+  box-shadow:inset 0 1px 3px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.55);
+}
+body[data-theme="day"] .rkbeacon{background:#b8b2a6;box-shadow:inset 0 1px 1px rgba(0,0,0,.25);}
+
+/* ---------- servers, pods, bridges, posts & patch panels bevel refinements ---------- */
+body[data-theme="day"] .rkpost{
+  background-image:repeating-linear-gradient(180deg,rgba(25,22,18,.34) 0 3px,transparent 3px 12px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45), inset 0 0 0 1px rgba(0,0,0,.10);
+}
+body[data-theme="day"] .rkmgr{
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.16), inset 0 0 0 1px rgba(0,0,0,.09);
+  background-image:repeating-linear-gradient(180deg,rgba(255,255,255,.32) 0 1px,transparent 1px 14px);
+}
+body[data-theme="day"] .tor,
+body[data-theme="day"] .rkpdu{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.75), inset 0 -1px 0 rgba(0,0,0,.14), 0 1px 2px rgba(0,0,0,.10);
+}
+body[data-theme="day"] .tor.bridge.bare{
+  background:repeating-linear-gradient(90deg, rgba(0,0,0,.05) 0 6px, rgba(255,255,255,.12) 6px 7px), var(--amb-lit);
+}
+body[data-theme="day"] .srv,
+body[data-theme="day"] .srv.appl.kp,
+body[data-theme="day"] .srv.appl.kl,
+body[data-theme="day"] .srv.appl.ctr,
+body[data-theme="day"] .srv.appl.cpc{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.82), inset 0 -1px 0 rgba(0,0,0,.16), 0 1px 2px rgba(0,0,0,.10);
+}
+body[data-theme="day"] .srv::before{
+  background-image:radial-gradient(circle,rgba(28,25,20,.28) 1px,transparent 1.1px);
+  opacity:.5;
+}
+body[data-theme="day"] .srv .ear{
+  --amb-shade:.88;
+  background:var(--amb-lit);
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.55);
+}
+body[data-theme="day"] .srv.off,
+body[data-theme="day"] .rack.dark .srv.appl.kp,
+body[data-theme="day"] .rack.dark .srv.appl.kl,
+body[data-theme="day"] .rack.dark .srv.appl.ctr{
+  --amb-shade:.86;
+  background:var(--amb-lit);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45), inset 0 -1px 0 rgba(0,0,0,.14);
+}
+body[data-theme="day"] .srv.blank{
+  --amb-shade:.89;
+  background:repeating-linear-gradient(90deg, rgba(0,0,0,.04) 0 6px, rgba(255,255,255,.16) 6px 7px), var(--amb-lit);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5), inset 0 -1px 0 rgba(0,0,0,.12);
+}
+body[data-theme="day"] .srv.blank.slot{
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.10), inset 0 1px 3px rgba(0,0,0,.14);
+}
+body[data-theme="day"] .srv .lamps i{background:#aba59a;box-shadow:inset 0 1px 1px rgba(0,0,0,.25);}
+body[data-theme="day"] .srv.off .lamps .pwr{background:#b8b2a7;box-shadow:inset 0 0 0 1px rgba(0,0,0,.22);}
+body[data-theme="day"] .srv.fault{box-shadow:inset 0 0 0 1.5px rgba(198,63,39,.7), 0 1px 2px rgba(0,0,0,.12);}
+body[data-theme="day"] .srv.sel{box-shadow:inset 0 0 0 1.5px var(--accent), 0 1px 2px rgba(0,0,0,.12);}
+
+/* recessed ports & patch-panel jacks on light anodized faceplates */
+body[data-theme="day"] .pt,
+body[data-theme="day"] .ports i,
+body[data-theme="day"] .swports i,
+body[data-theme="day"] .progport{
+  background:#2c2925;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.55);
+}
+body[data-theme="day"] .pt.wan{background:#d4cfc5;box-shadow:inset 0 0 0 1px #5a554c;}
+body[data-theme="day"] .pt.hba,
+body[data-theme="day"] .swports i.stor{background:#c2d2e0;box-shadow:inset 0 0 0 1px var(--steel);}
+body[data-theme="day"] .srv.up .pt.nic,
+body[data-theme="day"] .srv.pod.up .pt.nic,
+body[data-theme="day"] .uplinkport{background:#c5e0cc;box-shadow:inset 0 0 0 1px var(--ok);}
+body[data-theme="day"] .mgport,
+body[data-theme="day"] .swports i.on.acc{background:#f0d4c2;box-shadow:inset 0 0 0 1px var(--accent);opacity:1;}
+body[data-theme="day"] .bindbtn{background:rgba(181,112,18,.12);color:#8a5206;border-color:rgba(181,112,18,.55);}
+body[data-theme="day"] .bindbtn:hover{background:rgba(181,112,18,.22);}
+body[data-theme="day"] .slot .bindbtn{background:rgba(217,90,28,.12);color:#b0430e;border-color:rgba(217,90,28,.55);}
+body[data-theme="day"] .vsvg .epad{fill:#c7c1b6;stroke:#787268;}
+body[data-theme="day"] .vsvg .epad.down{fill:#c7c1b6;stroke:#8a8479;}
+body[data-theme="day"] .vsvg .eplab{fill:var(--ink-dim);}
+
+/* status pills on light cabinet headers & services */
+body[data-theme="day"] .npill{background:#d4e5d8;color:#1f5e31;}
+body[data-theme="day"] .npill.warn{background:#f0dfc2;color:#854f08;}
+body[data-theme="day"] .npill.steel{background:#d1dfe9;color:#2c4d69;}
+body[data-theme="day"] .npill.off{background:#c5bfb4;color:#545047;}
+body[data-theme="day"] .rkfoot{color:var(--ink-dim);}
+
+/* crisp high-contrast cables in daylight */
+body[data-theme="day"] .rowcab .lead.ext{stroke:#3a3732;opacity:.82;}
+body[data-theme="day"] .rowcab .lead.net,
+body[data-theme="day"] .rowcab .lead.fab{stroke:#247a3e;}
+body[data-theme="day"] .rowcab .lead.svc{stroke:#3c9457;}
+body[data-theme="day"] .rowcab .lead.watch{stroke:#d65315;}
+body[data-theme="day"] .rowcab .lead.pull,
+body[data-theme="day"] .rowcab .lead.etcd{stroke:#3d6282;}
+body[data-theme="day"] .rowpulse .pulsedot{filter:drop-shadow(0 0 3px rgba(0,0,0,.55));}
+
+/* modals & mobile bar in daylight */
+body[data-theme="day"] .startopt{background:rgba(255,255,255,.55);border-color:rgba(0,0,0,.14);}
+body[data-theme="day"] .startopt:hover{background:rgba(255,255,255,.82);border-color:rgba(0,0,0,.3);}
+body[data-theme="day"] .startopt.first{border-color:rgba(217,90,28,.65);}
+body[data-theme="day"] .startopt.first i{color:#b54712;}
+body[data-theme="day"] .chip{border-color:rgba(0,0,0,.18);background:rgba(255,255,255,.5);color:var(--ink-dim);}
+body[data-theme="day"] .chip:hover:not(:disabled){border-color:rgba(0,0,0,.38);color:var(--ink);}
+body[data-theme="day"] .mobtabs{background:#dad5cc;border-top-color:rgba(0,0,0,.1);}
+body[data-theme="day"] .mobtab[aria-pressed="true"]{background:rgba(255,255,255,.65);border-color:rgba(0,0,0,.1);}
+
+/* a unit that carries its own run/stop switch needs the height of two lines and the switch */
+.ru:has(> .srv.appl .unitsw){min-height:48px;}

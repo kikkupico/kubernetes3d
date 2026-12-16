@@ -15,7 +15,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
   </head>
-  <body class="hall" data-view="room">
+  <body class="hall" data-view="room" data-theme="night">
     <div id="app">
       <header class="apphead">
         <div class="brand">
@@ -26,6 +26,7 @@
           </div>
         </div>
         <div class="headctl">
+          <span class="themesw" id="themeToggle"></span>
           <button class="headlink" id="startbtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="startModal">new cluster</button>
           <button class="headlink" id="infobtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="infoModal"><span class="long">how to read it</span><span class="short">guide</span></button>
           <button class="headlink" id="aboutbtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="aboutModal">about</button>
@@ -38,12 +39,22 @@
         <div class="wall" id="wall"></div>
         <div class="floor">
           <nav class="jump" id="jump" aria-label="jump to"></nav>
-          <div class="hallscroll">
-            <div class="floorplate">
+          <div class="iso-viewport" id="isoViewport">
+            <div class="iso-stage" id="isoStage">
+              <svg class="iso-floor-svg" id="isoFloor" aria-hidden="true"></svg>
               <div class="dcrow" id="dcrow"></div>
               <svg class="rowcab" id="rowcab" aria-hidden="true"></svg>
               <svg class="rowpulse" id="rowpulse" aria-hidden="true"></svg>
             </div>
+            <div class="iso-hud" id="isoHud" role="toolbar" aria-label="room camera controls">
+              <div class="iso-hud-grp">
+                <button class="iso-btn" type="button" data-act="cam|out" title="Zoom out (-)" aria-label="Zoom out">−</button>
+                <button class="iso-btn iso-zoom-val" id="isoZoomLabel" type="button" data-act="cam|reset" title="Reset to 100%">100%</button>
+                <button class="iso-btn" type="button" data-act="cam|in" title="Zoom in (+)" aria-label="Zoom in">+</button>
+              </div>
+              <button class="iso-btn" type="button" data-act="cam|fit" title="the whole room (F)">fit</button>
+            </div>
+            <div class="iso-hint" aria-hidden="true">drag to pan · pinch or ctrl-scroll to zoom · click a roof to go closer</div>
           </div>
         </div>
       </div>

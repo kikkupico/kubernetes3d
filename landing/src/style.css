@@ -13,21 +13,22 @@
    ========================================================================== */
 
 :root{
-  /* ---- ambientcss lighting: soft, dim, matte, near-neutral warm ---- */
+  /* ---- ambientcss lighting: driven smoothly by applyLighting(t) ---- */
+  --amb-light-x:.72; --amb-light-y:-.82;
   --amb-light-hue:34; --amb-light-saturation:4%;
-  --amb-key-light-intensity:.52; --amb-fill-light-intensity:.34;
+  --amb-key-light-intensity:.46; --amb-fill-light-intensity:.30;
   --amb-highlight-color:#e0611f; --amb-lume-hue:26;
-  /* the graphite itself: exposure here is .6396·key + .5496·fill ≈ .519,
-     so this albedo lands an ordinary surface at #2b2926 */
   --amb-albedo:color(srgb-linear .0465 .0427 .0373);
+  --day-t:0;
 
   --accent:#e8692a; --accent-ink:#fbf7f0;
   --steel:#7d97ae;
   --ok:#6db57f; --warn:#e0a446; --crit:#e0634a;
 
-  --ground:#131210;
+  --ground:color-mix(in oklab, #d5d0c6 calc(var(--day-t) * 100%), #131210);
+  --ground-hi:color-mix(in oklab, #ede9e1 calc(var(--day-t) * 100%), #24201a);
   --ink:#efebe3; --ink-dim:#bdb8ae; --ink-line:#d6d1c7; --ink-mute:#938e84; --ink-faint:#6f6a61;
-  --hair:rgba(255,255,255,.10);
+  --hair:color-mix(in srgb, rgba(24,21,16,.14) calc(var(--day-t) * 100%), rgba(255,255,255,.10));
 
   --screen-bg:#14120f; --screen-ink:#e2bd70; --screen-dim:#a08c5e;
 
@@ -37,12 +38,37 @@
   --sans:"IBM Plex Sans","Helvetica Neue",Helvetica,Arial,sans-serif;
 }
 
+/* ---- day mode semantic contrast tokens (lighting itself sweeps continuously) ---- */
+body[data-theme="day"]{
+  --amb-highlight-color:#d95a1c;
+  --accent:#d95a1c; --accent-ink:#fbf7f0;
+  --steel:#486985;
+  --ok:#2b7f44; --warn:#b57012; --crit:#c63f27;
+
+  --ink:#1c1a17; --ink-dim:#46423a; --ink-line:#2e2b25; --ink-mute:#635e54; --ink-faint:#857f74;
+  --panel-s:#e2ddd4; --panel-sd:#d2cdc3; --panel-sl:#ece8df; --panel-groove:#c5bfb4;
+}
+body[data-theme="day"] .modal-backdrop{background:rgba(30,27,22,.32);}
+body[data-theme="day"] .modal.amb-mat-glass{background-color:rgba(242,238,230,.84);}
+body[data-theme="day"] .modal-close:hover{background:rgba(0,0,0,.06);}
+body[data-theme="day"] .te-btn.is-on .amb-button-cap{color:#8f5508;}
+body[data-theme="day"] .hbar .hseg{background:rgba(0,0,0,.14);}
+
+/* ---------- day/night lighting switch in masthead ---------- */
+.themesw{display:inline-flex;align-items:center;gap:7px;margin-right:6px;padding:3px 9px;
+  border-radius:16px;background:color-mix(in srgb, rgba(0,0,0,.04) calc(var(--day-t) * 100%), rgba(255,255,255,.04));
+  border:1px solid var(--hair);}
+.themesw-lbl{font-family:var(--mono);font-size:10px;font-weight:600;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--ink-faint);user-select:none;transition:color .25s;}
+.themesw-lbl.on{color:var(--ink);}
+
 *{margin:0;padding:0;box-sizing:border-box;}
 html{background:var(--ground);}
 body{
-  background:radial-gradient(130% 90% at 50% -8%, #221e18 0%, var(--ground) 62%);
+  background:radial-gradient(130% 90% at calc(50% + var(--amb-light-x) * 28%) -8%, var(--ground-hi) 0%, var(--ground) 64%);
   color:var(--ink); font-family:var(--sans); font-size:13px; line-height:1.45;
   -webkit-font-smoothing:antialiased;
+  transition:color .45s ease;
 }
 #app{margin:0 auto;}
 code{font-family:var(--mono);font-size:.95em;color:var(--ink-line);}
@@ -125,7 +151,7 @@ h1{font-family:var(--mono);font-weight:600;font-size:18px;letter-spacing:.16em;
 .te-btn:disabled{opacity:.42;cursor:default;}
 
 /* ---------- Braun slide switch ---------- */
-.te-rocker .amb-switch-pill{--amb-albedo:color(srgb-linear .0614 .0547 .0465);}
+.te-rocker .amb-switch-pill{--amb-shade:1.18;}
 .te-rocker .io{display:none;}
 
 .pulsedot{filter:drop-shadow(0 0 3px rgba(255,255,255,.85));}

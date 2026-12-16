@@ -1,0 +1,312 @@
+/**
+ * The room's projection and its camera.
+ *
+ * One projection for everything: racks, trays, cables, the floor. World axes:
+ *   x — along the back wall, to the right
+ *   y — up
+ *   z — along the left wall, away from the viewer
+ * Both floor axes leave the screen at 20°, so this is a dimetric "isometric"
+ * a little flatter than the 30° textbook one: the room reads as a room, and the
+ * faces of the racks stay wide enough to read.
+ */
+
+export const K = Math.tan((20 * Math.PI) / 180);
+
+export interface V3 {
+	x: number;
+	y: number;
+	z: number;
+}
+export interface Pt {
+	x: number;
+	y: number;
+}
+export interface Rect {
+	x0: number;
+	y0: number;
+	x1: number;
+	y1: number;
+}
+
+export const v3 = (x: number, y: number, z: number): V3 => ({ x, y, z });
+export const add = (a: V3, b: V3): V3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
+export const scale = (a: V3, s: number): V3 => ({ x: a.x * s, y: a.y * s, z: a.z * s });
+
+/** A flat face in the world: its top-left corner, and the world direction of its local x and y. */
+export interface Face {
+	o: V3;
+	u: V3;
+	v: V3;
+}
+
+/** The world point at (lu, lv) of a face's own, unprojected coordinates. */
+export const onFace = (f: Face, lu: number, lv: number): V3 => add(f.o, add(scale(f.u, lu), scale(f.v, lv)));
+
+/** Screen offset of the world origin, so every drawn thing lands at positive stage coordinates. */
+const origin: Pt = { x: 0, y: 0 };
+export function setOrigin(x: number, y: number): void {
+	origin.x = x;
+	origin.y = y;
+}
+
+/** A world direction, projected (no origin). */
+export const dirP = (d: V3): Pt => ({ x: d.x + d.z, y: K * d.x - K * d.z - d.y });
+
+/** A world point, projected onto the stage. */
+export const P = (p: V3): Pt => {
+	const d = dirP(p);
+	return { x: origin.x + d.x, y: origin.y + d.y };
+};
+
+/** The CSS/SVG matrix that lays an element's own box onto a face. */
+export function faceMatrix(f: Face): string {
+	const a = dirP(f.u);
+	const c = dirP(f.v);
+	const e = P(f.o);
+	const n = (x: number) => +x.toFixed(4);
+	return `matrix(${n(a.x)}, ${n(a.y)}, ${n(c.x)}, ${n(c.y)}, ${n(e.x)}, ${n(e.y)})`;
+}
+
+export function rectOf(pts: Pt[]): Rect {
+	const r: Rect = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+	for (const p of pts) {
+		r.x0 = Math.min(r.x0, p.x);
+		r.y0 = Math.min(r.y0, p.y);
+		r.x1 = Math.max(r.x1, p.x);
+		r.y1 = Math.max(r.y1, p.y);
+	}
+	return r;
+}
+
+export const union = (a: Rect, b: Rect): Rect => ({
+	x0: Math.min(a.x0, b.x0),
+	y0: Math.min(a.y0, b.y0),
+	x1: Math.max(a.x1, b.x1),
+	y1: Math.max(a.y1, b.y1),
+});
+
+// ==========================================================================
+// the camera: pan, zoom, pinch, fit — on one transformed stage
+// ==========================================================================
+
+export const ZOOM_MIN = 0.08;
+export const ZOOM_MAX = 2;
+
+/**
+ * Text stays sharp because the stage is only a compositor layer while it is
+ * moving. A layer is rasterised once and then scaled as a bitmap, which is what
+ * blurred the room on zoom; once the camera settles the hint is dropped and the
+ * browser paints the room again at the scale it is actually shown at.
+ */
+export class Camera {
+	x = 0;
+	y = 0;
+	zoom = 1;
+	/** True until the person moves the camera themselves: until then it keeps the room framed. */
+	auto = true;
+	private raf = 0;
+	private settle = 0;
+
+	private readonly vp: HTMLElement;
+	private readonly stage: HTMLElement;
+	private readonly onMove: () => void;
+	private readonly reduceMotion: boolean;
+
+	constructor(vp: HTMLElement, stage: HTMLElement, onMove: () => void, reduceMotion: boolean) {
+		this.vp = vp;
+		this.stage = stage;
+		this.onMove = onMove;
+		this.reduceMotion = reduceMotion;
+	}
+
+	private moving(): void {
+		this.stage.classList.add("moving");
+		window.clearTimeout(this.settle);
+		this.settle = window.setTimeout(() => this.stage.classList.remove("moving"), 180);
+	}
+
+	apply(): void {
+		this.moving();
+		this.stage.style.transform = `translate(${Math.round(this.x)}px, ${Math.round(this.y)}px) scale(${this.zoom.toFixed(4)})`;
+		this.onMove();
+	}
+
+	stop(): void {
+		if (this.raf) cancelAnimationFrame(this.raf);
+		this.raf = 0;
+	}
+
+	animateTo(x: number, y: number, zoom: number, dur = 420): void {
+		this.stop();
+		const z = clamp(zoom, ZOOM_MIN, ZOOM_MAX);
+		if (this.reduceMotion || dur <= 0) {
+			this.x = x;
+			this.y = y;
+			this.zoom = z;
+			this.apply();
+			return;
+		}
+		const s = { x: this.x, y: this.y, z: this.zoom };
+		const t0 = performance.now();
+		const step = (now: number) => {
+			const p = Math.min(1, (now - t0) / dur);
+			const e = 1 - Math.pow(1 - p, 3);
+			// zoom moves in log space, so a big zoom change does not lurch at the start
+			this.zoom = Math.exp(Math.log(s.z) + (Math.log(z) - Math.log(s.z)) * e);
+			this.x = s.x + (x - s.x) * e;
+			this.y = s.y + (y - s.y) * e;
+			this.apply();
+			this.raf = p < 1 ? requestAnimationFrame(step) : 0;
+		};
+		this.raf = requestAnimationFrame(step);
+	}
+
+	/** Zoom about a point of the viewport (client coordinates); the viewport's centre if none. */
+	zoomBy(factor: number, cx?: number, cy?: number): void {
+		this.stop();
+		const r = this.vp.getBoundingClientRect();
+		const px = cx !== undefined ? cx - r.left : r.width / 2;
+		const py = cy !== undefined ? cy - r.top : r.height / 2;
+		const z = clamp(this.zoom * factor, ZOOM_MIN, ZOOM_MAX);
+		const k = z / this.zoom;
+		this.x = px - (px - this.x) * k;
+		this.y = py - (py - this.y) * k;
+		this.zoom = z;
+		this.auto = false;
+		this.apply();
+	}
+
+	panBy(dx: number, dy: number): void {
+		this.stop();
+		this.x += dx;
+		this.y += dy;
+		this.auto = false;
+		this.apply();
+	}
+
+	/** Frame a stage rectangle in the viewport. */
+	frame(r: Rect, opts: { pad?: number; min?: number; max?: number; animate?: boolean } = {}): void {
+		const vw = this.vp.clientWidth;
+		const vh = this.vp.clientHeight;
+		if (vw < 40 || vh < 40) return;
+		const pad = opts.pad ?? 24;
+		const w = Math.max(1, r.x1 - r.x0);
+		const h = Math.max(1, r.y1 - r.y0);
+		const z = clamp(Math.min((vw - pad * 2) / w, (vh - pad * 2) / h), opts.min ?? ZOOM_MIN, opts.max ?? ZOOM_MAX);
+		const x = vw / 2 - ((r.x0 + r.x1) / 2) * z;
+		const y = vh / 2 - ((r.y0 + r.y1) / 2) * z;
+		this.animateTo(x, y, z, opts.animate === false ? 0 : 420);
+	}
+
+	/** The stage point at the middle of the viewport. */
+	centre(): Pt {
+		return { x: (this.vp.clientWidth / 2 - this.x) / this.zoom, y: (this.vp.clientHeight / 2 - this.y) / this.zoom };
+	}
+
+	/**
+	 * Drag to pan (mouse or one finger), pinch to zoom (two fingers), wheel:
+	 * a trackpad's two-finger scroll pans and its pinch (ctrl+wheel) zooms; a
+	 * notched mouse wheel zooms, since a mouse has no other way to.
+	 */
+	attach(isInteractive: (t: HTMLElement) => boolean, onDoubleTapFloor: () => void): void {
+		const vp = this.vp;
+		const pts = new Map<number, Pt>();
+		let start: { x: number; y: number; cx: number; cy: number; dist: number; zoom: number } | null = null;
+		let moved = false;
+		let suppress = false;
+
+		const mid = () => {
+			const a = [...pts.values()];
+			if (a.length === 1) return { x: a[0].x, y: a[0].y, dist: 0 };
+			return { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2, dist: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) };
+		};
+		const begin = () => {
+			const m = mid();
+			start = { x: m.x, y: m.y, cx: this.x, cy: this.y, dist: m.dist, zoom: this.zoom };
+		};
+
+		vp.addEventListener("pointerdown", (e) => {
+			if (e.button !== 0 && e.pointerType === "mouse") return;
+			// a second finger always counts, wherever it lands: it is a pinch
+			if (pts.size === 0 && isInteractive(e.target as HTMLElement)) return;
+			pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+			if (pts.size > 2) return;
+			moved = pts.size === 2;
+			this.stop();
+			begin();
+		});
+		vp.addEventListener("pointermove", (e) => {
+			if (!pts.has(e.pointerId) || !start) return;
+			pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+			const m = mid();
+			if (!moved && Math.hypot(m.x - start.x, m.y - start.y) < 5) return;
+			if (!moved || !vp.hasPointerCapture(e.pointerId)) {
+				moved = true;
+				vp.classList.add("panning");
+				try {
+					vp.setPointerCapture(e.pointerId);
+				} catch {
+					// the pointer may already be gone
+				}
+			}
+			const r = vp.getBoundingClientRect();
+			let z = start.zoom;
+			if (pts.size === 2 && start.dist > 0) z = clamp(start.zoom * (m.dist / start.dist), ZOOM_MIN, ZOOM_MAX);
+			// keep the stage point that was under the fingers' midpoint under it
+			const sx = (start.x - r.left - start.cx) / start.zoom;
+			const sy = (start.y - r.top - start.cy) / start.zoom;
+			this.zoom = z;
+			this.x = m.x - r.left - sx * z;
+			this.y = m.y - r.top - sy * z;
+			this.auto = false;
+			this.apply();
+		});
+		const end = (e: PointerEvent) => {
+			if (!pts.delete(e.pointerId)) return;
+			if (pts.size > 0) {
+				begin();
+				return;
+			}
+			start = null;
+			vp.classList.remove("panning");
+			if (moved) {
+				suppress = true;
+				window.setTimeout(() => (suppress = false), 60);
+			}
+			moved = false;
+		};
+		vp.addEventListener("pointerup", end);
+		vp.addEventListener("pointercancel", end);
+		// a drag that ends over a pod is not a click on it
+		vp.addEventListener(
+			"click",
+			(e) => {
+				if (!suppress) return;
+				e.stopPropagation();
+				e.preventDefault();
+			},
+			true,
+		);
+		vp.addEventListener(
+			"wheel",
+			(e) => {
+				e.preventDefault();
+				const px = e.deltaMode === 1 ? 16 : 1;
+				const dx = e.deltaX * px;
+				const dy = e.deltaY * px;
+				const notched = e.deltaMode === 1 || (dx === 0 && Math.abs(dy) >= 50 && Number.isInteger(dy));
+				if (e.ctrlKey || e.metaKey) this.zoomBy(Math.exp(-dy * 0.01), e.clientX, e.clientY);
+				else if (notched && !e.shiftKey) this.zoomBy(Math.exp(-dy * 0.0022), e.clientX, e.clientY);
+				else if (e.shiftKey && dx === 0) this.panBy(-dy, 0);
+				else this.panBy(-dx, -dy);
+			},
+			{ passive: false },
+		);
+		vp.addEventListener("dblclick", (e) => {
+			if (isInteractive(e.target as HTMLElement)) return;
+			onDoubleTapFloor();
+		});
+	}
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));

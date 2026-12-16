@@ -45,6 +45,7 @@ import { Sim, WEB_VERSIONS, type ComponentId, type PulseInfo, type StartMode } f
 import { presets } from "./manifests";
 import { scenarios, type Scenario } from "./scenarios";
 import { btn, esc, led, mdot, rocker, seg } from "./widgets";
+import { Camera, P, faceMatrix, onFace, rectOf, setOrigin, union, v3, type Face, type Pt, type Rect, type V3 } from "./iso";
 
 /** Rack units drawn for pods in every node rack. A drawing size, not a Kubernetes limit. */
 const POD_SLOTS = 8;
@@ -102,6 +103,107 @@ let lastRender = 0;
 const slotMaps = new Map<string, Array<string | null>>();
 /** Cable paths by key, so a request can be animated along the cables it really used. */
 const pathByKey = new Map<string, SVGPathElement>();
+
+type ThemeMode = "night" | "day";
+let themeMode: ThemeMode = "night";
+/** Continuous lighting progress: 0 = night, 1 = day. Drives ambientcss lighting smoothly. */
+let lightT = 0;
+let lightRaf = 0;
+
+/**
+ * Apply ambientcss's physical lighting model for any continuous t in [0, 1]
+ * (0 = night, 0.5 = golden twilight overhead, 1 = crisp studio daylight).
+ * Sweeps light direction (--amb-light-x/y), intensity (key/fill), colour
+ * temperature (hue/saturation), and perceptual sRGB-to-linear albedo.
+ */
+function applyLighting(t: number): void {
+	const c = Math.max(0, Math.min(1, t));
+	lightT = c;
+	const arc = Math.sin(Math.PI * c); // peaks at 1.0 during twilight midpoint
+
+	// Light direction sweeps overhead from upper-right (+0.72, -0.82) at night
+	// through high zenith at twilight to upper-left (-1.0, -1.0) in daylight.
+	const lx = 0.72 + (-1.0 - 0.72) * c;
+	const ly = -0.82 - 0.18 * c - 0.28 * arc;
+
+	// Key & fill intensity (crosses ambientcss's 0.5 lume threshold smoothly)
+	const key = 0.46 + (0.92 - 0.46) * c;
+	const fill = 0.30 + (0.76 - 0.30) * c;
+
+	// Colour temperature: subtle warm-neutral night -> golden hour -> crisp warm daylight
+	const hue = 34 + (40 - 34) * c - 8 * arc;
+	const sat = 4 + (6 - 4) * c + 12 * arc;
+
+	// Perceptual sRGB interpolation converted to srgb-linear for --amb-albedo
+	// Night graphite: linear (0.0465, 0.0427, 0.0373) -> sRGB (~0.249, 0.239, 0.225)
+	// Day Braun stone-grey: linear (0.65, 0.625, 0.585) -> sRGB (~0.822, 0.808, 0.784)
+	const sr = 0.249 + (0.822 - 0.249) * c;
+	const sg = 0.239 + (0.808 - 0.239) * c;
+	const sb = 0.225 + (0.784 - 0.225) * c;
+	const toLin = (v: number) => Math.pow(v, 2.2);
+
+	const root = document.documentElement.style;
+	root.setProperty("--amb-light-x", lx.toFixed(3));
+	root.setProperty("--amb-light-y", ly.toFixed(3));
+	root.setProperty("--amb-key-light-intensity", key.toFixed(3));
+	root.setProperty("--amb-fill-light-intensity", fill.toFixed(3));
+	root.setProperty("--amb-light-hue", hue.toFixed(1));
+	root.setProperty("--amb-light-saturation", `${sat.toFixed(1)}%`);
+	root.setProperty("--amb-albedo", `color(srgb-linear ${toLin(sr).toFixed(4)} ${toLin(sg).toFixed(4)} ${toLin(sb).toFixed(4)})`);
+	root.setProperty("--day-t", c.toFixed(4));
+
+	const wantTheme: ThemeMode = c >= 0.5 ? "day" : "night";
+	if (document.body.dataset.theme !== wantTheme) {
+		document.body.dataset.theme = wantTheme;
+	}
+}
+
+function renderThemeToggle(): void {
+	const el = document.getElementById("themeToggle");
+	if (!el) return;
+	const isDay = themeMode === "day";
+	el.innerHTML = `<span class="themesw-lbl ${!isDay ? "on" : ""}">night</span>${rocker(isDay, "theme", "day", "night", "Switch between night and day room lighting")}<span class="themesw-lbl ${isDay ? "on" : ""}">day</span>`;
+}
+
+function setTheme(next: ThemeMode, persist = true, animate = true): void {
+	themeMode = next;
+	const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+	if (meta) meta.content = next === "day" ? "#ddd9d0" : "#131210";
+	if (persist) {
+		try {
+			localStorage.setItem("k3d-theme", next);
+		} catch {
+			// ignore storage errors in restricted contexts
+		}
+	}
+	renderThemeToggle();
+	const target = next === "day" ? 1 : 0;
+	if (lightRaf) {
+		cancelAnimationFrame(lightRaf);
+		lightRaf = 0;
+	}
+	if (!animate || reduceMotion) {
+		applyLighting(target);
+		return;
+	}
+	const start = lightT;
+	const dur = 1050;
+	const t0 = performance.now();
+	const step = (now: number) => {
+		const p = Math.min(1, (now - t0) / dur);
+		// Smooth cubic in-out so light accelerates across the sky and settles gently
+		const ease = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+		applyLighting(start + (target - start) * ease);
+		if (p < 1) lightRaf = requestAnimationFrame(step);
+		else lightRaf = 0;
+	};
+	lightRaf = requestAnimationFrame(step);
+}
+
+/** Every cabinet in the room, by its jump key, as last laid out. */
+const boxes = new Map<string, Box>();
+let room: RoomGeom | null = null;
+let camera: Camera | null = null;
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -300,18 +402,28 @@ function rackShell(opts: {
 	ctl: string;
 	stack: string;
 	foot: [string, string];
+	roofLabel: string;
+	jumpKey: string;
+	beacon: "ok" | "accent" | "steel" | "warn" | "crit" | "off";
 }): string {
 	return `
-	<div class="rack ${opts.cls}" ${opts.attrs ?? ""}>
-		<div class="rkhead"><span class="rknm">${opts.head}</span><span class="rkz">${opts.zone}</span></div>
-		<div class="rkctl">${opts.ctl}</div>
-		<div class="rkbody">
-			<div class="rkpost l"></div>
-			<div class="rkstack">${opts.stack}</div>
-			<div class="rkpost r"></div>
-			<div class="rkmgr"></div>
+	<div class="rack ${opts.cls}" data-box="${esc(opts.jumpKey)}" ${opts.attrs ?? ""}>
+		<div class="rkside" aria-hidden="true"><div class="rklouvers"></div><div class="rklouvers"></div></div>
+		<div class="rktop" data-act="jump|${esc(opts.jumpKey)}" title="look at ${esc(opts.roofLabel)}">
+			<div class="rkfans" aria-hidden="true"><i class="fan"></i><i class="fan"></i></div>
+			<span class="rkbeacon ${opts.beacon}"></span>
 		</div>
-		<div class="rkfoot">${opts.foot.map((f) => (f.startsWith("~") ? `<span>${f.slice(1)}</span>` : `<span class="disp">${f}</span>`)).join("")}</div>
+		<div class="rkfront">
+			<div class="rkhead"><span class="rknm">${opts.head}</span><span class="rkz">${opts.zone}</span></div>
+			<div class="rkctl">${opts.ctl}</div>
+			<div class="rkbody">
+				<div class="rkpost l"></div>
+				<div class="rkstack">${opts.stack}</div>
+				<div class="rkpost r"></div>
+				<div class="rkmgr"></div>
+			</div>
+			<div class="rkfoot">${opts.foot.map((f) => (f.startsWith("~") ? `<span>${f.slice(1)}</span>` : `<span class="disp">${f}</span>`)).join("")}</div>
+		</div>
 	</div>`;
 }
 
@@ -416,6 +528,9 @@ function controlPlaneHtml(): string {
 		ctl: `<div class="lcd" style="flex:1;">${status}</div>`,
 		stack: apiserver + etcd + scheduler + cm + blankHtml() + blankHtml() + blankHtml() + blankHtml(),
 		foot: [`~${n} of 4 components running`, !live ? "paused" : up("controllers") && sim.apiOk ? "reconciling" : "not reconciling"],
+		roofLabel: "control plane",
+		jumpKey: "cp",
+		beacon: !live ? "off" : reach ? "warn" : api ? "accent" : "off",
 	});
 }
 
@@ -510,6 +625,9 @@ function clusterNetworkHtml(): string {
 		ctl: `<div class="lcd" style="flex:1;">NodePort range ${range ? `${range.from}–${range.to}` : "30000–32767"}</div>`,
 		stack: podNetworkHtml() + (svcs || blankHtml("", `<span class="blanknote">no Services</span>`)) + dns + blankHtml() + blankHtml(),
 		foot: [`${sim.services.size} Services`, `${[...sim.services.keys()].reduce((n, s) => n + sim.endpointsOf(s).filter((e) => e.ready).length, 0)} ready endpoints`],
+		roofLabel: "cluster network",
+		jumpKey: "net",
+		beacon: up("cni") ? "steel" : "off",
 	});
 }
 
@@ -632,6 +750,7 @@ function nodeRackHtml(nodeName: string): string {
 		</div>`;
 	const units = Array.from({ length: POD_SLOTS }, (_, i) => podUnitHtml(nodeName, i, powered, cordoned)).join("");
 	const status = `${ready ? "Ready" : "NotReady"}${cordoned ? ",SchedulingDisabled" : ""}`;
+	const hasFault = sim.podsOnNode(nodeName).some((p) => sim.podUiState(p) === "crashloop");
 	return rackShell({
 		cls: `${powered ? "" : "dark"} ${cordoned ? "cordoned" : ""}`,
 		attrs: `data-node="${esc(nodeName)}"`,
@@ -647,6 +766,9 @@ function nodeRackHtml(nodeName: string): string {
 			`${count} pod${count === 1 ? "" : "s"} · ${esc(nodeIpOf(nodeName))}`,
 			!powered ? (sim.isLost(nodeName) ? "no power" : "no power · not noticed yet") : cordoned ? "SchedulingDisabled" : ready ? "schedulable" : "taint: not-ready",
 		],
+		roofLabel: nodeName,
+		jumpKey: nodeName,
+		beacon: !powered ? "off" : hasFault ? "crit" : cordoned || !ready ? "warn" : "ok",
 	});
 }
 
@@ -665,6 +787,9 @@ function spareRackHtml(): string {
 			emptySlotHtml("kubelet · containerd", "kubeadm join", "join", blocked, 96) +
 			Array.from({ length: POD_SLOTS + 1 }, () => blankHtml()).join(""),
 		foot: ["~", "~"],
+		roofLabel: `${name} · not joined`,
+		jumpKey: "spare",
+		beacon: "off",
 	});
 }
 
@@ -685,23 +810,30 @@ function outsideHtml(): string {
 	const pulling = pullingPods().length;
 	return `
 	<div class="outcol">
-		<span class="outlab">outside the cluster</span>
-		<div class="demarc">
-			<div class="rkhead"><span class="rknm">client</span></div>
-			<div class="dmbody">
-				<span class="dmlab">sends requests to the NodePort</span>
-				<i class="pt wan" id="client-p"></i>
-				<span class="disp">${target && np ? `GET http://${esc(target)}:${np}/` : `<span class="dim">no NodePort to call</span>`}</span>
-				<span class="disp">${sim.rps > 0 ? `${sim.rps} req/s${sim.successRate() === 0 ? ` · <span class="err">connection refused</span>` : ""}` : "idle"}</span>
+		<div class="demarc" data-box="client">
+			<div class="dmside" aria-hidden="true"></div>
+			<div class="dmtop" data-act="jump|out" title="look at what is outside the cluster"><span class="rkbeacon ${sim.rps > 0 ? "ok" : "off"}"></span></div>
+			<div class="dmfront">
+				<div class="rkhead"><span class="rknm">client</span></div>
+				<div class="dmbody">
+					<span class="dmlab">sends requests to the NodePort</span>
+					<i class="pt wan" id="client-p"></i>
+					<span class="disp">${target && np ? `GET http://${esc(target)}:${np}/` : `<span class="dim">no NodePort to call</span>`}</span>
+					<span class="disp">${sim.rps > 0 ? `${sim.rps} req/s${sim.successRate() === 0 ? ` · <span class="err">connection refused</span>` : ""}` : "idle"}</span>
+				</div>
 			</div>
 		</div>
-		<div class="demarc">
-			<div class="rkhead"><span class="rknm">container registry</span></div>
-			<div class="dmbody">
-				<span class="dmlab">images containerd pulls</span>
-				<i class="pt hba" id="reg-p"></i>
-				<div class="exports">${images}</div>
-				<span class="disp">${pulling > 0 ? `${pulling} pull${pulling > 1 ? "s" : ""} in progress` : "no pulls in progress"}</span>
+		<div class="demarc" data-box="registry">
+			<div class="dmside" aria-hidden="true"></div>
+			<div class="dmtop" data-act="jump|out" title="look at what is outside the cluster"><span class="rkbeacon ${pulling > 0 ? "steel" : "off"}"></span></div>
+			<div class="dmfront">
+				<div class="rkhead"><span class="rknm">container registry</span></div>
+				<div class="dmbody">
+					<span class="dmlab">images containerd pulls</span>
+					<i class="pt hba" id="reg-p"></i>
+					<div class="exports">${images}</div>
+					<span class="disp">${pulling > 0 ? `${pulling} pull${pulling > 1 ? "s" : ""} in progress` : "no pulls in progress"}</span>
+				</div>
 			</div>
 		</div>
 	</div>`;
@@ -1227,57 +1359,392 @@ function dressed(pts: Array<{ x: number; y: number }>, r = 9): string {
 	return `${d} L${f(last.x)} ${f(last.y)}`;
 }
 
+// ==========================================================================
+// the room, in projection: two rows of cabinets meeting in a corner
+//
+// The left row stands against the left wall and faces right: the client and
+// the registry nearest the viewer, outside the cluster, then the control plane
+// and the cluster network. The back row stands against the back wall and faces
+// the viewer: the nodes, with room to grow to the right. Neither row can hide
+// the other, and both are seen face on, the way the cluster is read.
+// ==========================================================================
+
+type Row = "L" | "B";
+
+interface Box {
+	key: string;
+	row: Row;
+	front: HTMLElement;
+	w: number;
+	h: number;
+	d: number;
+	/** Where the cabinet starts along its row: z for the left row, x for the back row. */
+	at: number;
+	face: Face;
+	/** Projected bounds on the stage. */
+	rect: Rect;
+	/** Local x of the vertical cable manager on the front: where cables go up to the tray. */
+	mgrU: number;
+}
+
+interface RoomGeom {
+	/** The plane the back row's fronts stand in. */
+	zb: number;
+	/** Height of the cable tray. */
+	tray: number;
+	/** Left row's first cabinet, and where the back row ends. */
+	zStart: number;
+	xEnd: number;
+	/** Where the cluster boundary crosses the left row. */
+	zCluster: number;
+	/** What "fit" frames: every cabinet and the tray. */
+	fit: Rect;
+	sceneW: number;
+	sceneH: number;
+}
+
+const RACK_D = 128;
+const PLATE_D = 96;
+const GAP = 26;
+const OUT_GAP = 150;
+const AISLE = 300;
+/** Cable lanes in the tray, measured out from the cabinet faces. */
+const LANE0 = 16;
+const LANE = 9;
+const RAIL_IN = 7;
+const RAIL_OUT = LANE0 + LANE * 3 + 12;
+const WALL_H_OVER = 150;
+const FLOOR_LIP = 16;
+
+const NORMAL: Record<Row, V3> = { L: v3(1, 0, 0), B: v3(0, 0, -1) };
+
+/** The faces of one cabinet. */
+function cabinetFaces(row: Row, at: number, w: number, h: number, d: number, zb: number) {
+	if (row === "B")
+		return {
+			front: { o: v3(at, h, zb), u: v3(1, 0, 0), v: v3(0, -1, 0) },
+			side: { o: v3(at + w, h, zb), u: v3(0, 0, 1), v: v3(0, -1, 0) },
+			top: { o: v3(at, h, zb + d), u: v3(1, 0, 0), v: v3(0, 0, -1) },
+			foot: [v3(at, 0, zb), v3(at + w, 0, zb), v3(at + w, 0, zb + d), v3(at, 0, zb + d)],
+		};
+	return {
+		front: { o: v3(0, h, at), u: v3(0, 0, 1), v: v3(0, -1, 0) },
+		side: { o: v3(-d, h, at), u: v3(1, 0, 0), v: v3(0, -1, 0) },
+		top: { o: v3(-d, h, at), u: v3(0, 0, 1), v: v3(1, 0, 0) },
+		foot: [v3(-d, 0, at), v3(0, 0, at), v3(0, 0, at + w), v3(-d, 0, at + w)],
+	};
+}
+
+/** An element's centre in the coordinates of the face it sits on, transform-free. */
+function localPos(el: HTMLElement, front: HTMLElement): Pt | null {
+	if (!el.offsetParent) return null;
+	let x = el.offsetWidth / 2;
+	let y = el.offsetHeight / 2;
+	let n: HTMLElement | null = el;
+	while (n && n !== front) {
+		x += n.offsetLeft;
+		y += n.offsetTop;
+		n = n.offsetParent as HTMLElement | null;
+	}
+	return n === front ? { x, y } : null;
+}
+
+/** The floor plan: an L of raised floor under the two rows and their aisles. */
+function floorPlan(g: RoomGeom): { wallX: number; wallZ: number; zFront: number; xIn: number; zIn: number; xFar: number } {
+	return {
+		wallX: -RACK_D - 34,
+		wallZ: g.zb + RACK_D + 34,
+		zFront: g.zStart - 70,
+		xIn: AISLE,
+		zIn: g.zb - AISLE,
+		xFar: g.xEnd + 80,
+	};
+}
+
+function layoutRoom(): void {
+	const stage = document.getElementById("isoStage");
+	const dc = document.getElementById("dcrow");
+	if (!stage || !dc || dc.offsetParent === null) return;
+	const found: Array<{ key: string; row: Row; el: HTMLElement; d: number; plate: boolean }> = [];
+	const take = (sel: string, row: Row, d: number, plate = false) =>
+		dc.querySelectorAll<HTMLElement>(sel).forEach((el) => found.push({ key: el.dataset.box!, row, el, d, plate }));
+	take(".demarc[data-box]", "L", PLATE_D, true);
+	take(".rack.cprack, .rack.netrack", "L", RACK_D);
+	take(".rack[data-node], .rack.spare", "B", RACK_D);
+
+	// every cabinet in the room is the same height, as real ones are; the units take up the slack
+	const frontOf = (el: HTMLElement) => el.querySelector<HTMLElement>(".rkfront, .dmfront")!;
+	let rackH = 0;
+	let plateH = 0;
+	// measured from scratch every time: a height left from the last layout would only grow
+	for (const f of found) frontOf(f.el).style.height = "";
+	for (const f of found) {
+		const h = frontOf(f.el).offsetHeight;
+		if (f.plate) plateH = Math.max(plateH, h);
+		else rackH = Math.max(rackH, h);
+	}
+	// a little headroom, which the units share out (each grows to at most 64px)
+	rackH += 40;
+	for (const f of found) frontOf(f.el).style.height = `${f.plate ? plateH : rackH}px`;
+
+	// along the rows
+	let z = 0;
+	let x = 70;
+	let zCluster = 0;
+	let lastPlate = -1;
+	const placed = found.map((f, i) => {
+		const w = frontOf(f.el).offsetWidth;
+		let at: number;
+		if (f.row === "L") {
+			if (!f.plate && lastPlate === i - 1 && i > 0) {
+				z += OUT_GAP - GAP;
+				zCluster = z - OUT_GAP / 2;
+			}
+			if (f.plate) lastPlate = i;
+			at = z;
+			z += w + GAP;
+		} else {
+			at = x;
+			x += w + GAP;
+		}
+		return { ...f, w, h: f.plate ? plateH : rackH, at };
+	});
+	const zb = z - GAP + 64;
+	const g: RoomGeom = {
+		zb,
+		tray: rackH + 74,
+		zStart: 0,
+		xEnd: Math.max(x - GAP, 70 + 400),
+		zCluster,
+		fit: { x0: 0, y0: 0, x1: 0, y1: 0 },
+		sceneW: 0,
+		sceneH: 0,
+	};
+	room = g;
+
+	// what the camera frames, and what the stage has to hold
+	const fp = floorPlan(g);
+	const trayPts = [v3(RAIL_OUT, g.tray + 8, g.zStart), v3(RAIL_OUT, g.tray, g.zb), v3(g.xEnd + 20, g.tray, g.zb - RAIL_OUT)];
+	setOrigin(0, 0);
+	const corners: V3[] = [];
+	for (const p of placed) {
+		const fc = cabinetFaces(p.row, p.at, p.w, p.h, p.d, zb);
+		for (const c of fc.foot) corners.push(c, v3(c.x, p.h, c.z));
+	}
+	const raw = rectOf([...corners, ...trayPts].map(P));
+	const wallTop = g.tray + WALL_H_OVER;
+	const sceneRaw = union(
+		raw,
+		rectOf(
+			[
+				v3(fp.wallX, wallTop, fp.zFront),
+				v3(fp.wallX, wallTop, fp.wallZ),
+				v3(fp.xFar, wallTop, fp.wallZ),
+				v3(fp.xFar, -FLOOR_LIP, fp.zIn),
+				v3(fp.xIn, -FLOOR_LIP, fp.zFront),
+				v3(fp.wallX, -FLOOR_LIP, fp.zFront),
+			].map(P),
+		),
+	);
+	const pad = 60;
+	setOrigin(-sceneRaw.x0 + pad, -sceneRaw.y0 + pad);
+	g.sceneW = Math.ceil(sceneRaw.x1 - sceneRaw.x0 + pad * 2);
+	g.sceneH = Math.ceil(sceneRaw.y1 - sceneRaw.y0 + pad * 2);
+	g.fit = rectOf([...corners, ...trayPts].map(P));
+	stage.style.width = `${g.sceneW}px`;
+	stage.style.height = `${g.sceneH}px`;
+
+	// lay every face of every cabinet onto the room
+	boxes.clear();
+	const order = [...placed].sort((a, b) => (a.row !== b.row ? (a.row === "L" ? -1 : 1) : a.row === "L" ? b.at - a.at : a.at - b.at));
+	for (const p of placed) {
+		const fc = cabinetFaces(p.row, p.at, p.w, p.h, p.d, zb);
+		const front = frontOf(p.el);
+		const side = p.el.querySelector<HTMLElement>(".rkside, .dmside");
+		const top = p.el.querySelector<HTMLElement>(".rktop, .dmtop");
+		front.style.transform = faceMatrix(fc.front);
+		if (side) {
+			side.style.width = `${p.d}px`;
+			side.style.height = `${p.h}px`;
+			side.style.transform = faceMatrix(fc.side);
+		}
+		if (top) {
+			top.style.width = `${p.w}px`;
+			top.style.height = `${p.d}px`;
+			top.style.transform = faceMatrix(fc.top);
+		}
+		p.el.dataset.row = p.row;
+		p.el.style.zIndex = String(10 + order.indexOf(p));
+		const mgr = p.el.querySelector<HTMLElement>(".rkmgr");
+		const mgrPos = mgr ? localPos(mgr, front) : null;
+		const box: Box = {
+			key: p.key,
+			row: p.row,
+			front,
+			w: p.w,
+			h: p.h,
+			d: p.d,
+			at: p.at,
+			face: fc.front,
+			rect: rectOf(fc.foot.flatMap((c) => [P(c), P(v3(c.x, p.h, c.z))])),
+			mgrU: mgrPos ? mgrPos.x : p.w - 14,
+		};
+		boxes.set(p.key, box);
+	}
+	drawFloor(g, placed.map((p) => cabinetFaces(p.row, p.at, p.w, p.h, p.d, zb).foot));
+}
+
+/** The raised floor, the two walls the rows stand against, and the line around the cluster. */
+function drawFloor(g: RoomGeom, feet: V3[][]): void {
+	const svg = document.getElementById("isoFloor") as unknown as SVGSVGElement | null;
+	if (!svg) return;
+	svg.setAttribute("width", String(g.sceneW));
+	svg.setAttribute("height", String(g.sceneH));
+	svg.setAttribute("viewBox", `0 0 ${g.sceneW} ${g.sceneH}`);
+	const fp = floorPlan(g);
+	const f = (n: number) => n.toFixed(1);
+	const poly = (pts: V3[]) => pts.map(P).map((p) => `${f(p.x)},${f(p.y)}`).join(" ");
+	const fl = (x: number, z: number, y = 0) => v3(x, y, z);
+	const L = [fl(fp.wallX, fp.zFront), fl(fp.xIn, fp.zFront), fl(fp.xIn, fp.zIn), fl(fp.xFar, fp.zIn), fl(fp.xFar, fp.wallZ), fl(fp.wallX, fp.wallZ)];
+	// the edges of the raised floor that face the viewer
+	const lip = (a: V3, b: V3) => poly([a, b, fl(b.x, b.z, -FLOOR_LIP), fl(a.x, a.z, -FLOOR_LIP)]);
+	const edges = [
+		[L[0], L[1], "fz"],
+		[L[1], L[2], "fx"],
+		[L[2], L[3], "fz"],
+		[L[3], L[4], "fx"],
+	] as const;
+
+	// floor tiles: 600 mm, as raised floor is
+	const T = 60;
+	const grid: string[] = [];
+	for (let x = Math.ceil(fp.wallX / T) * T; x <= fp.xFar; x += T) grid.push(`M${poly([fl(x, fp.zFront), fl(x, fp.wallZ)]).replace(" ", " L")}`);
+	for (let z = Math.ceil(fp.zFront / T) * T; z <= fp.wallZ; z += T) grid.push(`M${poly([fl(fp.wallX, z), fl(fp.xFar, z)]).replace(" ", " L")}`);
+
+	const top = g.tray + WALL_H_OVER;
+	const leftWall = [fl(fp.wallX, fp.zFront), fl(fp.wallX, fp.wallZ), fl(fp.wallX, fp.wallZ, top), fl(fp.wallX, fp.zFront, top)];
+	const backWall = [fl(fp.wallX, fp.wallZ), fl(fp.xFar, fp.wallZ), fl(fp.xFar, fp.wallZ, top), fl(fp.wallX, fp.wallZ, top)];
+
+	// the cluster: everything but the client and the registry
+	const i = 22;
+	const zc = g.zCluster;
+	const cl = [fl(fp.wallX + i, zc), fl(fp.xIn - i, zc), fl(fp.xIn - i, fp.zIn + i), fl(fp.xFar - i, fp.zIn + i), fl(fp.xFar - i, fp.wallZ - i), fl(fp.wallX + i, fp.wallZ - i)];
+
+	// writing on the floor lies in the floor
+	const label = (text: string, cls: string, x: number, z: number) => {
+		const m = faceMatrix({ o: v3(x, 0, z), u: v3(1, 0, 0), v: v3(0, 0, -1) });
+		return `<text class="iso-floor-label ${cls}" transform="${m}">${text}</text>`;
+	};
+	const shadows = feet
+		.map((ft) => {
+			const grow = 10;
+			const c = ft.reduce((a, p) => ({ x: a.x + p.x / 4, z: a.z + p.z / 4 }), { x: 0, z: 0 });
+			const out = ft.map((p) => fl(p.x + Math.sign(p.x - c.x) * grow, p.z + Math.sign(p.z - c.z) * grow));
+			return `<polygon class="iso-shadow" points="${poly(out)}"/>`;
+		})
+		.join("");
+
+	svg.innerHTML = `
+		<defs>
+			<clipPath id="isoFloorClip"><polygon points="${poly(L)}"/></clipPath>
+			<linearGradient id="isoWallFade" x1="0" y1="1" x2="0" y2="0">
+				<stop offset="0" class="wall-stop-a"/><stop offset="1" class="wall-stop-b"/>
+			</linearGradient>
+			<filter id="isoSoft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="9"/></filter>
+		</defs>
+		<polygon class="iso-wall l" points="${poly(leftWall)}"/>
+		<polygon class="iso-wall b" points="${poly(backWall)}"/>
+		${edges.map(([a, b, c]) => `<polygon class="iso-lip ${c}" points="${lip(a, b)}"/>`).join("")}
+		<polygon class="iso-slab" points="${poly(L)}"/>
+		<path class="iso-grid" clip-path="url(#isoFloorClip)" d="${grid.join(" ")}"/>
+		<g filter="url(#isoSoft)">${shadows}</g>
+		<polygon class="iso-cluster-zone" points="${poly(cl)}"/>
+		${label("cluster", "accent", 26, zc + 26)}
+		${label("outside the cluster", "mute", 26, zc - 54)}`;
+}
+
+/** Where a cable plugs in: which cabinet, and where on its front. */
+function portOf(id: string): { box: Box; lu: number; lv: number } | null {
+	const el = document.getElementById(id);
+	const key = el?.closest<HTMLElement>("[data-box]")?.dataset.box;
+	const box = key ? boxes.get(key) : undefined;
+	if (!el || !box) return null;
+	const p = localPos(el, box.front);
+	return p ? { box, lu: p.x, lv: p.y } : null;
+}
+
+/**
+ * A cable dressed the way a real one is: along the face to the cabinet's
+ * vertical manager, up it and out of the top, into its lane of the overhead
+ * tray, along the tray (round the corner if it changes rows), and down the
+ * other cabinet's manager the same way.
+ */
+function trayRoute(a: { box: Box; lu: number; lv: number }, b: { box: Box; lu: number; lv: number }, lane: number, jit: number): V3[] {
+	const g = room!;
+	const leg = (p: { box: Box; lu: number; lv: number }): V3[] => {
+		const f = p.box.face;
+		const mu = p.box.mgrU + jit;
+		const top = onFace(f, mu, p.box.h - g.tray);
+		return [onFace(f, p.lu, p.lv), onFace(f, mu, p.lv), top, { ...top, x: top.x + NORMAL[p.box.row].x * lane, z: top.z + NORMAL[p.box.row].z * lane }];
+	};
+	const out = leg(a);
+	if (a.box.row !== b.box.row) out.push(v3(lane, g.tray, g.zb - lane));
+	return [...out, ...leg(b).reverse()];
+}
+
+/** A short lead on one cabinet's front, through its manager. */
+function faceRoute(a: { box: Box; lu: number; lv: number }, b: { box: Box; lu: number; lv: number }, jit: number): V3[] {
+	const f = a.box.face;
+	const mu = a.box.mgrU + jit;
+	return [onFace(f, a.lu, a.lv), onFace(f, mu, a.lv), onFace(f, mu, b.lv), onFace(f, b.lu, b.lv)];
+}
+
+/** The tray itself: a ladder hung above both rows, turning the corner. */
+function trayHtml(g: RoomGeom): string {
+	const T = g.tray;
+	const xEnd = g.xEnd + 24;
+	const z0 = g.zStart + 12;
+	const f = (n: number) => n.toFixed(1);
+	const line = (a: V3, b: V3, cls: string) => {
+		const p = P(a);
+		const q = P(b);
+		return `<line class="${cls}" x1="${f(p.x)}" y1="${f(p.y)}" x2="${f(q.x)}" y2="${f(q.y)}"/>`;
+	};
+	const rail = (r: number, y: number) => [line(v3(r, y, z0), v3(r, y, g.zb - r), "iso-rail"), line(v3(r, y, g.zb - r), v3(xEnd, y, g.zb - r), "iso-rail")].join("");
+	const parts: string[] = [];
+	for (let z = z0; z <= g.zb - RAIL_OUT; z += 30) parts.push(line(v3(RAIL_IN, T, z), v3(RAIL_OUT, T, z), "iso-rung"));
+	for (let x = RAIL_OUT; x <= xEnd; x += 30) parts.push(line(v3(x, T, g.zb - RAIL_IN), v3(x, T, g.zb - RAIL_OUT), "iso-rung"));
+	// threaded rods up to the ceiling
+	const rods: string[] = [];
+	for (let z = z0 + 40; z < g.zb - 200; z += 420) for (const r of [RAIL_IN, RAIL_OUT]) rods.push(line(v3(r, T, z), v3(r, T + WALL_H_OVER, z), "iso-rod"));
+	for (let x = 200; x < xEnd; x += 420) for (const r of [RAIL_IN, RAIL_OUT]) rods.push(line(v3(x, T, g.zb - r), v3(x, T + WALL_H_OVER, g.zb - r), "iso-rod"));
+	return `<g class="iso-tray">${rods.join("")}${parts.join("")}${rail(RAIL_IN, T)}${rail(RAIL_OUT, T)}${rail(RAIL_IN, T - 5)}${rail(RAIL_OUT, T - 5)}</g>`;
+}
+
 function drawCables(): void {
 	pathByKey.clear();
-	const root = document.querySelector<HTMLElement>(".floorplate");
 	const svg = document.getElementById("rowcab") as unknown as SVGSVGElement | null;
-	if (!root || !svg) return;
-	const r = root.getBoundingClientRect();
+	const g = room;
+	if (!svg || !g) return;
 	for (const layer of [svg, document.getElementById("rowpulse")]) {
-		layer?.setAttribute("width", String(root.scrollWidth));
-		layer?.setAttribute("height", String(root.scrollHeight));
+		layer?.setAttribute("width", String(g.sceneW));
+		layer?.setAttribute("height", String(g.sceneH));
 	}
-	const rel = (el: Element) => {
-		const b = el.getBoundingClientRect();
-		return { x: b.left - r.left + b.width / 2, y: b.top - r.top + b.height / 2 };
-	};
-	const at = (id: string) => {
-		const el = document.getElementById(id);
-		return el ? rel(el) : null;
-	};
-	/** The vertical manager of the rack this port is in; a wall plate's run is its own right edge. */
-	const mgrOf = (id: string): number | null => {
-		const el = document.getElementById(id);
-		const rack = el?.closest(".rack");
-		if (rack) {
-			const m = rack.querySelector(".rkmgr");
-			return m ? rel(m).x : rel(rack).x;
-		}
-		const plate = el?.closest(".demarc");
-		if (!plate) return null;
-		const b = plate.getBoundingClientRect();
-		return b.right - r.left + 10;
-	};
-	const firstRack = root.querySelector(".rack");
-	const ladderBase = firstRack ? firstRack.getBoundingClientRect().top - r.top - 12 : 14;
-
-	const frag: string[] = [];
+	const frag: string[] = [trayHtml(g)];
+	const seen = new Map<string, number>();
 	for (const l of leads()) {
-		const a = at(l.from);
-		const b = at(l.to);
+		const a = portOf(l.from);
+		const b = portOf(l.to);
 		if (!a || !b) continue;
-		const mxA = mgrOf(l.from);
-		const mxB = mgrOf(l.to);
-		let d: string;
-		if (l.tray && mxA !== null && mxB !== null) {
-			const y = ladderBase - TIER[l.kind] * 9;
-			d = dressed([a, { x: mxA, y: a.y }, { x: mxA, y }, { x: mxB, y }, { x: mxB, y: b.y }, b]);
-		} else if (mxA !== null) {
-			const drop = 6 + Math.abs(a.y - b.y) * 0.12;
-			d = `M${a.x.toFixed(1)} ${a.y.toFixed(1)} C ${mxA.toFixed(1)} ${(a.y + drop).toFixed(1)}, ${mxA.toFixed(1)} ${(b.y + drop).toFixed(1)}, ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
-		} else {
-			d = dressed([a, b]);
-		}
+		const tier = TIER[l.kind];
+		// cables of one kind share a lane; each takes its own place in it
+		const n = seen.get(l.kind) ?? 0;
+		seen.set(l.kind, n + 1);
+		let pts: V3[];
+		if (l.tray) pts = trayRoute(a, b, LANE0 + tier * LANE + (n % 4) * 1.6, (tier - 1.5) * 4.5);
+		else if (a.box === b.box) pts = faceRoute(a, b, (tier - 1.5) * 4.5);
+		else pts = [onFace(a.box.face, a.lu, a.lv), onFace(b.box.face, b.lu, b.lv)];
+		const d = dressed(pts.map(P), 7);
 		const lit = selPod ? litFor(l.key) : false;
 		frag.push(`<path class="lead ${l.kind} ${lit ? "lit" : ""}" data-lead="${l.key}" d="${d}"/>`);
 	}
@@ -1286,6 +1753,35 @@ function drawCables(): void {
 	svg.querySelectorAll<SVGPathElement>("path[data-lead]").forEach((el) => {
 		pathByKey.set(el.getAttribute("data-lead")!, el);
 	});
+}
+
+/** Lay the room out, keep it framed if the person has not moved the camera, and cable it. */
+function relayout(): void {
+	const before = room ? `${room.sceneW}x${room.sceneH}` : "";
+	layoutRoom();
+	if (camera && room && camera.auto && `${room.sceneW}x${room.sceneH}` !== before) autoFrame(false);
+	drawCables();
+}
+
+/**
+ * What the camera shows when nobody has moved it: the whole room on a desk,
+ * one cabinet at reading size on a phone (the whole room there is a thumbnail).
+ */
+function autoFrame(animate = true): void {
+	if (!camera || !room) return;
+	if (!narrow.matches) {
+		fitRoom(animate);
+		return;
+	}
+	const key = (mode === "build" ? lastBuilt()?.where : undefined) ?? nodeNames()[0] ?? "cp";
+	focusRack(boxes.has(key) || key === "out" ? key : "cp", animate);
+	camera.auto = true;
+}
+
+function fitRoom(animate = true): void {
+	if (!camera || !room) return;
+	camera.auto = true;
+	camera.frame(room.fit, { pad: 18, max: 1, animate });
 }
 
 /** The cables the inspected pod depends on, and nothing else. */
@@ -1316,7 +1812,8 @@ function spawnPulse(key: string, reverse: boolean, delayMs: number, color: strin
 		const layer = document.getElementById("rowpulse");
 		if (!layer || !pathByKey.has(key)) return;
 		const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-		dot.setAttribute("r", "3");
+		// a dot stays a few screen pixels across however far out the camera is
+		dot.setAttribute("r", String(Math.min(8, 3 / Math.min(1, camera?.zoom ?? 1)).toFixed(1)));
 		dot.setAttribute("fill", color);
 		dot.setAttribute("class", "pulsedot");
 		layer.appendChild(dot);
@@ -1434,48 +1931,69 @@ function jumpTargets(): Array<{ key: string; label: string }> {
 	];
 }
 
-function jumpEl(key: string): HTMLElement | null {
-	if (key === "out") return document.querySelector(".outcol");
-	if (key === "cp") return document.querySelector(".cprack");
-	if (key === "net") return document.querySelector(".netrack");
-	if (key === "spare") return document.querySelector(".rack.spare");
-	return document.querySelector(`.rack[data-node="${CSS.escape(key)}"]`);
+/** Stage bounds of a jump target. */
+function jumpRect(key: string): Rect | null {
+	if (key === "out") {
+		const a = boxes.get("client");
+		const b = boxes.get("registry");
+		return a && b ? union(a.rect, b.rect) : (a ?? b)?.rect ?? null;
+	}
+	return boxes.get(key)?.rect ?? null;
 }
 
 function jumpHtml(): string {
-	return jumpTargets()
-		.map((t) => {
-			const node = sim.nodes.has(t.key);
-			const tone = node ? (!sim.isPowered(t.key) ? "dark" : sim.isCordoned(t.key) ? "cord" : "") : "";
-			const faults = node ? sim.podsOnNode(t.key).filter((p) => sim.podUiState(p) === "crashloop").length : 0;
-			return `<button class="jb ${tone} ${t.key === jumpActive ? "on" : ""}" type="button" data-act="jump|${esc(t.key)}" data-jump="${esc(t.key)}">${esc(t.label)}${faults > 0 ? `<i class="jf">${faults}</i>` : ""}</button>`;
-		})
-		.join("");
+	const overviewBtn = `<button class="jb jb-overview" type="button" data-act="cam|fit" title="the whole room (F)">whole room</button>`;
+	return (
+		overviewBtn +
+		jumpTargets()
+			.map((t) => {
+				const node = sim.nodes.has(t.key);
+				const tone = node ? (!sim.isPowered(t.key) ? "dark" : sim.isCordoned(t.key) ? "cord" : "") : "";
+				const faults = node ? sim.podsOnNode(t.key).filter((p) => sim.podUiState(p) === "crashloop").length : 0;
+				return `<button class="jb ${tone} ${t.key === jumpActive ? "on" : ""}" type="button" data-act="jump|${esc(t.key)}" data-jump="${esc(t.key)}">${esc(t.label)}${faults > 0 ? `<i class="jf">${faults}</i>` : ""}</button>`;
+			})
+			.join("")
+	);
 }
 
 function scrollToRack(key: string): void {
-	const el = jumpEl(key);
-	const sc = document.querySelector<HTMLElement>(".hallscroll");
-	if (!el || !sc) return;
-	const sr = sc.getBoundingClientRect();
-	const er = el.getBoundingClientRect();
-	const left = sc.scrollLeft + er.left - sr.left - Math.max(0, (sc.clientWidth - er.width) / 2);
-	sc.scrollTo({ left, behavior: reduceMotion ? "auto" : "smooth" });
+	if (!camera) return;
+	camera.auto = false;
+	focusRack(key, true);
 }
 
-/** Light the rack nearest the middle of the view, without re-rendering the room. */
+/**
+ * Look at one cabinet at reading size: framed by the width of its front, never
+ * further out than ~90% (below that its 11px print is under 10px on screen).
+ * A cabinet taller than the view shows its header first; drag down for the rest.
+ */
+function focusRack(key: string, animate: boolean): void {
+	const keys = key === "out" ? ["client", "registry"] : [key];
+	const fronts = keys.map((k) => boxes.get(k)).filter((b): b is Box => !!b);
+	if (!camera || fronts.length === 0) return;
+	const pts = fronts.flatMap((b) => [onFace(b.face, 0, 0), onFace(b.face, b.w, 0), onFace(b.face, 0, b.h), onFace(b.face, b.w, b.h)].map(P));
+	const r = rectOf(pts);
+	const vp = document.getElementById("isoViewport")!;
+	const vw = vp.clientWidth;
+	const vh = vp.clientHeight;
+	const pad = 20;
+	const z = Math.max(0.9, Math.min(1.15, (vw - pad * 2) / (r.x1 - r.x0), (vh - pad * 2) / (r.y1 - r.y0)));
+	const x = vw / 2 - ((r.x0 + r.x1) / 2) * z;
+	const fits = (r.y1 - r.y0) * z <= vh - pad * 2;
+	const y = fits ? vh / 2 - ((r.y0 + r.y1) / 2) * z : pad - r.y0 * z;
+	camera.animateTo(x, y, z, animate ? 420 : 0);
+}
+
+/** Light the cabinet nearest the middle of the view, without re-rendering the room. */
 function updateJumpActive(): void {
-	const sc = document.querySelector<HTMLElement>(".hallscroll");
-	if (!sc) return;
-	const sr = sc.getBoundingClientRect();
-	const mid = sr.left + sc.clientWidth / 2;
+	if (!camera) return;
+	const c = camera.centre();
 	let best = "";
 	let bestD = Infinity;
 	for (const t of jumpTargets()) {
-		const el = jumpEl(t.key);
-		if (!el) continue;
-		const b = el.getBoundingClientRect();
-		const d = Math.abs(b.left + b.width / 2 - mid);
+		const r = jumpRect(t.key);
+		if (!r) continue;
+		const d = Math.hypot((r.x0 + r.x1) / 2 - c.x, (r.y0 + r.y1) / 2 - c.y);
 		if (d < bestD) {
 			bestD = d;
 			best = t.key;
@@ -1497,9 +2015,9 @@ function setView(next: "room" | "board"): void {
 	// the room was display:none while hidden, so every cable has to be measured again
 	if (next === "room")
 		requestAnimationFrame(() => {
+			relayout();
 			const last = mode === "build" ? lastBuilt() : undefined;
 			if (last) scrollToRack(last.where);
-			drawCables();
 			updateJumpActive();
 		});
 }
@@ -1514,12 +2032,10 @@ function render(): void {
 	$("statusbar").innerHTML = statusBarHtml();
 	$("dcrow").innerHTML =
 		outsideHtml() +
-		`<div class="cluster"><span class="clusterlab">cluster</span>` +
 		controlPlaneHtml() +
 		clusterNetworkHtml() +
 		nodeNames().map((n) => nodeRackHtml(n)).join("") +
-		spareRackHtml() +
-		`</div>`;
+		spareRackHtml();
 	$("dcrow").classList.toggle("frozen", sim.frozen);
 	const jh = jumpHtml();
 	if (jh !== lastJumpHtml) {
@@ -1531,7 +2047,7 @@ function render(): void {
 		syncTerminal();
 	}
 	syncModals();
-	requestAnimationFrame(drawCables);
+	requestAnimationFrame(relayout);
 }
 
 function syncModals(): void {
@@ -1684,7 +2200,35 @@ function handleAction(act: string): void {
 			render();
 			break;
 		case "pulses": pulsesEnabled = !pulsesEnabled; scheduleRender(); break;
+		case "cam":
+			if (a === "in") camera?.zoomBy(1.25);
+			else if (a === "out") camera?.zoomBy(1 / 1.25);
+			else if (a === "fit") fitRoom(true);
+			else if (a === "reset") camera?.zoomBy(1 / (camera?.zoom ?? 1));
+			break;
+		case "theme": setTheme(themeMode === "day" ? "night" : "day"); break;
 	}
+}
+
+function initIsoCamera(): void {
+	const vp = document.getElementById("isoViewport");
+	const stage = document.getElementById("isoStage");
+	if (!vp || !stage) return;
+	camera = new Camera(
+		vp,
+		stage,
+		() => {
+			const lbl = document.getElementById("isoZoomLabel");
+			if (lbl && camera) lbl.textContent = `${Math.round(camera.zoom * 100)}%`;
+			updateJumpActive();
+		},
+		reduceMotion,
+	);
+	camera.attach(
+		// a roof or a pod can start a drag: a press that does not move is still a click
+		(t) => !!t.closest("button, input, textarea, a, label, .iso-hud, .amb-switch, .term"),
+		() => fitRoom(true),
+	);
 }
 
 function initRoom(simulator: Sim): void {
@@ -1739,17 +2283,36 @@ function initRoom(simulator: Sim): void {
 		render();
 	});
 	document.addEventListener("keydown", (e) => {
-		if (e.key === "Escape" && (selPod || infoOpen || aboutOpen || startOpen)) handleAction("close-modals");
+		if (e.key === "Escape" && (selPod || infoOpen || aboutOpen || startOpen)) {
+			handleAction("close-modals");
+			return;
+		}
+		if (selPod || infoOpen || aboutOpen || startOpen) return;
+		const tag = (e.target as HTMLElement | null)?.tagName;
+		if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+		if (e.key === "+" || e.key === "=") camera?.zoomBy(1.2);
+		else if (e.key === "-") camera?.zoomBy(1 / 1.2);
+		else if (e.key === "0" || e.key === "f" || e.key === "F") fitRoom(true);
 	});
-	window.addEventListener("resize", () => requestAnimationFrame(drawCables));
-	document.querySelector(".hallscroll")?.addEventListener("scroll", () =>
+	window.addEventListener("resize", () =>
 		requestAnimationFrame(() => {
-			drawCables();
+			if (camera?.auto) autoFrame(false);
 			updateJumpActive();
 		}),
 	);
+	const askedTheme = new URLSearchParams(location.search).get("theme");
+	const savedTheme = (() => {
+		try {
+			return localStorage.getItem("k3d-theme");
+		} catch {
+			return null;
+		}
+	})();
+	setTheme(askedTheme === "day" || (!askedTheme && savedTheme === "day") ? "day" : "night", false, false);
+	initIsoCamera();
 	setView(view);
-	if (document.fonts) void document.fonts.ready.then(() => requestAnimationFrame(drawCables));
+	if (document.fonts)
+		void document.fonts.ready.then(() => requestAnimationFrame(relayout));
 	// pods coming up tick their own progress; keep the room moving while they do
 	window.setInterval(() => {
 		if ([...sim.pods.values()].some((p) => sim.podUiState(p) !== "ready")) scheduleRender();
