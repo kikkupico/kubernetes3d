@@ -118,6 +118,9 @@ export class Camera {
 	userAt = 0;
 	/** The viewport edges covered by a panel: framing keeps to the rest. */
 	inset = { right: 0, bottom: 0 };
+	/** How far out and in the person may zoom: set by the page (the whole room, a pod at reading size). */
+	minZoom = ZOOM_MIN;
+	maxZoom = ZOOM_MAX;
 
 	private readonly vp: HTMLElement;
 	private readonly stage: HTMLElement;
@@ -157,7 +160,7 @@ export class Camera {
 
 	animateTo(x: number, y: number, zoom: number, dur = 420): void {
 		this.stop();
-		const z = clamp(zoom, ZOOM_MIN, ZOOM_MAX);
+		const z = clamp(zoom, this.minZoom, this.maxZoom);
 		if (this.reduceMotion || dur <= 0) {
 			this.x = x;
 			this.y = y;
@@ -186,7 +189,7 @@ export class Camera {
 		const r = this.vp.getBoundingClientRect();
 		const px = cx !== undefined ? cx - r.left : r.width / 2;
 		const py = cy !== undefined ? cy - r.top : r.height / 2;
-		const z = clamp(this.zoom * factor, ZOOM_MIN, ZOOM_MAX);
+		const z = clamp(this.zoom * factor, this.minZoom, this.maxZoom);
 		const k = z / this.zoom;
 		this.x = px - (px - this.x) * k;
 		this.y = py - (py - this.y) * k;
@@ -220,7 +223,7 @@ export class Camera {
 		const pad = opts.pad ?? 24;
 		const w = Math.max(1, r.x1 - r.x0);
 		const h = Math.max(1, r.y1 - r.y0);
-		const z = clamp(Math.min((vw - pad * 2) / w, (vh - pad * 2) / h), opts.min ?? ZOOM_MIN, opts.max ?? ZOOM_MAX);
+		const z = clamp(Math.min((vw - pad * 2) / w, (vh - pad * 2) / h), opts.min ?? this.minZoom, opts.max ?? this.maxZoom);
 		const x = vw / 2 - ((r.x0 + r.x1) / 2) * z;
 		const y = vh / 2 - ((r.y0 + r.y1) / 2) * z;
 		this.animateTo(x, y, z, opts.animate === false ? 0 : 420);
@@ -283,7 +286,7 @@ export class Camera {
 			}
 			const r = vp.getBoundingClientRect();
 			let z = start.zoom;
-			if (pts.size === 2 && start.dist > 0) z = clamp(start.zoom * (m.dist / start.dist), ZOOM_MIN, ZOOM_MAX);
+			if (pts.size === 2 && start.dist > 0) z = clamp(start.zoom * (m.dist / start.dist), this.minZoom, this.maxZoom);
 			// keep the stage point that was under the fingers' midpoint under it
 			const sx = (start.x - r.left - start.cx) / start.zoom;
 			const sy = (start.y - r.top - start.cy) / start.zoom;

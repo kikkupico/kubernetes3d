@@ -791,6 +791,7 @@ function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: bo
 			title="pod/${esc(podName)} · ${esc(status)} · click to inspect">
 			<i class="ear l"></i>
 			<div class="lamps"><i class="pwr"></i><i class="st"></i></div>
+			<span class="farlab">${esc(pod.metadata?.labels?.app ?? podName.split("-")[0])}</span>
 			<div class="srvface">
 				<span class="sname">${esc(podName)}</span>
 				<span class="disp"><span class="pst ${tone}">${esc(status)}</span> · ${podReadyCol(pod)} · ${esc(image)}${ip ? ` · ${esc(ip)}` : ""}${restarts > 0 ? ` · <span class="${tone === "fault" ? "rst crit" : "rst"}">↻${restarts}</span>` : ""}</span>
@@ -1046,12 +1047,54 @@ function roomChipHtml(): string {
 		if (done) {
 			return `<div class="sbscen done"><div class="sbrow"><span class="rbdot"></span><b>${esc(done.title)}</b><span class="dim">done</span><span class="sbstep"></span><button class="wblink" type="button" data-act="scenario|${done.id}">replay</button><button class="wblink" type="button" data-act="scenario-dismiss" aria-label="dismiss">×</button></div><div class="sbwatch">${esc(done.summary)}</div></div>`;
 		}
-		return buildLineHtml();
+		return tipHtml() || buildLineHtml();
 	}
 	const rate = sim.successRate();
 	const ok = rate === undefined ? "" : `<span class="sbok ${rate < 0.95 ? "crit" : ""}">${Math.floor(rate * 100)}% 2xx</span>`;
 	const watch = scenarioStepWatch ? `<div class="sbwatch">${esc(scenarioStepWatch)}</div>` : "";
 	return `<div class="sbscen" title="${esc(playing.blurb)}"><div class="sbrow"><span class="rbdot"></span><b>${esc(playing.title)}</b><span class="dim">${scenarioStepIdx + 1}/${playing.steps.length}</span><span class="sbstep">${esc(scenarioStepLabel)}</span>${ok}<button class="wblink" type="button" data-act="scenario-stop">stop</button></div>${watch}</div>`;
+}
+
+// ==========================================================================
+// first visit: three things worth trying, one at a time, over the room
+// ==========================================================================
+
+const TIP_KEY = "k3d-tips";
+let tipIdx = (() => {
+	try {
+		return localStorage.getItem(TIP_KEY) === "done" ? -1 : 0;
+	} catch {
+		return 0;
+	}
+})();
+
+function tips(): string[] {
+	const board = narrow.matches ? "the kubectl tab" : "the kubectl board";
+	return [
+		"Click anything in the room (a pod, kube-proxy, a node's name) to see what it does and how it is wired.",
+		`Press a scenario on ${board} and watch the cluster react. Whatever just acted is ringed for a moment.`,
+		"Flip a node's power switch off: its pods keep getting requests until the cluster notices it is gone.",
+	];
+}
+
+function tipStep(a: string): void {
+	if (tipIdx < 0) return;
+	tipIdx = a === "next" && tipIdx < tips().length - 1 ? tipIdx + 1 : -1;
+	if (tipIdx < 0) {
+		try {
+			localStorage.setItem(TIP_KEY, "done");
+		} catch {
+			// shown again next visit
+		}
+	}
+	scheduleRender();
+}
+
+function tipHtml(): string {
+	if (tipIdx < 0 || mode !== "demo" || !booted || startOpen) return "";
+	const list = tips();
+	const last = tipIdx === list.length - 1;
+	return `<div class="sbscen tip"><div class="sbrow"><b>try this</b><span class="dim">${tipIdx + 1}/${list.length}</span><span class="sbstep"></span>${last ? "" : `<button class="wblink" type="button" data-act="tip|next">next</button>`}<button class="wblink" type="button" data-act="tip|done">${last ? "got it" : "skip"}</button></div><div class="sbwatch">${esc(list[tipIdx])}</div></div>`;
 }
 
 function dismissScenarioDone(): void {
@@ -1645,6 +1688,55 @@ function guideHtml(): string {
 	</div>`;
 }
 
+// ==========================================================================
+// folding the board: each section's title folds it. While a scenario plays,
+// the sections it doesn't need fold on their own, so get pods comes into view.
+// ==========================================================================
+
+const FOLD_KEY = "k3d-folded";
+const userFolded = new Set<string>(
+	(() => {
+		try {
+			return JSON.parse(localStorage.getItem(FOLD_KEY) ?? "[]") as string[];
+		} catch {
+			return [];
+		}
+	})(),
+);
+/** Sections opened by hand during the current scenario: its auto-fold leaves them open. */
+const openedThisRun = new Set<string>();
+const AUTO_FOLD = ["manifests", "client"];
+
+function isFolded(id: string): boolean {
+	if (openedThisRun.has(id)) return false;
+	return userFolded.has(id) || (!!scenarioRunning && AUTO_FOLD.includes(id));
+}
+
+function toggleFold(id: string): void {
+	if (isFolded(id)) {
+		userFolded.delete(id);
+		if (scenarioRunning) openedThisRun.add(id);
+	} else {
+		userFolded.add(id);
+		openedThisRun.delete(id);
+	}
+	try {
+		localStorage.setItem(FOLD_KEY, JSON.stringify([...userFolded]));
+	} catch {
+		// private browsing: folds last for this visit only
+	}
+	scheduleRender();
+}
+
+/** A section's opening tag and its fold button, to start its title with. */
+function foldable(id: string): { open: string; btn: string } {
+	const f = isFolded(id);
+	return {
+		open: `<div class="wbsec ${f ? "folded" : ""}" data-sec="${id}">`,
+		btn: `<button class="wbfold" type="button" data-act="fold|${id}" aria-expanded="${!f}" aria-label="${f ? "show" : "hide"} ${id}">${f ? "▸" : "▾"}</button>`,
+	};
+}
+
 function scenariosHtml(): string {
 	// a scenario shows what a working cluster does, so it needs one
 	if (!booted) return "";
@@ -1665,9 +1757,10 @@ function scenariosHtml(): string {
 		</button>`,
 		)
 		.join("");
+	const f = foldable("scenarios");
 	return `
-	<div class="wbsec">
-		<div class="wbtitle">scenarios <span class="dim">· press one and watch the cluster react</span></div>
+	${f.open}
+		<div class="wbtitle">${f.btn}scenarios <span class="dim">· press one and watch the cluster react</span></div>
 		<div class="rblist">${items}</div>
 	</div>`;
 }
@@ -1693,9 +1786,10 @@ function deploymentHtml(): string {
 			: dep
 				? `<div class="wbfield"><span class="wbk">image</span><span class="disp">${esc(image)}</span></div>`
 				: "";
+	const f = foldable("deployment");
 	return `
-	<div class="wbsec">
-		<div class="wbtitle">deployment/<span class="seg3 inline">
+	${f.open}
+		<div class="wbtitle">${f.btn}deployment/<span class="seg3 inline">
 			<button class="segb ${selDeploy === "web" ? "on" : ""}" type="button" data-act="seldep|web">web</button>
 			<button class="segb ${selDeploy === "api" ? "on" : ""}" type="button" data-act="seldep|api">api</button>
 		</span></div>
@@ -1768,6 +1862,8 @@ function boardHtml(): string {
 	}
 
 	const np = nodePort();
+	const fm = foldable("manifests");
+	const fc = foldable("client");
 	return `
 	<div class="wallboard">
 		<div class="wbhead">
@@ -1776,8 +1872,8 @@ function boardHtml(): string {
 		</div>
 		${guideHtml()}
 		${scenariosHtml()}
-		${!sim.apiOk ? "" : `<div class="wbsec">
-			<div class="wbtitle">manifests <span class="dim">· kubectl apply -f</span></div>
+		${!sim.apiOk ? "" : `${fm.open}
+			<div class="wbtitle">${fm.btn}manifests <span class="dim">· kubectl apply -f</span></div>
 			<div class="wblist">${files}</div>
 			<div class="wbactions">
 				<button class="wblink accent" type="button" data-act="apply">kubectl apply -f ${file}</button>
@@ -1785,8 +1881,8 @@ function boardHtml(): string {
 			</div>
 		</div>`}
 		${deploymentHtml()}
-		<div class="wbsec">
-			<div class="wbtitle">client <span class="dim">· requests to NodePort${np ? ` :${np}` : ""}</span></div>
+		${fc.open}
+			<div class="wbtitle">${fc.btn}client <span class="dim">· requests to NodePort${np ? ` :${np}` : ""}</span></div>
 			<div class="wbfield"><span class="wbk">rate</span>
 				<span class="wbstepper">
 					<button class="wbstep" type="button" data-act="rps|-1" aria-label="fewer requests per second" ${sim.rps <= 0 ? "disabled" : ""}>−</button>
@@ -2358,6 +2454,7 @@ function relayout(measure = true): void {
 	if (measure || !room) {
 		const before = room ? `${room.sceneW}x${room.sceneH}` : "";
 		layoutRoom();
+		updateZoomLimits();
 		if (camera && room && camera.auto && `${room.sceneW}x${room.sceneH}` !== before) autoFrame(false);
 	}
 	drawCables();
@@ -2376,6 +2473,25 @@ function autoFrame(animate = true): void {
 	const key = (mode === "build" ? lastBuilt()?.where : undefined) ?? nodeNames()[0] ?? "cp";
 	focusRack(boxes.has(key) || key === "out" ? key : "cp", animate);
 	camera.auto = true;
+}
+
+/** Below this zoom the room is drawn as a diagram: pods as coloured blocks, units by name only. */
+const FAR_ZOOM = 0.6;
+
+/** The zoom a pod is read at: the closest the camera goes. */
+const POD_ZOOM = 1.15;
+
+/**
+ * Zoom limits: never further out than the whole room fits the uncovered
+ * view, never further in than a pod at reading size.
+ */
+function updateZoomLimits(): void {
+	if (!camera || !room) return;
+	const { w, h } = camera.area();
+	const pad = 18;
+	const fit = Math.min(1, (w - pad * 2) / (room.fit.x1 - room.fit.x0), (h - pad * 2) / (room.fit.y1 - room.fit.y0));
+	camera.minZoom = Math.max(0.05, Math.min(fit, POD_ZOOM));
+	camera.maxZoom = POD_ZOOM;
 }
 
 function fitRoom(animate = true): void {
@@ -2549,7 +2665,7 @@ function jumpHtml(): string {
 				const node = sim.nodes.has(t.key);
 				const tone = node ? (!sim.isPowered(t.key) ? "dark" : sim.isCordoned(t.key) ? "cord" : "") : "";
 				const faults = node ? sim.podsOnNode(t.key).filter((p) => sim.podUiState(p) === "crashloop").length : 0;
-				return `<button class="jb ${tone} ${t.key === jumpActive ? "on" : ""}" type="button" data-act="jump|${esc(t.key)}" data-jump="${esc(t.key)}">${esc(t.label)}${faults > 0 ? `<i class="jf">${faults}</i>` : ""}</button>`;
+				return `<button class="jb ${tone} ${t.key === jumpActive && !startOpen ? "on" : ""}" type="button" data-act="jump|${esc(t.key)}" data-jump="${esc(t.key)}">${esc(t.label)}${faults > 0 ? `<i class="jf">${faults}</i>` : ""}</button>`;
 			})
 			.join("")
 	);
@@ -2576,7 +2692,7 @@ function focusRack(key: string, animate: boolean): void {
 	const { w: vw, h: vh } = camera.area();
 	const pad = 20;
 	// the wall display is read from further back: its print is twice a cabinet's
-	const z = Math.max(key === "status" ? 0.45 : 0.9, Math.min(1.15, (vw - pad * 2) / (r.x1 - r.x0), (vh - pad * 2) / (r.y1 - r.y0)));
+	const z = Math.max(key === "status" ? 0.45 : 0.9, Math.min(POD_ZOOM, (vw - pad * 2) / (r.x1 - r.x0), (vh - pad * 2) / (r.y1 - r.y0)));
 	const x = vw / 2 - ((r.x0 + r.x1) / 2) * z;
 	const fits = (r.y1 - r.y0) * z <= vh - pad * 2;
 	const y = fits ? vh / 2 - ((r.y0 + r.y1) / 2) * z : pad - r.y0 * z;
@@ -2599,7 +2715,7 @@ function frameSel(selector: string, animate = true): void {
 	const { w: aw, h: ah } = camera.area();
 	const f = box.face;
 	const front = rectOf([onFace(f, 0, 0), onFace(f, box.w, 0), onFace(f, 0, box.h), onFace(f, box.w, box.h)].map(P));
-	const z = Math.max(0.75, Math.min(1.1, (aw - 40) / (front.x1 - front.x0)));
+	const z = Math.max(0.75, Math.min(POD_ZOOM, (aw - 40) / (front.x1 - front.x0)));
 	const row = P(onFace(f, at.x, at.y));
 	camera.auto = false;
 	camera.userAt = Date.now();
@@ -2743,6 +2859,7 @@ function syncModals(): void {
 			: narrow.matches
 				? { right: 0, bottom: panel.offsetHeight }
 				: { right: panel.offsetWidth + 24, bottom: 0 };
+		updateZoomLimits();
 	}
 	if (!podOpen) termPod = null;
 	$("infobtn").setAttribute("aria-expanded", String(infoOpen));
@@ -2805,6 +2922,8 @@ function stopScenario(): void {
 async function runScenario(scenario: Scenario): Promise<void> {
 	if (scenarioRunning) stopScenario();
 	dismissScenarioDone();
+	openedThisRun.clear();
+	tipStep("done");
 	const token = ++scenarioToken;
 	scenarioRunning = scenario.id;
 	startFollow();
@@ -2926,7 +3045,7 @@ function frameNode(key: string): void {
 	if (narrow.matches) focusRack(key, true);
 	else {
 		const pts = [onFace(b.face, 0, 0), onFace(b.face, b.w, 0), onFace(b.face, 0, b.h), onFace(b.face, b.w, b.h)].map(P);
-		camera.frame(rectOf(pts), { pad: 22, max: 1.15 });
+		camera.frame(rectOf(pts), { pad: 22, max: POD_ZOOM });
 	}
 	camera.auto = false;
 }
@@ -2957,6 +3076,8 @@ function handleAction(act: string): void {
 		}
 		case "scenario-stop": stopScenario(); break;
 		case "scenario-dismiss": dismissScenarioDone(); break;
+		case "fold": toggleFold(a); break;
+		case "tip": tipStep(a); break;
 		case "view": setView(a === "board" ? "board" : "room"); break;
 		case "jump": scrollToRack(a); break;
 		case "exec-run": void runInTerminal(act.slice("exec-run|".length)); break;
@@ -3022,6 +3143,8 @@ function initIsoCamera(): void {
 		() => {
 			const lbl = document.getElementById("isoZoomLabel");
 			if (lbl && camera) lbl.textContent = `${Math.round(camera.zoom * 100)}%`;
+			// further out than this the print is too small to read: draw the room as a diagram
+			if (camera) vp.classList.toggle("far", camera.zoom < FAR_ZOOM);
 			updateJumpActive();
 		},
 		reduceMotion,
@@ -3129,6 +3252,7 @@ function initRoom(simulator: Sim): void {
 	});
 	window.addEventListener("resize", () =>
 		requestAnimationFrame(() => {
+			updateZoomLimits();
 			if (camera?.auto) autoFrame(false);
 			updateJumpActive();
 		}),

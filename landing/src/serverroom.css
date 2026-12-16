@@ -1276,3 +1276,44 @@ body[data-theme="day"] .dep.hi{background:rgba(0,0,0,.06);}
 .dep.ext i{background:#d6d1c7;}
 .dep.etcd i{background:var(--steel);}
 body[data-theme="day"] .dep.ext i{background:#3a3732;}
+
+/* ---------- folding the board ---------- */
+.wbtitle{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.wbfold{appearance:none;border:none;background:none;cursor:pointer;padding:0;margin:-4px 0 -4px -6px;
+  width:24px;height:24px;font-size:12px;line-height:1;color:var(--wb-mute);border-radius:4px;}
+.wbfold:hover{color:var(--wb-ink);}
+.wbsec.folded > :not(.wbtitle){display:none;}
+.wbsec.folded{padding-bottom:10px;}
+
+/* ---------- first-visit tips ---------- */
+.roomchip .sbscen.tip{box-shadow:inset 0 0 0 1px rgba(112,137,160,.6), 0 4px 14px rgba(0,0,0,.3);}
+.roomchip .sbscen.tip .sbwatch{color:var(--ink);padding-left:0;}
+.roomchip .sbscen.tip b{color:var(--steel);text-transform:uppercase;letter-spacing:.08em;font-size:12px;}
+
+/* ---------- "you are here" on the jump strip: a mark, not a selected tab ---------- */
+.jb.on,body[data-theme="day"] .jb.on{background:none;border-color:rgba(255,255,255,.12);color:var(--ink);font-weight:inherit;}
+body[data-theme="day"] .jb.on{border-color:rgba(0,0,0,.14);}
+.jb.on::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none;}
+
+/* ---------- far away: the room as a diagram ---------- */
+/* below FAR_ZOOM a cabinet's print is under ~8px on screen. Pods become
+   blocks in their state's colour with their app's name; units keep only a
+   big name. Nothing new is said, only less. */
+.srv.pod .farlab{display:none;}
+.iso-viewport.far .srv.pod .farlab{display:block;position:absolute;left:34px;top:50%;transform:translateY(-50%);
+  font-family:var(--mono);font-size:30px;font-weight:600;letter-spacing:.02em;color:#10130f;z-index:2;}
+.iso-viewport.far .srv.pod .srvface,.iso-viewport.far .srv.pod .ports3{visibility:hidden;}
+body .iso-viewport.far .srv.pod.up{background:#5fae76;}
+body .iso-viewport.far .srv.pod.boot{background:#d8a24a;}
+body .iso-viewport.far .srv.pod.fault{background:#d0644a;}
+body .iso-viewport.far .srv.pod.halt,body .iso-viewport.far .srv.pod.off{background:#77726a;}
+/* switches and ports are too small to use from here: the name gets their room */
+.iso-viewport.far .srv.appl .disp,.iso-viewport.far .srv.appl .simg,.iso-viewport.far .srv.appl .sname .dim,
+.iso-viewport.far .srv.appl .unitsw,.iso-viewport.far .srv.appl .ports3{display:none;}
+.iso-viewport.far .srv.appl .sname{font-size:19px;line-height:1.1;overflow:visible;text-overflow:clip;}
+.iso-viewport.far .rkfront .rknm{font-size:30px;}
+.iso-hint .hint-far{display:none;align-items:center;gap:6px;}
+.iso-viewport.far .iso-hint .hint-near{display:none;}
+.iso-viewport.far .iso-hint .hint-far{display:inline-flex;}
+.hk{width:10px;height:10px;border-radius:2px;display:inline-block;margin-left:6px;}
+.hk.up{background:#5fae76;} .hk.boot{background:#d8a24a;} .hk.fault{background:#d0644a;} .hk.halt{background:#77726a;}
