@@ -41,10 +41,10 @@ import "./serverroom.css";
 
 import type { V1Pod } from "@ngrok/webernetes";
 import { buildSteps, takeApart, type BuildStep } from "./build";
-import { Sim, WEB_VERSIONS, type ComponentId, type PulseInfo, type StartMode } from "./sim";
+import { NODE_GRACE_MS, NODE_TOLERATION_MS, Sim, STARTUP_STEPS, WEB_VERSIONS, type ComponentId, type PulseInfo, type StartMode, type StartupStep, type DnsLookup } from "./sim";
 import { presets } from "./manifests";
-import { scenarios, type Scenario } from "./scenarios";
-import { btn, esc, led, mdot, rocker, seg } from "./widgets";
+import { chapters, scenarios, type Scenario } from "./scenarios";
+import { btn, esc, holoSwitch, led, mdot, rocker, seg } from "./widgets";
 import { Camera, P, faceMatrix, onFace, rectOf, setOrigin, union, v3, type Face, type Pt, type Rect, type V3 } from "./iso";
 
 /** Rack units drawn for pods in every node rack. A drawing size, not a Kubernetes limit. */
@@ -73,6 +73,8 @@ let selComp: string | null = null;
 const inspecting = (): boolean => selPod !== null || selComp !== null;
 let infoOpen = false;
 let aboutOpen = false;
+/** The lessons: chapters of scenarios, and building a cluster by hand. */
+let lessonsOpen = false;
 /** How this cluster began. Null until the start screen has been answered. */
 let mode: StartMode | null = null;
 let startOpen = false;
@@ -81,7 +83,7 @@ const built = new Set<string>();
 /** Whether requests are drawn riding the cables — off by default, a busy cluster is a lot of dots. */
 let pulsesEnabled = false;
 /** Which output the board's screen shows. */
-let readout: "pods" | "events" = "pods";
+let readout: "pods" | "rs" | "events" = "pods";
 /** The scenario playing out, and the step it is on. */
 let scenarioRunning: string | null = null;
 let scenarioStepLabel = "";
@@ -687,6 +689,10 @@ function controlPlaneHtml(): string {
 						: `stopped<br>${pending} Pending`,
 				ports: `<i class="mgport" id="sch-p" title="watches kube-apiserver"></i>`,
 			});
+	// a node gone quiet is the node lifecycle controller's business, and the most urgent thing it is doing
+	const quiet = nodeNames()
+		.map((node) => ({ node, hb: heartbeat(node) }))
+		.find((q): q is { node: string; hb: NonNullable<ReturnType<typeof heartbeat>> } => q.hb !== undefined);
 	const cm = absent("controllers")
 		? emptySlotHtml("kube-controller-manager", "start kube-controller-manager", "install|controllers", sim.blockedBy("controllers"))
 		: unitHtml({
@@ -698,6 +704,8 @@ function controlPlaneHtml(): string {
 				readout:
 					up("controllers") && reach
 						? reach
+						: up("controllers") && quiet
+						? `${esc(quiet.node)}: no status ${quiet.hb.silent}s<br>${quiet.hb.next}`
 						: up("controllers") && actText("controllers")
 						? esc(actText("controllers")!)
 						: up("controllers")
@@ -838,6 +846,93 @@ function clusterNetworkHtml(): string {
 // a node: its components, then its pods
 // ==========================================================================
 
+/**
+ * The node lifecycle controller's count for a node whose kubelet has gone
+ * quiet: how long it has heard nothing, and what it does next. Undefined while
+ * the kubelet reports, or while nobody is counting.
+ */
+function heartbeat(nodeName: string): { silent: number; next: string } | undefined {
+	const ms = sim.silence.get(nodeName);
+	if (ms === undefined) return undefined;
+	const silent = Math.floor(ms / 1000);
+	const unknown = NODE_GRACE_MS / 1000;
+	const evict = (NODE_GRACE_MS + NODE_TOLERATION_MS) / 1000;
+	const next =
+		silent < unknown ? `NotReady in ${unknown - silent}s` : silent < evict ? `NotReady · evict in ${evict - silent}s` : "NotReady · pods evicted";
+	return { silent, next };
+}
+
+/** What a starting pod is waiting on, in the words kubectl and its events use. */
+function startupWord(podName: string, step: StartupStep): string {
+	switch (step) {
+		case "scheduled":
+			return "Pending";
+		case "sandbox":
+			return "sandbox";
+		case "image":
+			return sim.startups.get(podName)?.pullingAt !== undefined ? "pulling" : "image";
+		case "created":
+		case "started":
+			return "starting";
+		case "ready":
+			return "readiness";
+	}
+}
+
+/** One lit segment per step done, the current one blinking: the pod's start at a glance. */
+function startupStripHtml(podName: string, step: StartupStep): string {
+	const now = STARTUP_STEPS.indexOf(step);
+	const segs = STARTUP_STEPS.map((_step, k) => `<i class="${k < now ? "on" : k === now ? "now" : ""}"></i>`).join("");
+	return `<span class="steps" title="${STARTUP_STEPS.join(" · ")}">${segs}</span> ${startupWord(podName, step)}`;
+}
+
+/**
+ * The pod's start, step by step, as the cluster recorded it: who did each
+ * part, and how long after the scheduler placed it.
+ */
+function startupHtml(pod: V1Pod): string {
+	const name = pod.metadata?.name ?? "";
+	const s = sim.startups.get(name);
+	if (!s) return "";
+	const t0 = s.at.scheduled;
+	const rel = (t?: number) => (t === undefined || t0 === undefined ? "" : `+${((t - t0) / 1000).toFixed(1)}s`);
+	const node = pod.spec?.nodeName;
+	const c0 = pod.spec?.containers?.[0];
+	const image = c0?.image ?? "";
+	const ip = pod.status?.podIP;
+	const svc = serviceOf(name);
+	type Row = { step: StartupStep; at: number | undefined; reason: string; what: string };
+	const imageRows: Row[] = s.cached
+		? [{ step: "image", at: s.at.image, reason: "Pulled", what: `${image} was already on ${node ?? "the node"}` }]
+		: [
+				{ step: "image", at: s.pullingAt, reason: "Pulling", what: `containerd pulls ${image} from the registry` },
+				{ step: "image", at: s.at.image, reason: "Pulled", what: "the image is on the node" },
+			];
+	const rows: Row[] = [
+		{ step: "scheduled", at: s.at.scheduled, reason: "Scheduled", what: node ? `kube-scheduler bound it to ${node}` : "waiting for kube-scheduler to pick a node" },
+		{ step: "sandbox", at: s.at.sandbox, reason: "sandbox", what: `the kubelet had containerd start the pause container; CNI gave its network namespace ${ip ?? "an IP"}` },
+		...imageRows,
+		{ step: "created", at: s.at.created, reason: "Created", what: `container ${c0?.name ?? ""}, set to join the pause container's namespaces` },
+		{ step: "started", at: s.at.started, reason: "Started", what: "it runs inside the sandbox, on the sandbox's IP" },
+		{ step: "ready", at: s.at.ready, reason: "Ready", what: svc ? `readiness probe passed · an endpoint of Service/${svc}` : "readiness probe passed" },
+	];
+	// the first row not yet seen is the one the pod is waiting on
+	const waiting = rows.findIndex((r) => r.at === undefined);
+	const items = rows
+		.map((r, k) => {
+			const cls = waiting === -1 || k < waiting ? "" : k === waiting ? "now" : "todo";
+			const when = cls === "" ? rel(r.at) : cls === "now" ? "…" : "";
+			return `<li class="${cls}"><span class="evo">${when}</span><span class="evr">${esc(r.reason)}</span><span class="evm">${esc(r.what)}</span></li>`;
+		})
+		.join("");
+	const restarts = sim.restartsOf(pod);
+	const kept =
+		restarts > 0 && ip
+			? `<li class="kept"><span class="evo">↻${restarts}</span><span class="evm">the kubelet restarted the container in the same sandbox, so the IP stayed ${esc(ip)}</span></li>`
+			: "";
+	return `<div class="evhd first">Startup</div><ul class="evs startup">${items}${kept}</ul>`;
+}
+
 function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: boolean): string {
 	const u = POD_SLOTS - i;
 	const podName = slotsFor(nodeName)[i];
@@ -860,6 +955,11 @@ function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: bo
 	const restarts = sim.restartsOf(pod);
 	const image = pod.spec?.containers?.[0]?.image ?? "—";
 	const ip = pod.status?.podIP;
+	// while it starts, the display shows how far it has got instead of the READY column
+	const state = sim.podUiState(pod);
+	// the sandbox is known from the IP, or from the kubelet's events, which come before it posts the IP
+	const sandbox = !!ip || sim.startups.get(podName)?.at.sandbox !== undefined;
+	const step = state === "creating" && powered && ["Pending", "ContainerCreating"].includes(status) ? sim.startupStep(podName) : undefined;
 	return `
 	<div class="ru">
 		<span class="ulab">${u}</span>
@@ -869,9 +969,10 @@ function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: bo
 			<div class="lamps"><i class="pwr amb-led"></i><i class="st amb-led"></i></div>
 			${bigNameHtml(`${pod.metadata?.labels?.app ?? podName.split("-")[0]} <span class="sname">${esc(podName)}</span>`, U_H)}
 			<div class="srvface">
-				<span class="disp"><span class="pst ${tone}">${esc(status)}</span><br>${podReadyCol(pod)} ready${restarts > 0 ? ` · <span class="${tone === "fault" ? "rst crit" : "rst"}">↻${restarts}</span>` : ""}<br>${esc(image)}</span>
+				<span class="disp">${step ? startupStripHtml(podName, step) : `<span class="pst ${tone}">${esc(status)}</span>`}<br>${esc(image)}${restarts > 0 ? ` · <span class="${tone === "fault" ? "rst crit" : "rst"}">↻${restarts}</span>` : ""}</span>
+				<div class="pz ${sandbox && lamp !== "off" ? "lit" : ""}" title="${ip ? `pause container: it holds the pod's network namespace and its IP, ${esc(ip)}. The app container joins it, so a restart keeps the IP` : sandbox ? "the sandbox is up; the kubelet has not posted its IP to the API yet" : "no sandbox yet: the pause container, and with it the IP, comes before the app container"}"><i>pause</i><span class="disp">${ip ? esc(ip) : sandbox ? '<span class="dim">&lt;none&gt;</span>' : '<span class="dim">no sandbox</span>'}</span></div>
 			</div>
-			<div class="ports3"><i class="pt nic" id="nic-${esc(nodeName)}-${i}" title="veth · into cni0"></i></div>
+			<div class="ports3"><i class="pt nic" id="nic-${esc(nodeName)}-${i}" title="veth · from the pause container's network namespace into cni0"></i></div>
 			<i class="ear r"></i>
 		</div>
 	</div>`;
@@ -1005,9 +1106,6 @@ function spareRackHtml(): string {
 // outside the cluster: the client, and the container registry
 // ==========================================================================
 
-/** Four screws holding a plate or a bezel to the wall, one in each corner. */
-const SCREWS = `<i class="scr tl" aria-hidden="true"></i><i class="scr tr" aria-hidden="true"></i><i class="scr bl" aria-hidden="true"></i><i class="scr br" aria-hidden="true"></i>`;
-
 function outsideHtml(): string {
 	const target = sim.ingressNode();
 	const np = nodePort();
@@ -1111,9 +1209,9 @@ function wallDisplayHtml(): string {
 /** The room's own switches, on a control panel on the wall beside the monitor: they belong to the room, not to the cluster. */
 function wallControlsHtml(): string {
 	const sw = (on: boolean, act: string, a: string, b: string, label: string, aria: string, warnOff = false) =>
-		`<div class="sbsw">${rocker(on, act, a, b, aria)}<span class="lbl">${label}<b class="${!on && warnOff ? "off" : ""}">${on ? a : b}</b></span></div>`;
-	return `${SCREWS}
-		<span class="wdname">this room</span>
+		`<div class="sbsw">${holoSwitch(on, act, aria)}<span class="lbl">${label}<b class="${!on && warnOff ? "off" : ""}">${on ? a : b}</b></span></div>`;
+	return `
+		<span class="wdname">simulation</span>
 		${sw(pulsesEnabled, "pulses", "shown", "hidden", "requests", "draw requests riding the cables")}
 		${sw(!sim.frozen, "freeze", "run", "stop", "cluster clock", "simulation clock: stop pauses the whole cluster", true)}`;
 }
@@ -1151,10 +1249,9 @@ let tipIdx = (() => {
 })();
 
 function tips(): string[] {
-	const board = narrow.matches ? "the kubectl tab" : "the kubectl board";
 	return [
 		"Click anything in the room (a pod, kube-proxy, a node's name) to see what it does and how it is wired.",
-		`Press a scenario on ${board} and watch the cluster react. Whatever just acted is ringed for a moment.`,
+		"Open lessons and play one, then watch the cluster react. Whatever just acted is ringed for a moment.",
 		"Flip a node's power switch off: its pods keep getting requests until the cluster notices it is gone.",
 	];
 }
@@ -1410,7 +1507,39 @@ function compInspectorHtml(id: string): string {
 					row(`${esc(sv.metadata?.name ?? "")}`, `${esc(`${sv.metadata?.name}.default.svc.cluster.local`)} ${dim(`→ ${esc(String(sv.spec?.clusterIP ?? "—"))}`)}`),
 				),
 			];
-			notes = ["no cable drawn: lookups go to the kube-dns Service IP"];
+			{
+				const conf = sim.resolvConfOf([...sim.pods.values()].find((p) => p.status?.podIP));
+				if (conf)
+					rows.push(
+						row(
+							"resolv.conf",
+							`${conf.nameservers.map((n) => `nameserver ${esc(n)}`).join("<br>")}<br>search ${esc(conf.searches.join(" "))}<br>options ${esc(conf.options.join(" "))} ${dim("· the kubelet writes this into every pod")}`,
+						),
+					);
+				// one walk per name: every web pod asks the same thing the same way
+				const walks = sim.dnsLookups.filter((l, k, all) => all.findIndex((m) => m.name === l.name) === k).slice(0, 3);
+				// break long names only between labels
+				const host = (n: string) => esc(n).replace(/\./g, ".<wbr>");
+				rows.push(
+					row(
+						"Lookups",
+						walks.length
+							? walks
+									.map(
+										(l) =>
+											`${esc(short(l.from))} asked for <b>${host(l.name)}</b><br>${l.tries
+												.map((t, k) => `${k + 1}. ${host(t.name)} ${t.address ? `<span class="okt">→ ${esc(t.address)}</span>` : `<span class="${t.rcode === "NXDOMAIN" ? "dim" : "warnt"}">${esc(t.rcode)}</span>`}`)
+												.join("<br>")}`,
+									)
+									.join("<br>")
+							: dim("none yet"),
+					),
+				);
+			}
+			notes = [
+				"a name with fewer dots than ndots:5 is tried with each search domain first, then as it is",
+				"no cable drawn: lookups go to the kube-dns Service IP",
+			];
 			break;
 		case "podnet":
 			title = "pod network";
@@ -1517,6 +1646,21 @@ function compInspectorHtml(id: string): string {
 				row("InternalIP", esc(nodeIpOf(arg))),
 				row("PodCIDR", esc(podCidrOf(arg))),
 				row("Pods", String(sim.podsOnNode(arg).length)),
+				row(
+					"Heartbeat",
+					(() => {
+						const hb = heartbeat(arg);
+						const rule = dim(`· a silent node is marked NotReady after ${NODE_GRACE_MS / 1000}s and its pods evicted ${NODE_TOLERATION_MS / 1000}s later (40s and 5m in a real cluster)`);
+						if (hb) return `<span class="warnt">no status from the kubelet for ${hb.silent}s</span> · ${esc(hb.next)}<br>${rule}`;
+						if (!sim.isPowered(arg))
+							return `<span class="warnt">kubelet silent</span> ${dim(
+								up("controllers") && sim.apiOk && !sim.frozen
+									? "· the node lifecycle controller has just started counting"
+									: "· nobody is counting: the node lifecycle controller needs kube-controller-manager and kube-apiserver running",
+							)}`;
+						return `kubelet reporting ${rule}`;
+					})(),
+				),
 				row("Taints", taints.length ? taints.map(esc).join("<br>") : dim("none")),
 				row("Conditions", conds.length ? conds.join("<br>") : dim("—")),
 			];
@@ -1575,6 +1719,31 @@ function inspectorHtml(): string {
 	return selComp ? compInspectorHtml(selComp) : podInspectorHtml();
 }
 
+/**
+ * The pod's owners, read from ownerReferences, up to the top. The ReplicaSet
+ * line carries its selector: the labels that make a pod its own.
+ */
+function ownerTreeHtml(pod: V1Pod): string {
+	const name = pod.metadata?.name ?? "";
+	const ref = pod.metadata?.ownerReferences?.find((o) => o.controller);
+	if (!ref) return `Pod/${esc(name)} <span class="dim">· no owner</span>`;
+	const rs = ref.kind === "ReplicaSet" ? sim.replicaSets.get(ref.name) : undefined;
+	const dep = rs?.metadata?.ownerReferences?.find((o) => o.controller);
+	const sel = Object.entries(rs?.spec?.selector?.matchLabels ?? {})
+		.map(([k, v]) => `${k}=${v}`)
+		.join(",");
+	const pad = dep ? "&nbsp;&nbsp;" : "";
+	return `${dep ? `${esc(dep.kind)}/${esc(dep.name)}<br>└ ` : ""}${esc(ref.kind)}/${esc(ref.name)}${sel ? `<br>${pad}&nbsp;&nbsp;<span class="dim">selector ${esc(sel)}</span>` : ""}<br>${pad}&nbsp;&nbsp;└ Pod/${esc(name)}`;
+}
+
+/** kubectl describe pod's Controlled By, and what having no controller means. */
+function ownerChainHtml(pod: V1Pod): string {
+	const ref = pod.metadata?.ownerReferences?.find((o) => o.controller);
+	if (ref) return `${esc(ref.kind)}/${esc(ref.name)}`;
+	const app = pod.metadata?.labels?.app;
+	return `<span class="dim">none · nothing will replace it${app && !sim.deployments.has(app) ? ` · label app=${esc(app)} matches no selector` : ""}</span>`;
+}
+
 function podInspectorHtml(): string {
 	const podName = selPod!;
 	const pod = sim.pods.get(podName);
@@ -1593,8 +1762,6 @@ function podInspectorHtml(): string {
 	const tone = toneOf(pod);
 	const ready = pod.status?.conditions?.some((c) => c.type === "Ready" && c.status === "True");
 	const svc = serviceOf(podName);
-	const rs = pod.metadata?.ownerReferences?.[0];
-	const app = pod.metadata?.labels?.app;
 	const c0 = pod.spec?.containers?.[0];
 	const lp = c0?.livenessProbe;
 	const rp = c0?.readinessProbe;
@@ -1604,9 +1771,9 @@ function podInspectorHtml(): string {
 	const rows = [
 		row("Status", `<b class="st-${tone}">${esc(podStatus(pod))}</b>`),
 		row("Node", nodeName ? `${esc(nodeName)} <span class="dim">/ ${esc(nodeIpOf(nodeName))}</span>` : `<span class="warnt">&lt;none&gt;</span> <span class="dim">· not bound yet</span>`),
-		row("Controlled By", rs ? `${esc(rs.kind)}/${esc(rs.name)}` : "<span class=\"dim\">none</span>"),
+		row("Controlled By", ownerChainHtml(pod)),
 		row("Image", esc(image ?? "—")),
-		row("IP", ip ? `${esc(ip)} <span class="dim">in podCIDR ${esc(nodeName ? podCidrOf(nodeName) : "—")}</span>` : "<span class=\"dim\">not assigned</span>"),
+		row("IP", ip ? `${esc(ip)} <span class="dim">in podCIDR ${esc(nodeName ? podCidrOf(nodeName) : "—")} · held by the pause container</span>` : "<span class=\"dim\">not assigned · no sandbox yet</span>"),
 		row("Ready", ready ? `True <span class="dim">· readiness ${esc(rpDesc)}</span>` : `<span class="warnt">False</span> <span class="dim">· readiness ${esc(rpDesc)} · not an endpoint</span>`),
 		row(
 			"Liveness",
@@ -1628,7 +1795,7 @@ function podInspectorHtml(): string {
 		!nodeName ? "no node yet · no network" : "",
 		!svc ? "no Service sends traffic here" : "",
 	]);
-	const chain = app && rs ? `Deployment/${esc(app)}<br>└ ${esc(rs.kind)}/${esc(rs.name)}<br>&nbsp;&nbsp;└ Pod/${esc(podName)}` : `Pod/${esc(podName)}`;
+	const chain = ownerTreeHtml(pod);
 	return `
 	<div class="carthd">
 		<span class="carttag">pod/${esc(podName)}</span>
@@ -1643,7 +1810,7 @@ function podInspectorHtml(): string {
 			<span class="cnhd" style="margin-top:14px;">owner chain</span>
 			<div class="chain">${chain}</div>
 		</div>
-		${events ? `<div class="cscreen"><div class="evhd first">Events</div><ul class="evs">${events}</ul></div>` : ""}
+		<div class="cscreen">${startupHtml(pod)}${events ? `<div class="evhd ${sim.startups.has(podName) ? "" : "first"}">Events</div><ul class="evs">${events}</ul>` : ""}</div>
 	</div>`;
 }
 
@@ -1662,7 +1829,7 @@ function syncTerminal(): void {
 	$("termprompt").textContent = podName ? `${short(podName)} $` : "$";
 	input.disabled = !live;
 	input.placeholder = live
-		? "type a command · cat, env, printenv, rm, sh -c, test, touch"
+		? "type a command · cat, env, nslookup, printenv, rm, sh -c, test, touch"
 		: podName
 			? "container not running · wait for it to come back"
 			: "pod not found";
@@ -1709,7 +1876,18 @@ async function runInTerminal(line: string): Promise<void> {
 			`<span class="note">the liveness probe runs cat /tmp/healthy every 2s · after 2 failures the kubelet restarts this container</span>\n`,
 		);
 	}
+	if (argv[0] === "nslookup" && argv[1]) {
+		const walk = sim.dnsLookups.find((l) => l.from === pod && l.name === argv[1]);
+		if (walk) out.insertAdjacentHTML("beforeend", `<span class="note">${esc(walkText(walk))}</span>\n`);
+	}
 	out.scrollTop = out.scrollHeight;
+}
+
+/** A lookup's walk in one line: each name the resolver tried, and what CoreDNS said to it. */
+function walkText(l: DnsLookup): string {
+	const dots = [...l.name].filter((c) => c === ".").length;
+	const why = l.tries.length > 1 && dots < 5 ? ` · "${l.name}" has ${dots} dot${dots === 1 ? "" : "s"}, fewer than ndots:5, so each search domain comes first` : "";
+	return `the resolver tried ${l.tries.map((t) => `${t.name} ${t.address ? `→ ${t.address}` : t.rcode}`).join(" · ")}${why}`;
 }
 
 // ==========================================================================
@@ -1819,32 +1997,48 @@ function foldable(id: string): { open: string; btn: string } {
 	};
 }
 
-function scenariosHtml(): string {
-	// a scenario shows what a working cluster does, so it needs one
-	if (!booted) return "";
-	if (!sim.isComplete() && !scenarioRunning) {
-		return mode === "build" && nextStep()
-			? ""
-			: `
-	<div class="wbsec">
-		<div class="wbtitle">scenarios <span class="dim">· need every part of the cluster running</span></div>
-		<div class="wbrow"><button class="wblink" type="button" data-act="complete">start what is missing</button></div>
-	</div>`;
-	}
-	const items = scenarios
-		.map(
-			(sc) => `
-		<button class="rbitem ${sc.id === scenarioRunning ? "active" : ""}" type="button" data-act="scenario|${sc.id}" title="${esc(sc.blurb)}">
-			<span class="rbt">${esc(sc.title)}</span>
-		</button>`,
-		)
+/**
+ * The lessons sheet: chapter 0 builds a cluster by hand, the rest are
+ * scenarios grouped by what they teach. A scenario needs a working cluster,
+ * so before there is one a lesson starts the demo first.
+ */
+function lessonsHtml(): string {
+	const incomplete = mode !== null && booted && !sim.isComplete() && !scenarioRunning;
+	const items = chapters
+		.map((ch, k) => {
+			const lessons = ch.build
+				? `<button class="lesson" type="button" data-act="begin|build"><b>${mode === "build" ? "start over" : "build it by hand"}</b><span>etcd, kube-apiserver, the controllers, a node and the rest, one at a time · starts a new, empty cluster</span></button>`
+				: ch.lessons
+						.map((id) => scenarios.find((x) => x.id === id))
+						.filter((sc): sc is Scenario => !!sc)
+						.map(
+							(sc) =>
+								`<button class="lesson ${sc.id === scenarioRunning ? "active" : ""}" type="button" data-act="lesson|${sc.id}" ${incomplete ? "disabled" : ""}><b>${esc(sc.title)}</b><span>${esc(sc.blurb)}</span></button>`,
+						)
+						.join("");
+			return `<section class="chapter"><h3><span class="chn">${k}</span>${esc(ch.title)}</h3><p>${esc(ch.intro)}</p><div class="lessonlist">${lessons}</div></section>`;
+		})
 		.join("");
-	const f = foldable("scenarios");
-	return `
-	${f.open}
-		<div class="wbtitle">${f.btn}scenarios <span class="dim">· press one and watch the cluster react</span></div>
-		<div class="rblist">${items}</div>
-	</div>`;
+	const note = incomplete
+		? `<p class="lnote">Chapters 1 to 6 need every part of the cluster running. <button class="wblink" type="button" data-act="complete">start what is missing</button></p>`
+		: mode === null
+			? `<p class="lnote">A lesson from chapter 1 on starts the demo cluster, then plays.</p>`
+			: "";
+	return `<h2>lessons</h2>${note}<div class="chapters">${items}</div>`;
+}
+
+/** Play a lesson: on a phone, go and watch it happen. Before any cluster, start the demo with it. */
+function playLesson(id: string): void {
+	const sc = scenarios.find((x) => x.id === id);
+	if (!sc) return;
+	if (mode === null) {
+		begin("demo", id);
+		return;
+	}
+	lessonsOpen = false;
+	void runScenario(sc);
+	if (narrow.matches) setView("room");
+	render();
 }
 
 function deploymentHtml(): string {
@@ -1932,6 +2126,22 @@ function boardHtml(): string {
 					sim.pods.size > 24 ? `<div class="dim">… +${sim.pods.size - 24} more</div>` : ""
 				}`
 			: `<span class="dim">No resources found in default namespace.</span>`;
+	} else if (readout === "rs") {
+		// kubectl get rs -o wide, less AGE and SELECTOR: the old ReplicaSets a rollout leaves at 0 stay listed
+		const rows = [...sim.replicaSets.values()]
+			.sort((a, b) => (a.metadata?.name ?? "").localeCompare(b.metadata?.name ?? ""))
+			.map((rs) => {
+				const want = rs.spec?.replicas ?? 0;
+				const cur = rs.status?.replicas ?? 0;
+				const ready = rs.status?.readyReplicas ?? 0;
+				const owner = rs.metadata?.ownerReferences?.find((o) => o.controller);
+				const cls = want === 0 && cur === 0 ? "dim" : cur !== want || ready !== want ? "warnt" : "";
+				return `<tr class="${cls}"><td>${esc(rs.metadata?.name ?? "")}</td><td>${want}</td><td>${cur}</td><td>${ready}</td><td>${esc(rs.spec?.template?.spec?.containers?.[0]?.image ?? "")}</td><td>${owner ? esc(`${owner.kind}/${owner.name}`) : "<none>"}</td></tr>`;
+			})
+			.join("");
+		screen = rows
+			? `<table class="podt"><thead><tr><th>NAME</th><th>DESIRED</th><th>CURRENT</th><th>READY</th><th>IMAGES</th><th>OWNER</th></tr></thead><tbody>${rows}</tbody></table>`
+			: `<span class="dim">No resources found in default namespace.</span>`;
 	} else {
 		const evs = sim.events
 			.slice(0, 30)
@@ -1953,7 +2163,6 @@ function boardHtml(): string {
 			<span class="wbsub">context webernetes · namespace default</span>
 		</div>
 		${guideHtml()}
-		${scenariosHtml()}
 		${!sim.apiOk ? "" : `${fm.open}
 			<div class="wbtitle">${fm.btn}manifests <span class="dim">· kubectl apply -f</span></div>
 			<div class="wblist">${files}</div>
@@ -1979,6 +2188,7 @@ function boardHtml(): string {
 		<div class="wbscreen">
 			<div class="wbtabs" role="tablist">
 				<button class="wbtab ${readout === "pods" ? "on" : ""}" type="button" role="tab" aria-selected="${readout === "pods"}" data-act="readout|pods">get pods</button>
+				<button class="wbtab ${readout === "rs" ? "on" : ""}" type="button" role="tab" aria-selected="${readout === "rs"}" data-act="readout|rs">get rs</button>
 				<button class="wbtab ${readout === "events" ? "on" : ""}" type="button" role="tab" aria-selected="${readout === "events"}" data-act="readout|events">get events</button>
 			</div>
 			<div class="biglcd wbtable">${screen}</div>
@@ -2227,14 +2437,16 @@ function layoutRoom(): void {
 	const dispEl = document.getElementById("wallDispFace");
 	const dispW = dispEl?.offsetWidth ?? 0;
 	const dispH = dispEl?.offsetHeight ?? 0;
-	const xBack = Math.max(x - GAP, CORNER + 400);
-	const dispX = Math.max(CORNER + 60, xBack - 24 - dispW);
-	const dispY = rackH + 30 + dispH;
-	// the room's control panel hangs beside it, level with its middle
+	// the room's control panel hangs to its left, level with its middle
 	const ctlEl = document.getElementById("wallCtlFace");
 	const ctlW = ctlEl?.offsetWidth ?? 0;
 	const ctlH = ctlEl?.offsetHeight ?? 0;
-	const ctlX = Math.max(CORNER + 40, dispX - 56 - ctlW);
+	const CTL_GAP = 56;
+	const xBack = Math.max(x - GAP, CORNER + 400);
+	// with few racks the wall is short: the display moves right, never over the panel
+	const dispX = Math.max(CORNER + 40 + (ctlW ? ctlW + CTL_GAP : 20), xBack - 24 - dispW);
+	const dispY = rackH + 30 + dispH;
+	const ctlX = dispX - CTL_GAP - ctlW;
 	const ctlY = dispY - (dispH - ctlH) / 2;
 	const g: RoomGeom = {
 		zb,
@@ -2265,7 +2477,7 @@ function layoutRoom(): void {
 		const fc = cabinetFaces(p.row, p.at, p.w, p.h, p.d, zb);
 		for (const c of fc.foot) corners.push(c, v3(c.x, p.h, c.z));
 	}
-	const raw = rectOf([...corners, ...trayPts, ...plateCorners, ...dispCorners].map(P));
+	const raw = rectOf([...corners, ...trayPts, ...plateCorners, ...dispCorners, ...ctlCorners].map(P));
 	const wallTop = g.wallTop;
 	const sceneRaw = union(
 		raw,
@@ -2284,7 +2496,7 @@ function layoutRoom(): void {
 	setOrigin(-sceneRaw.x0 + pad, -sceneRaw.y0 + pad);
 	g.sceneW = Math.ceil(sceneRaw.x1 - sceneRaw.x0 + pad * 2);
 	g.sceneH = Math.ceil(sceneRaw.y1 - sceneRaw.y0 + pad * 2);
-	g.fit = rectOf([...corners, ...trayPts, ...plateCorners, ...dispCorners].map(P));
+	g.fit = rectOf([...corners, ...trayPts, ...plateCorners, ...dispCorners, ...ctlCorners].map(P));
 	stage.style.width = `${g.sceneW}px`;
 	stage.style.height = `${g.sceneH}px`;
 
@@ -2895,6 +3107,7 @@ function render(): void {
 	noteBuilt();
 	noteChanges();
 	setHtml($("wall"), boardHtml());
+	if (lessonsOpen) setHtml($("lessons"), lessonsHtml());
 	setHtml($("wallDispFace"), wallDisplayHtml());
 	setHtml($("wallCtlFace"), wallControlsHtml());
 	setHtml($("roomChip"), roomChipHtml());
@@ -2966,10 +3179,11 @@ function syncModals(): void {
 	$("infoModal").hidden = !infoOpen;
 	$("aboutModal").hidden = !aboutOpen;
 	$("startModal").hidden = !startOpen;
+	$("lessonsModal").hidden = !lessonsOpen;
 	// the first time, the question has to be answered: there is no cluster behind it
 	$("startClose").hidden = mode === null;
 	// the inspector is docked beside the room, not over it: no backdrop
-	$("modalBackdrop").hidden = !(infoOpen || aboutOpen || startOpen);
+	$("modalBackdrop").hidden = !(infoOpen || aboutOpen || startOpen || lessonsOpen);
 	$("isoViewport").classList.toggle("docked", podOpen);
 	// every framing (whole room, a cabinet, a scenario following a node) keeps clear of it
 	if (camera) {
@@ -2985,6 +3199,7 @@ function syncModals(): void {
 	$("infobtn").setAttribute("aria-expanded", String(infoOpen));
 	$("aboutbtn").setAttribute("aria-expanded", String(aboutOpen));
 	$("startbtn").setAttribute("aria-expanded", String(startOpen));
+	$("lessonsbtn").setAttribute("aria-expanded", String(lessonsOpen));
 }
 
 function scheduleRender(): void {
@@ -3046,6 +3261,7 @@ async function runScenario(scenario: Scenario): Promise<void> {
 	tipStep("done");
 	const token = ++scenarioToken;
 	scenarioRunning = scenario.id;
+	if (scenario.readout) readout = scenario.readout;
 	startFollow();
 	for (const [i, step] of scenario.steps.entries()) {
 		if (token !== scenarioToken) return;
@@ -3186,7 +3402,7 @@ function handleAction(act: string): void {
 		case "roll": attempt(sim.rolloutRestart(selDeploy)); break;
 		case "setimg": if (a !== sim.webImage()) attempt(sim.setWebImage(a)); break;
 		case "strategy": if (a !== sim.strategyOf(selDeploy)) attempt(sim.setStrategy(selDeploy, a as "RollingUpdate" | "Recreate")); break;
-		case "readout": readout = a as "pods" | "events"; scheduleRender(); break;
+		case "readout": readout = a as "pods" | "rs" | "events"; scheduleRender(); break;
 		case "scenario": {
 			const sc = scenarios.find((x) => x.id === a);
 			if (sc) void runScenario(sc);
@@ -3195,6 +3411,12 @@ function handleAction(act: string): void {
 			break;
 		}
 		case "scenario-stop": stopScenario(); break;
+		case "lesson": playLesson(a); break;
+		case "lessons":
+			lessonsOpen = true;
+			startOpen = false;
+			render();
+			break;
 		case "scenario-dismiss": dismissScenarioDone(); break;
 		case "fold": toggleFold(a); break;
 		case "tip": tipStep(a); break;
@@ -3238,7 +3460,9 @@ function handleAction(act: string): void {
 			depHover = null;
 			infoOpen = false;
 			aboutOpen = false;
-			if (mode !== null) startOpen = false;
+			lessonsOpen = false;
+			// before there is a cluster, closing anything comes back to the start question
+			startOpen = mode === null;
 			render();
 			break;
 		case "pulses": pulsesEnabled = !pulsesEnabled; scheduleRender(); break;
@@ -3344,9 +3568,19 @@ function initRoom(simulator: Sim): void {
 		input.value = "";
 		void runInTerminal(line);
 	});
+	$("lessonsbtn").addEventListener("click", () => {
+		lessonsOpen = !lessonsOpen;
+		infoOpen = false;
+		aboutOpen = false;
+		if (mode !== null) startOpen = false;
+		selPod = null;
+		selComp = null;
+		render();
+	});
 	$("infobtn").addEventListener("click", () => {
 		infoOpen = !infoOpen;
 		aboutOpen = false;
+		lessonsOpen = false;
 		selPod = null;
 		selComp = null;
 		render();
@@ -3355,6 +3589,7 @@ function initRoom(simulator: Sim): void {
 		startOpen = true;
 		infoOpen = false;
 		aboutOpen = false;
+		lessonsOpen = false;
 		selPod = null;
 		selComp = null;
 		render();
@@ -3362,16 +3597,17 @@ function initRoom(simulator: Sim): void {
 	$("aboutbtn").addEventListener("click", () => {
 		aboutOpen = !aboutOpen;
 		infoOpen = false;
+		lessonsOpen = false;
 		selPod = null;
 		selComp = null;
 		render();
 	});
 	document.addEventListener("keydown", (e) => {
-		if (e.key === "Escape" && (inspecting() || infoOpen || aboutOpen || startOpen)) {
+		if (e.key === "Escape" && (inspecting() || infoOpen || aboutOpen || startOpen || lessonsOpen)) {
 			handleAction("close-modals");
 			return;
 		}
-		if (infoOpen || aboutOpen || startOpen) return;
+		if (infoOpen || aboutOpen || startOpen || lessonsOpen) return;
 		const tag = (e.target as HTMLElement | null)?.tagName;
 		if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
 		if (e.key === "+" || e.key === "=") camera?.zoomBy(1.2);
@@ -3412,9 +3648,11 @@ const isMode = (v: string | null): v is StartMode => v === "build" || v === "emp
  * shared link starts the same way, and starting over is a fresh page: nothing
  * of the old cluster can linger in the new one.
  */
-function begin(next: StartMode): void {
+function begin(next: StartMode, lesson?: string): void {
 	const url = new URL(location.href);
 	url.searchParams.set("start", next);
+	if (lesson) url.searchParams.set("lesson", lesson);
+	else url.searchParams.delete("lesson");
 	if (mode !== null) {
 		location.assign(url);
 		return;
@@ -3422,6 +3660,7 @@ function begin(next: StartMode): void {
 	history.replaceState(null, "", url);
 	mode = next;
 	startOpen = false;
+	lessonsOpen = false;
 	// by hand, seeing where a request goes is the point; a full demo is a lot of dots
 	pulsesEnabled = next === "build";
 	// on a phone the steps are on the board
@@ -3447,13 +3686,23 @@ async function boot(next: StartMode): Promise<void> {
 	await sim.applyPreset("p3");
 	await sim.waitForEndpoints("web-svc");
 	sim.setRps(2);
+	// a link to a lesson plays it once the demo is up; a reload does not play it again
+	const url = new URL(location.href);
+	const lesson = scenarios.find((x) => x.id === url.searchParams.get("lesson"));
+	if (lesson) {
+		url.searchParams.delete("lesson");
+		history.replaceState(null, "", url);
+		if (narrow.matches) setView("room");
+		void runScenario(lesson);
+	}
 	// the rest of the demo starting (the api pods, the last readiness) is not news either
 	window.setTimeout(() => (marksOn = true), 1500);
 }
 
 initRoom(new Sim());
-const asked = new URLSearchParams(location.search).get("start");
-if (isMode(asked)) begin(asked);
+const params = new URLSearchParams(location.search);
+const asked = params.get("start");
+if (isMode(asked)) begin(asked, params.get("lesson") ?? undefined);
 else {
 	startOpen = true;
 	render();

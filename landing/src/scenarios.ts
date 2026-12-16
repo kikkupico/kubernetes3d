@@ -23,6 +23,8 @@ export interface Scenario {
 	 * linger as hidden state in whatever the user does next.
 	 */
 	restore?: (sim: Sim) => unknown;
+	/** Which kubectl readout shows it best: the board switches to it while it plays. */
+	readout?: "pods" | "rs" | "events";
 }
 
 /**
@@ -45,6 +47,23 @@ function firstReady(sim: Sim, app: string): string | undefined {
 		.filter((p) => p.metadata?.name?.startsWith(`${app}-`) && sim.podUiState(p) === "ready")
 		.map((p) => p.metadata!.name!)
 		.sort()[0];
+}
+
+/** The ReplicaSet a Deployment is running now: the one of its own that wants pods. */
+function currentRs(sim: Sim, app: string): string | undefined {
+	return [...sim.replicaSets.values()]
+		.filter((rs) => rs.metadata?.ownerReferences?.some((o) => o.controller && o.name === app) && (rs.spec?.replicas ?? 0) > 0)
+		.map((rs) => rs.metadata!.name!)
+		.sort()[0];
+}
+
+/** Pods taken aside with a label no ReplicaSet selects: nothing will delete them but us. */
+function deleteTakenAside(sim: Sim): Promise<unknown> {
+	return Promise.all(
+		[...sim.pods.values()]
+			.filter((p) => p.metadata?.labels?.app === "debug")
+			.map((p) => sim.killPod(p.metadata!.name!)),
+	);
 }
 
 export const scenarios: Scenario[] = [
@@ -79,6 +98,28 @@ export const scenarios: Scenario[] = [
 		restore: ensureStack,
 	},
 	{
+		id: "podstart",
+		title: "a pod starts",
+		blurb: "one more web replica: bound to a node, a sandbox with its IP, then the container inside it",
+		summary: "A pod starts as a sandbox: the pause container holds its network namespace and IP, and the app container joins it.",
+		steps: [
+			{ label: "checking the stack is up", run: ensureStack, holdMs: 1200 },
+			{
+				label: "kubectl scale deployment/web --replicas=4",
+				watch: "kube-scheduler binds the new pod to a node. Its kubelet has containerd start the pause container first, and CNI gives it an IP: the pause plate lights. Then the web container starts inside that sandbox, and the pod is Ready once its readiness probe passes. Click the new pod to see each step, timed",
+				run: (sim) => sim.setReplicas("web", 4),
+				holdMs: 8000,
+			},
+			{
+				label: "kubectl scale deployment/web --replicas=3",
+				watch: "one pod is deleted: its container and its sandbox go together, and its IP goes back to the node's podCIDR",
+				run: (sim) => sim.setReplicas("web", 3),
+				holdMs: 3000,
+			},
+		],
+		restore: (sim) => sim.setReplicas("web", 3),
+	},
+	{
 		id: "scaleout",
 		title: "scale out",
 		blurb: "web 3 → 8 replicas and back: new pods are scheduled, start, and join the EndpointSlice",
@@ -99,6 +140,33 @@ export const scenarios: Scenario[] = [
 			},
 		],
 		restore: (sim) => sim.setReplicas("web", 3),
+	},
+	{
+		id: "dns",
+		title: "looking up a name",
+		blurb: "nslookup from a web pod: the resolver walks its search domains, and CoreDNS answers",
+		summary: "A pod finds a Service by name: its resolver adds the search domains from resolv.conf, and CoreDNS answers with the ClusterIP.",
+		steps: [
+			{ label: "checking the stack is up", run: ensureStack, holdMs: 1200 },
+			{
+				label: "kubectl exec <web pod> -- nslookup api-svc",
+				watch: "the pod's resolv.conf lists search domains and ndots:5. \"api-svc\" has no dots, so the first name tried is api-svc.default.svc.cluster.local, and CoreDNS answers with the Service's ClusterIP; kube-proxy's rules take it from there",
+				run: (sim) => {
+					const pod = firstReady(sim, "web");
+					if (pod) return sim.exec(pod, ["nslookup", "api-svc"]);
+				},
+				holdMs: 6500,
+			},
+			{
+				label: "kubectl exec <web pod> -- nslookup example.com",
+				watch: "\"example.com\" has one dot, fewer than ndots:5, so every search domain is tried first: three NXDOMAINs, then the name as written, which this cluster cannot resolve either. Click CoreDNS to see each try",
+				run: (sim) => {
+					const pod = firstReady(sim, "web");
+					if (pod) return sim.exec(pod, ["nslookup", "example.com"]);
+				},
+				holdMs: 8000,
+			},
+		],
 	},
 	{
 		id: "goodrollout",
@@ -182,6 +250,72 @@ export const scenarios: Scenario[] = [
 		},
 	},
 	{
+		id: "rskeeps",
+		title: "a ReplicaSet keeps count",
+		blurb: "delete a web pod, then label one out of its selector: the ReplicaSet makes up the number each time",
+		summary: "A ReplicaSet owns the pods its selector matches and keeps their number at spec.replicas. A pod that stops matching is let go, not deleted.",
+		readout: "rs",
+		steps: [
+			{ label: "checking the stack is up", run: ensureStack, holdMs: 1200 },
+			{
+				label: "kubectl delete pod <web pod>",
+				watch: "the ReplicaSet wants 3 pods and its selector now matches 2, so it creates one more: a new name, maybe a new node. Watch CURRENT and READY on get rs dip and come back",
+				run: (sim) => {
+					const pod = firstReady(sim, "web");
+					if (pod) return sim.killPod(pod);
+				},
+				holdMs: 6500,
+			},
+			{
+				label: "kubectl label pod <web pod> app=debug --overwrite",
+				watch: "the pod no longer matches the ReplicaSet's selector, so the ReplicaSet lets it go (its ownerReference is removed) and makes a replacement. It no longer matches web-svc's selector either, so it gets no requests. It keeps running, and nothing owns it: click it, Controlled By says none",
+				run: (sim) => {
+					const pod = firstReady(sim, "web");
+					if (pod) return sim.relabelPod(pod, "debug");
+				},
+				holdMs: 9000,
+			},
+			{
+				label: "kubectl delete pod -l app=debug",
+				watch: "nothing would ever delete the pod taken aside: it goes when someone deletes it",
+				run: deleteTakenAside,
+				holdMs: 3000,
+			},
+		],
+		restore: deleteTakenAside,
+	},
+	{
+		id: "rsowner",
+		title: "a Deployment owns its ReplicaSet",
+		blurb: "scale web's ReplicaSet by hand: the Deployment sets it straight back",
+		summary: "You change the Deployment; it manages the ReplicaSets. A change made to a ReplicaSet directly is undone by the Deployment controller.",
+		readout: "events",
+		steps: [
+			{ label: "checking the stack is up", run: ensureStack, holdMs: 1200 },
+			{
+				label: "kubectl scale rs/<web's ReplicaSet> --replicas=6",
+				watch: "the ReplicaSet controller starts 3 more pods, but the Deployment controller sees its ReplicaSet no longer matches the Deployment's replicas (3) and sets it straight back, so the ReplicaSet deletes them again. It is over in a moment: get events shows SuccessfulCreate, then SuccessfulDelete and Killing",
+				run: (sim) => {
+					const rs = currentRs(sim, "web");
+					if (rs) return sim.scaleReplicaSet(rs, 6);
+				},
+				holdMs: 6000,
+			},
+			{
+				label: "kubectl scale deployment/web --replicas=5",
+				watch: "change the Deployment instead: it sets its ReplicaSet's replicas to 5, and the ReplicaSet makes the pods. The ReplicaSet's name ends in the pod-template-hash; a new pod template, as in a rollout, makes a new ReplicaSet",
+				run: (sim) => sim.setReplicas("web", 5),
+				holdMs: 6000,
+			},
+			{
+				label: "kubectl scale deployment/web --replicas=3",
+				run: (sim) => sim.setReplicas("web", 3),
+				holdMs: 2500,
+			},
+		],
+		restore: (sim) => sim.setReplicas("web", 3),
+	},
+	{
 		id: "liveness",
 		title: "liveness probe failure",
 		blurb: "kubectl exec rm /tmp/healthy: the probe fails and the kubelet restarts it in place",
@@ -190,7 +324,7 @@ export const scenarios: Scenario[] = [
 			{ label: "checking the stack is up", run: ensureStack, holdMs: 1200 },
 			{
 				label: "kubectl exec <api pod> -- rm /tmp/healthy",
-				watch: "the liveness probe (cat /tmp/healthy, every 2s) fails twice; the kubelet kills the container and starts it again in the same pod: same name, same node, RESTARTS +1",
+				watch: "the liveness probe (cat /tmp/healthy, every 2s) fails twice; the kubelet kills the container and starts it again in the same pod: same name, same node, RESTARTS +1. The pause plate keeps its IP: only the container restarted, not the sandbox",
 				run: (sim) => {
 					const pod = firstReady(sim, "api");
 					if (pod) return sim.breakLiveness(pod);
@@ -208,7 +342,7 @@ export const scenarios: Scenario[] = [
 			{ label: "checking the stack is up", run: ensureStack, holdMs: 1200 },
 			{
 				label: "a node loses power · nobody is told",
-				watch: "the node's pods are gone, but nothing has reported it: they are still in the EndpointSlices, so requests sent to them fail",
+				watch: "the node's pods are gone, but nothing has reported it: they are still in the EndpointSlices, so requests sent to them fail. kube-controller-manager starts counting the seconds since its kubelet last reported",
 				run: (sim) => {
 					const n = [...sim.nodes.keys()].sort().find((name) => sim.isPowered(name));
 					if (n) return sim.setNodePower(n, false);
@@ -267,5 +401,62 @@ export const scenarios: Scenario[] = [
 			},
 		],
 		restore: (sim) => sim.setRps(2),
+	},
+];
+
+/** A chapter of the lessons: a few scenarios that teach one part of how a cluster works. */
+export interface Chapter {
+	id: string;
+	title: string;
+	intro: string;
+	/** Scenario ids, in the order to play them. */
+	lessons: string[];
+	/** Chapter 0: the cluster is put together by hand, which starts a new, empty one. */
+	build?: boolean;
+}
+
+export const chapters: Chapter[] = [
+	{
+		id: "build",
+		title: "Build a cluster",
+		intro: "Put a cluster together one part at a time, starting with empty racks, and see what doesn't work until each part is there.",
+		lessons: [],
+		build: true,
+	},
+	{
+		id: "pods",
+		title: "Pods come alive",
+		intro: "From a manifest to a running container: who does each part, and in what order.",
+		lessons: ["coldstart", "podstart"],
+	},
+	{
+		id: "owners",
+		title: "Who owns a pod",
+		intro: "A Deployment owns ReplicaSets, a ReplicaSet owns pods, and labels tie each pod to its owner. Open get rs on the board to follow along.",
+		lessons: ["rskeeps", "rsowner"],
+	},
+	{
+		id: "health",
+		title: "Keeping pods healthy",
+		intro: "Probes let the kubelet notice a broken container and restart it where it is.",
+		lessons: ["liveness"],
+	},
+	{
+		id: "network",
+		title: "Finding each other",
+		intro: "Services, EndpointSlices and DNS: how a request finds a pod that can answer it.",
+		lessons: ["scaleout", "dns"],
+	},
+	{
+		id: "rollouts",
+		title: "Shipping changes",
+		intro: "A new version is a new ReplicaSet. The strategy decides how the old pods make way.",
+		lessons: ["goodrollout", "badrollout", "recreate"],
+	},
+	{
+		id: "failure",
+		title: "When things break",
+		intro: "Machines fail and traffic spikes: what the cluster does about it, and what it leaves to you.",
+		lessons: ["nodefail", "trafficburst"],
 	},
 ];

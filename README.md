@@ -29,9 +29,10 @@ pnpm deploy
 ## Starting a cluster
 Choose how to begin, or link straight to it:
 
-- `/?start=build`: **build it by hand**. Start from empty racks and add etcd,
+- `/?start=build`: **build it by hand** (lesson chapter 0). Start from empty racks and add etcd,
   kube-apiserver, the controllers, a node, a CNI plugin and the rest, seeing what does not
   work until each one is there.
+- `/?start=demo&lesson=<id>`: the demo, then a lesson plays, e.g. `lesson=dns`.
 - `/?start=empty`: **an empty cluster**, 3 Ready nodes with nothing deployed.
 - `/?start=demo`: **the demo**, two apps running and taking requests.
 
@@ -59,22 +60,33 @@ endpoint is on another node; web pods calling `api-svc` travel pod to pod (amber
 
 Click any pod for the **pod inspector**: `kubectl describe`-style fields, its events, the
 owner chain, and a real **`kubectl exec`** terminal. Run `rm /tmp/healthy` and the
-liveness probe fails, so the kubelet restarts the container. Cordon, uncordon or drain a
+liveness probe fails, so the kubelet restarts the container. Run `cat /etc/resolv.conf` or
+`nslookup example.com` to see the pod's resolver walk its search domains; CoreDNS's inspector
+shows the latest walks. Each pod face carries a **pause** plate with the pod's IP: the sandbox
+holds the network namespace, so a container restart keeps it. While a pod starts, its display
+steps through scheduled · sandbox · image · created · started · ready, and the inspector lists
+when each happened and who did it. When a node goes quiet, kube-controller-manager counts the
+seconds to NotReady and to eviction. Cordon, uncordon or drain a
 node; switch off its power and watch the cluster notice. Stop kube-scheduler and bind
 Pending pods to a node by hand, or stop the controllers, kube-proxy or CoreDNS and see
 what each was doing.
 
-The **kubectl** board on the left plays out **scenarios** through the same controls you
-can press yourself: cold start, scale out, good and bad rollouts, Recreate vs
-RollingUpdate, liveness probe failure, node failure and a load spike. Stopping one
-partway undoes its effects.
+**Lessons** (in the header) are chapters of scenarios, played through the same controls
+you can press yourself on the **kubectl** board: 0 build a cluster by hand · 1 pods come
+alive (cold start, a pod starts) · 2 who owns a pod (a ReplicaSet keeps count, a
+Deployment owns its ReplicaSet) · 3 keeping pods healthy (liveness probe failure) ·
+4 finding each other (scale out, looking up a name) · 5 shipping changes (good and bad
+rollouts, Recreate vs RollingUpdate) · 6 when things break (node failure, load spike).
+The board's screen has `get pods`, `get rs` and `get events`; a pod's inspector shows
+its owner chain from its ownerReferences, with the ReplicaSet's selector.
+Stopping one partway undoes its effects.
 
 ## Project Structure
 - `landing/` — the app (Vite + TypeScript + webernetes + ambientcss)
   - `src/sim.ts` — boots the cluster, mirrors its state, exposes every action
   - `src/serverroom.ts` · `src/serverroom.css` — the room
   - `src/build.ts` — the steps for building a cluster by hand
-  - `src/scenarios.ts` — the scenarios
+  - `src/scenarios.ts` — the scenarios, and the chapters of lessons they make up
   - `src/images.ts` · `src/manifests.ts` — the container images and the manifests
   - `src/style.css` · `src/widgets.ts` — the material and the shared parts
 - `wrangler.toml` — Cloudflare Pages deployment configuration

@@ -11,9 +11,63 @@ const API_URL = "http://api-svc.default.svc.cluster.local:8080/";
  */
 const LIVENESS_FILE = "/tmp/healthy";
 
+/**
+ * /etc/resolv.conf as the kubelet gives it to the pod: the kube-dns Service IP,
+ * the search domains for its namespace, ndots. Written from the sandbox's own
+ * DNS config, so `cat /etc/resolv.conf` shows what the resolver really uses.
+ */
+function writeResolvConf(ctx: ProcessContext): void {
+	const dns = ctx.pod.config.dnsConfig;
+	if (!dns) return;
+	const lines = [
+		...dns.servers.map((s) => `nameserver ${s}`),
+		...(dns.searches.length ? [`search ${dns.searches.join(" ")}`] : []),
+		...(dns.options.length ? [`options ${dns.options.join(" ")}`] : []),
+	];
+	ctx.fs.write("/etc/resolv.conf", `${lines.join("\n")}\n`);
+}
+
+/**
+ * nslookup NAME: one lookup through the pod's resolver, which walks the search
+ * list exactly as the app's own requests do, then prints the answer the way
+ * busybox nslookup does.
+ */
+async function nslookup(ctx: ProcessContext, argv: readonly string[]): Promise<number> {
+	const name = argv[1];
+	if (!name) {
+		ctx.writeStderr("usage: nslookup NAME\n");
+		return 1;
+	}
+	const origin = ctx.pod.config.pod;
+	const server = ctx.pod.config.dnsConfig?.servers[0] ?? "";
+	ctx.writeStdout(`Server:\t\t${server}\nAddress:\t${server}:53\n\n`);
+	if (!origin) return 1;
+	let res;
+	try {
+		res = await ctx.network.resolveDns(origin, name, "A");
+	} catch {
+		ctx.writeStderr(`;; connection timed out; no servers could be reached\n`);
+		return 1;
+	}
+	const a = res.answers.find((x) => x.type === "A");
+	if (!a || a.type !== "A") {
+		ctx.writeStderr(`** server can't find ${name}: ${res.rcode}\n`);
+		return 1;
+	}
+	ctx.writeStdout(`Name:\t${a.name}\nAddress:\t${a.address}\n`);
+	return 0;
+}
+
+/** What every image here runs besides its server: nslookup, then the base image's tools. */
+async function tools(base: (ctx: ProcessContext, argv: readonly string[]) => Promise<number>, ctx: ProcessContext, argv: readonly string[]): Promise<number> {
+	if (argv[0] === "nslookup") return await nslookup(ctx, argv);
+	return await base(ctx, argv);
+}
+
 /** The web server both healthy releases run; only the version it reports differs. */
 async function serveWeb(ctx: ProcessContext, version: string): Promise<number> {
 	ctx.fs.write(LIVENESS_FILE, "ok\n");
+	writeResolvConf(ctx);
 	ctx.listenHttp(8080, async (_reqCtx, request) => {
 		if (request.url.pathname === "/healthz") {
 			return { status: 200, body: "ok\n" };
@@ -46,7 +100,7 @@ export class WebImage127 extends BaseImage {
 	readonly defaultCommand = ["server"];
 
 	override async exec(ctx: ProcessContext, argv: readonly string[]): Promise<number> {
-		if (argv[0] !== "server") return await super.exec(ctx, argv);
+		if (argv[0] !== "server") return await tools((c, a) => super.exec(c, a), ctx, argv);
 		return await serveWeb(ctx, "1.27");
 	}
 }
@@ -58,7 +112,7 @@ export class WebImage129 extends BaseImage {
 	readonly defaultCommand = ["server"];
 
 	override async exec(ctx: ProcessContext, argv: readonly string[]): Promise<number> {
-		if (argv[0] !== "server") return await super.exec(ctx, argv);
+		if (argv[0] !== "server") return await tools((c, a) => super.exec(c, a), ctx, argv);
 		return await serveWeb(ctx, "1.29");
 	}
 }
@@ -70,7 +124,7 @@ export class WebImage128rc extends BaseImage {
 	readonly defaultCommand = ["server"];
 
 	override async exec(ctx: ProcessContext, argv: readonly string[]): Promise<number> {
-		if (argv[0] !== "server") return await super.exec(ctx, argv);
+		if (argv[0] !== "server") return await tools((c, a) => super.exec(c, a), ctx, argv);
 		ctx.writeStderr("panic: bad config in 1.28-rc\n");
 		return 1;
 	}
@@ -83,8 +137,9 @@ export class ApiImage extends BaseImage {
 	readonly defaultCommand = ["server"];
 
 	override async exec(ctx: ProcessContext, argv: readonly string[]): Promise<number> {
-		if (argv[0] !== "server") return await super.exec(ctx, argv);
+		if (argv[0] !== "server") return await tools((c, a) => super.exec(c, a), ctx, argv);
 		ctx.fs.write(LIVENESS_FILE, "ok\n");
+		writeResolvConf(ctx);
 		ctx.listenHttp(8080, async (_reqCtx, request) => {
 			if (request.url.pathname === "/healthz") {
 				return { status: 200, body: "ok\n" };

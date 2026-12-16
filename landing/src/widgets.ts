@@ -86,3 +86,11 @@ export function rocker(on: boolean, act: string, labelOn: string, labelOff: stri
 		<span class="io">${on ? labelOn : labelOff}</span>
 	</button>`;
 }
+
+/**
+ * A switch drawn in light, for the halos: settings of the simulation, not
+ * hardware in the room. An outlined track, and a dot that glows when on.
+ */
+export function holoSwitch(on: boolean, act: string, ariaLabel: string): string {
+	return `<button class="holosw ${on ? "on" : ""}" type="button" role="switch" aria-checked="${on}" aria-label="${esc(ariaLabel)}" data-act="${esc(act)}"><span class="hstrack"></span><span class="hsdot"></span></button>`;
+}

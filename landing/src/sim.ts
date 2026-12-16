@@ -3,6 +3,7 @@ import {
 	newLatencyProvider,
 	type NetworkResponseEvent,
 	type V1Deployment,
+	type V1ReplicaSet,
 	type V1EndpointSlice,
 	type V1Node,
 	type V1Pod,
@@ -37,6 +38,47 @@ export interface EventLine {
 	at: number;
 	/** The object the event is about, so a console can show only its own machine's. */
 	object?: string;
+}
+
+/**
+ * The steps a pod's start goes through, in the order the kubelet takes them:
+ * bound to a node, its sandbox made (the pause container, holding the network
+ * namespace, with an IP from CNI), the image on the node, the container
+ * created and started inside the sandbox, then Ready.
+ */
+export const STARTUP_STEPS = ["scheduled", "sandbox", "image", "created", "started", "ready"] as const;
+export type StartupStep = (typeof STARTUP_STEPS)[number];
+
+/** What has been seen of one pod's start, on the cluster's clock (ms). */
+export interface Startup {
+	at: Partial<Record<StartupStep, number>>;
+	/** When containerd began pulling; absent when the image was already on the node. */
+	pullingAt?: number;
+	/** The image was already on the node: Pulled came with no Pulling. */
+	cached?: boolean;
+}
+
+/** One name a pod's resolver tried, and what CoreDNS said. */
+export interface DnsTry {
+	name: string;
+	/** NOERROR, NXDOMAIN, SERVFAIL, or "no answer" when nothing listens on the kube-dns IP. */
+	rcode: string;
+	address?: string;
+}
+
+/** A lookup as the pod's resolver made it: the name asked for, then each name it tried in turn. */
+export interface DnsLookup {
+	from: string;
+	name: string;
+	tries: DnsTry[];
+	at: number;
+}
+
+/** What a pod's /etc/resolv.conf says, as the kubelet wrote it. */
+export interface ResolvConf {
+	nameservers: string[];
+	searches: string[];
+	options: string[];
 }
 
 const NS = "default";
@@ -125,10 +167,25 @@ export class Sim {
 	cluster!: Cluster;
 	pods = new Map<string, V1Pod>();
 	deployments = new Map<string, V1Deployment>();
+	replicaSets = new Map<string, V1ReplicaSet>();
 	services = new Map<string, V1Service>();
 	nodes = new Map<string, V1Node>();
 	endpointSlices = new Map<string, V1EndpointSlice>();
 	events: EventLine[] = [];
+	/**
+	 * pod name → its start, built from what the cluster says: the pod's own
+	 * fields (nodeName, podIP, the Ready condition) and the kubelet's events
+	 * (Pulling, Pulled, Created, Started). Kept apart from `events`, which only
+	 * holds the latest few for the whole cluster.
+	 */
+	startups = new Map<string, Startup>();
+	/** The latest name lookups pods made, newest first, one per pod and name. */
+	dnsLookups: DnsLookup[] = [];
+	/**
+	 * node → how long the node lifecycle controller has heard nothing from its
+	 * kubelet (ms). Only while it is counting: it needs the API and itself running.
+	 */
+	silence = new Map<string, number>();
 	etcdRev = 0;
 
 	powered = new Map<string, boolean>();
@@ -245,6 +302,51 @@ export class Sim {
 		this.wanted.delete(id);
 		this.emitChange();
 		if (isProcess(id)) await this.settle(id);
+	}
+
+	/**
+	 * Record each lookup a pod's resolver makes, name by name. webernetes'
+	 * resolveDns walks the pod's search list the way glibc does: a name with
+	 * fewer dots than ndots is tried with each search domain first, then as it
+	 * is; it stops at the first answer. This is the same walk, step for step,
+	 * with each try written down. Keep it in step with
+	 * cluster/cni/network.ts resolveDns and dnsLookupCandidates.
+	 */
+	private watchDns(): void {
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		const net = this.cluster.network as any;
+		net.resolveDns = async (origin: V1Pod | V1Node, name: string, type: "A" | "AAAA" | "CNAME" | "SRV" = "A") => {
+			const conf = net.dnsConfigForOrigin(origin) as ResolvConf & { servers: string[] } | undefined;
+			const server = conf?.servers[0];
+			if (!server) return { rcode: "NXDOMAIN", answers: [] };
+			const lookup: DnsLookup = { from: origin.metadata?.name ?? "", name, tries: [], at: Date.now() };
+			if (origin.kind !== "Node" && origin.metadata?.namespace === NS) this.noteLookup(lookup);
+			for (const candidate of lookupCandidates(name, conf.searches, conf.options)) {
+				let response: { rcode: string; answers: Array<{ type: string; address?: string }> };
+				try {
+					response = await net.sendDns(`${server}:53`, { name: candidate, type });
+				} catch (err) {
+					lookup.tries.push({ name: candidate, rcode: "no answer" });
+					throw err;
+				}
+				const a = response.answers.find((x) => x.type === "A");
+				lookup.tries.push({ name: candidate, rcode: response.rcode, address: a?.address });
+				if (response.rcode !== "NXDOMAIN" || response.answers.length > 0) return response;
+			}
+			return { rcode: "NXDOMAIN", answers: [] };
+		};
+	}
+
+	private noteLookup(lookup: DnsLookup): void {
+		this.dnsLookups = [lookup, ...this.dnsLookups.filter((l) => l.from !== lookup.from || l.name !== lookup.name)].slice(0, 8);
+	}
+
+	/** A pod's resolver settings: the kube-dns Service IP, its search domains, ndots. */
+	resolvConfOf(pod: V1Pod | undefined): ResolvConf | undefined {
+		const uid = pod?.metadata?.uid;
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		const conf = uid ? ((this.cluster.network as any).podDnsConfigsByUid?.get(uid) as (ResolvConf & { servers: string[] }) | undefined) : undefined;
+		return conf ? { nameservers: [...conf.servers], searches: [...conf.searches], options: [...conf.options] } : undefined;
 	}
 
 	/**
@@ -369,6 +471,7 @@ export class Sim {
 			this.watchCluster();
 			this.installSchedulerGate();
 			this.cutOffStorage();
+			this.watchDns();
 			this.apiserverUp = true;
 			this.emitChange();
 		})();
@@ -490,12 +593,14 @@ export class Sim {
 						this.imageCache.get(node)?.delete(image);
 					}
 				}
+				this.noteStartupFromPod(type, pod);
 				trackPods(type, pod);
 			},
 			{ namespace: NS },
 		);
 		this.cluster.informer("pods", track(this.systemPods), { namespace: "kube-system" });
 		this.cluster.informer("deployments", track(this.deployments), { namespace: NS });
+		this.cluster.informer("replicasets", track(this.replicaSets), { namespace: NS });
 		this.cluster.informer("services", track(this.services), { namespace: NS });
 		this.cluster.informer("nodes", track(this.nodes));
 		this.cluster.informer("endpointslices", track(this.endpointSlices), { namespace: NS });
@@ -509,6 +614,7 @@ export class Sim {
 				object: ev.involvedObject?.name,
 			};
 			if (!line.message) return;
+			if (ev.involvedObject?.kind === "Pod" && ev.involvedObject.namespace === NS) this.noteStartupFromEvent(line);
 			this.events.unshift(line);
 			this.events.length = Math.min(this.events.length, 60);
 			const rev = Number(ev.metadata?.resourceVersion ?? 0);
@@ -641,6 +747,64 @@ export class Sim {
 		}
 		for (const cb of this.pulseListeners) cb(info);
 		this.emitChange();
+	}
+
+	private startupOf(podName: string): Startup {
+		let s = this.startups.get(podName);
+		if (!s) this.startups.set(podName, (s = { at: {} }));
+		return s;
+	}
+
+	/** Only the first time counts: a restart creates and starts the container again, in the same sandbox. */
+	private markStartup(s: Startup, step: StartupStep): void {
+		if (s.at[step] === undefined) s.at[step] = this.cluster.clock.now().getTime();
+	}
+
+	private noteStartupFromPod(type: "add" | "update" | "delete", pod: V1Pod): void {
+		const name = pod.metadata?.name;
+		if (!name) return;
+		if (type === "delete") {
+			this.startups.delete(name);
+			return;
+		}
+		const s = this.startupOf(name);
+		if (pod.spec?.nodeName) this.markStartup(s, "scheduled");
+		// the IP is the sandbox's: CNI gave it to the pause container's network namespace
+		if (pod.status?.podIP) this.markStartup(s, "sandbox");
+		if (pod.status?.conditions?.some((c) => c.type === "Ready" && c.status === "True")) this.markStartup(s, "ready");
+	}
+
+	private noteStartupFromEvent(e: EventLine): void {
+		if (!e.object) return;
+		const s = this.startupOf(e.object);
+		const now = this.cluster.clock.now().getTime();
+		switch (e.reason) {
+			case "Scheduled":
+				this.markStartup(s, "scheduled");
+				break;
+			case "Pulling":
+				// the kubelet pulls only once the sandbox exists, so it is there by now
+				this.markStartup(s, "sandbox");
+				s.pullingAt ??= now;
+				break;
+			case "Pulled":
+				this.markStartup(s, "sandbox");
+				if (s.at.image === undefined) s.cached = s.pullingAt === undefined;
+				this.markStartup(s, "image");
+				break;
+			case "Created":
+				this.markStartup(s, "created");
+				break;
+			case "Started":
+				this.markStartup(s, "started");
+				break;
+		}
+	}
+
+	/** The step a pod is on: the first one not yet seen, or undefined once it has been Ready. */
+	startupStep(podName: string): StartupStep | undefined {
+		const s = this.startups.get(podName);
+		return STARTUP_STEPS.find((step) => s?.at[step] === undefined);
 	}
 
 	/**
@@ -860,6 +1024,23 @@ export class Sim {
 		await this.cluster.api.appsv1.replaceNamespacedDeployment({ name, namespace: NS, body: dep });
 	}
 
+	/** kubectl scale rs: change a ReplicaSet's replicas directly, behind its Deployment's back. */
+	async scaleReplicaSet(name: string, count: number): Promise<void> {
+		const rs = await this.cluster.api.appsv1.readNamespacedReplicaSet({ name, namespace: NS });
+		rs.spec!.replicas = Math.max(0, Math.min(8, Math.round(count)));
+		await this.cluster.api.appsv1.replaceNamespacedReplicaSet({ name, namespace: NS, body: rs });
+	}
+
+	/**
+	 * kubectl label pod NAME app=VALUE --overwrite: a pod whose labels no longer
+	 * match its ReplicaSet's selector is released by it (and left running).
+	 */
+	async relabelPod(name: string, app: string): Promise<void> {
+		const pod = await this.cluster.api.corev1.readNamespacedPod({ name, namespace: NS });
+		pod.metadata!.labels = { ...pod.metadata?.labels, app };
+		await this.cluster.api.corev1.replaceNamespacedPod({ name, namespace: NS, body: pod });
+	}
+
 	async killPod(name: string): Promise<void> {
 		try {
 			await this.cluster.api.corev1.deleteNamespacedPod({ name, namespace: NS });
@@ -953,6 +1134,7 @@ export class Sim {
 		this.cluster.servers[this.cluster.servers.indexOf(old)] = server;
 		await server.boot(this.cluster.ctx);
 		this.alive.add(nodeName);
+		this.silence.delete(nodeName);
 		// the kubelet keeps reporting until it gets through
 		while (this.isPowered(nodeName)) {
 			try {
@@ -978,9 +1160,19 @@ export class Sim {
 		const step = 250;
 		for (let silent = 0; !this.alive.has(nodeName); ) {
 			await sleep(step);
-			if (this.alive.has(nodeName)) return; // it came back during the wait
-			if (this.frozen || !this.apiOk || this.stateOf("controllers") !== "up") continue;
+			if (this.alive.has(nodeName)) {
+				// it came back during the wait
+				this.silence.delete(nodeName);
+				return;
+			}
+			if (this.frozen || !this.apiOk || this.stateOf("controllers") !== "up") {
+				// nobody is counting: the node lifecycle controller needs itself and the API
+				if (this.silence.delete(nodeName)) this.emitChange();
+				continue;
+			}
 			silent += step;
+			this.silence.set(nodeName, silent);
+			if (silent % 1000 === 0) this.emitChange();
 			if (silent < NODE_GRACE_MS || silent % 1000 !== 0) continue;
 			try {
 				if (!this.lost.has(nodeName)) {
@@ -1087,4 +1279,14 @@ export class Sim {
 			this.emitChange();
 		}
 	}
+}
+
+/** The names a resolver tries for `name`, in order: as glibc and webernetes do it. */
+function lookupCandidates(name: string, searches: readonly string[], options: readonly string[]): string[] {
+	const trimmed = name.trim();
+	if (trimmed.endsWith(".")) return [trimmed.slice(0, -1)];
+	const ndots = Number(options.map((o) => /^ndots:(\d+)$/.exec(o)?.[1]).find(Boolean) ?? 1);
+	const dots = [...trimmed].filter((c) => c === ".").length;
+	const searched = searches.map((s) => `${trimmed}.${s.replace(/\.$/, "")}`);
+	return [...new Set(dots >= ndots ? [trimmed, ...searched] : [...searched, trimmed])];
 }

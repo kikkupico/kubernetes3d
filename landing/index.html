@@ -49,6 +49,7 @@
         </div>
         <div class="headctl">
           <span class="themesw" id="themeToggle"></span>
+          <button class="headlink lessonsbtn" id="lessonsbtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="lessonsModal">lessons</button>
           <button class="headlink" id="startbtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="startModal">new cluster</button>
           <button class="headlink" id="infobtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="infoModal"><span class="long">how to read it</span><span class="short">guide</span></button>
           <button class="headlink" id="aboutbtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="aboutModal">about</button>
@@ -80,6 +81,9 @@
                   <button class="chip" type="button" data-act="exec-run|printenv">printenv</button>
                   <button class="chip" type="button" data-act="exec-run|cat /tmp/healthy">cat /tmp/healthy</button>
                   <button class="chip" type="button" data-act="exec-run|test -f /tmp/healthy">test -f /tmp/healthy</button>
+                  <button class="chip" type="button" data-act="exec-run|cat /etc/resolv.conf">cat /etc/resolv.conf</button>
+                  <button class="chip" type="button" data-act="exec-run|nslookup api-svc" title="a lookup through this pod's resolver: watch which names it tries">nslookup api-svc</button>
+                  <button class="chip" type="button" data-act="exec-run|nslookup example.com" title="a name outside the cluster: every search domain is tried first">nslookup example.com</button>
                   <button class="chip warn" type="button" data-act="exec-run|rm /tmp/healthy" title="the liveness probe reads this file; without it the kubelet restarts the container">rm /tmp/healthy · fail liveness</button>
                 </span>
               </div>
@@ -115,11 +119,11 @@
       <button class="modal-close" id="startClose" type="button" data-act="close-modals" aria-label="close">×</button>
       <h2 id="startTitle">start a cluster</h2>
       <div class="starts">
-        <button class="startopt first" type="button" data-act="begin|build">
-          <b>build it by hand</b>
-          <span>Start with empty racks. Add etcd, kube-apiserver, the controllers, a node and the rest
-          one at a time, and see what does not work until each one is there.</span>
-          <i>14 steps · the best way to learn it</i>
+        <button class="startopt first" type="button" data-act="lessons">
+          <b>lessons</b>
+          <span>Seven short chapters, starting by building a cluster by hand. Each lesson plays
+          on a live cluster and says what to watch.</span>
+          <i>the best way to learn it</i>
         </button>
         <button class="startopt" type="button" data-act="begin|empty">
           <b>empty cluster</b>
@@ -129,10 +133,15 @@
         </button>
         <button class="startopt" type="button" data-act="begin|demo">
           <b>demo</b>
-          <span>Two apps already running and taking requests. Run a scenario, or break something.</span>
+          <span>Two apps already running and taking requests. Play a lesson, or break something.</span>
           <i>5 pods · 2 Services</i>
         </button>
       </div>
+    </div>
+
+    <div class="modal lessonsmodal ambient amb-mat-glass amb-elevation-3" id="lessonsModal" role="dialog" aria-modal="true" aria-label="lessons" hidden>
+      <button class="modal-close" type="button" data-act="close-modals" aria-label="close">×</button>
+      <div id="lessons"></div>
     </div>
 
     <div class="modal infomodal ambient amb-mat-glass amb-elevation-3" id="infoModal" role="dialog" aria-label="how to read it" hidden>
@@ -161,8 +170,8 @@
         </section>
         <section>
           <h3>things to try</h3>
-          <p>Press <b>new cluster</b> to build one by hand. Run a <b>scenario</b> from the kubectl
-          board. Click any pod to inspect it and <code>kubectl exec</code> into it. Switch off a
+          <p>Open <b>lessons</b>: chapter 0 builds a cluster by hand, and the rest play
+          scenarios that say what to watch. Click any pod to inspect it and <code>kubectl exec</code> into it. Switch off a
           node's power, or stop a component: without <b>kube-scheduler</b>, you bind Pending
           pods yourself.</p>
         </section>
