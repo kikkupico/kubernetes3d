@@ -1489,3 +1489,65 @@ body[data-theme="day"] .jb.on{border-color:rgba(0,0,0,.14);}
   box-shadow:inset 0 0 0 1px var(--bp-sh), 1px 1px 0 var(--bp-hi);}
 .rkstack .srv.blank:not(.slot)::before{left:8px;}
 .rkstack .srv.blank:not(.slot)::after{right:8px;}
+
+/* ==========================================================================
+   things hung on the walls: screwed on, standing off the wall, under glass
+   ========================================================================== */
+.scr{position:absolute;width:11px;height:11px;border-radius:50%;pointer-events:none;z-index:2;
+  --scr-hi:color-mix(in oklab, #f4f1ea calc(var(--day-t) * 100%), #8d887e);
+  --scr-lo:color-mix(in oklab, #a39d90 calc(var(--day-t) * 100%), #3b3832);
+  --scr-slot:color-mix(in srgb, rgba(0,0,0,.42) calc(var(--day-t) * 100%), rgba(0,0,0,.75));
+  background:
+    linear-gradient(135deg, transparent 42%, var(--scr-slot) 42% 58%, transparent 58%),
+    radial-gradient(circle at 35% 30%, var(--scr-hi), var(--scr-lo) 78%);
+  box-shadow:0 1px 1px rgba(0,0,0,.35), inset 0 0 0 1px rgba(0,0,0,.25);}
+.scr.tl{left:6px;top:6px;} .scr.tr{right:6px;top:6px;}
+.scr.bl{left:6px;bottom:6px;} .scr.br{right:6px;bottom:6px;}
+.wdface .scr{width:13px;height:13px;}
+.wdface .scr.tl,.wdface .scr.bl{left:7px;} .wdface .scr.tr,.wdface .scr.br{right:7px;}
+.wdface .scr.tl,.wdface .scr.tr{top:7px;} .wdface .scr.bl,.wdface .scr.br{bottom:7px;}
+
+/* the status display: a monitor in a heavy moulded bezel */
+.walldisp .wdface{height:352px;padding:20px 22px 16px;border-radius:10px;--amb-shade:.6;
+  --wd-hi:color-mix(in srgb, rgba(255,255,255,.5) calc(var(--day-t) * 100%), rgba(255,255,255,.13));
+  box-shadow:
+    0 20px 32px -8px color-mix(in srgb, rgba(40,32,22,.32) calc(var(--day-t) * 100%), rgba(0,0,0,.65)),
+    inset 0 1.5px 0 var(--wd-hi),
+    inset 0 -3px 0 rgba(0,0,0,.38),
+    inset 0 0 0 1px rgba(0,0,0,.45),
+    inset 0 0 0 6px color-mix(in srgb, rgba(255,255,255,.07) calc(var(--day-t) * 100%), rgba(255,255,255,.025));}
+/* the glass: deep in the bezel, a sheen across it, the faint lines of the panel behind */
+.walldisp .wdscreen{position:relative;border-radius:5px;
+  box-shadow:inset 0 3px 12px rgba(0,0,0,.9), inset 0 0 0 2px rgba(0,0,0,.7), 0 1px 0 var(--wd-hi);}
+.walldisp .wdscreen::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:
+    linear-gradient(115deg, rgba(255,255,255,.07) 0 33%, rgba(255,255,255,.015) 33.2% 60%, transparent 60.2%),
+    repeating-linear-gradient(180deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px);}
+.walldisp .vital .vv{text-shadow:0 0 12px color-mix(in srgb, currentColor 45%, transparent);}
+/* its controls on a brushed-metal strip set into the bezel */
+.walldisp .wdstrip{padding:7px 14px;border-radius:5px;--amb-shade:.98;
+  background:repeating-linear-gradient(90deg, rgba(255,255,255,.04) 0 1px, rgba(0,0,0,.03) 1px 2px, transparent 2px 4px), var(--amb-lit);
+  box-shadow:inset 0 1px 0 var(--wd-hi), inset 0 -1px 0 rgba(0,0,0,.3), 0 0 0 1px rgba(0,0,0,.4);}
+.walldisp .wdname{display:flex;align-items:center;gap:10px;
+  text-shadow:0 1px 0 color-mix(in srgb, rgba(255,255,255,.6) calc(var(--day-t) * 100%), rgba(255,255,255,.06));}
+.wdled{width:10px;height:10px;border-radius:50%;flex:none;background:var(--ok);
+  box-shadow:0 0 7px color-mix(in srgb, var(--ok) 70%, transparent), inset 0 -2px 2px rgba(0,0,0,.25);}
+
+/* the client and the registry: brushed steel plates, screwed to the wall, a window in each */
+.outcol .wallplate .dmfront.wpfront{padding:20px 24px 18px;border-radius:7px;--amb-shade:1.02;
+  --wp-hi:color-mix(in srgb, rgba(255,255,255,.7) calc(var(--day-t) * 100%), rgba(255,255,255,.14));
+  background:repeating-linear-gradient(90deg,
+      color-mix(in srgb, rgba(255,255,255,.18) calc(var(--day-t) * 100%), rgba(255,255,255,.03)) 0 1px,
+      color-mix(in srgb, rgba(0,0,0,.035) calc(var(--day-t) * 100%), rgba(0,0,0,.08)) 1px 2px, transparent 2px 4px),
+    var(--amb-lit);
+  box-shadow:
+    0 16px 26px -8px color-mix(in srgb, rgba(40,32,22,.3) calc(var(--day-t) * 100%), rgba(0,0,0,.6)),
+    inset 0 1.5px 0 var(--wp-hi), inset 1px 0 0 var(--wp-hi),
+    inset 0 -2.5px 0 rgba(0,0,0,.28), inset -1px 0 0 rgba(0,0,0,.22), inset 0 0 0 1px rgba(0,0,0,.3);}
+/* the lettering is engraved */
+.outcol .wpfront .rknm,.outcol .wpfront .rkhead .dmlab{text-shadow:0 1px 0 var(--wp-hi);}
+.outcol .wallplate .wpfront .dmbody{border-radius:5px;position:relative;
+  box-shadow:inset 0 3px 9px color-mix(in srgb, rgba(30,26,20,.28) calc(var(--day-t) * 100%), rgba(0,0,0,.75)),
+    inset 0 0 0 1px rgba(0,0,0,.4), 0 1px 0 var(--wp-hi);}
+.outcol .wallplate .wpfront .dmbody::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(115deg, rgba(255,255,255,.08) 0 30%, transparent 30.2%);}

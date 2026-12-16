@@ -1003,6 +1003,9 @@ function spareRackHtml(): string {
 // outside the cluster: the client, and the container registry
 // ==========================================================================
 
+/** Four screws holding a plate or a bezel to the wall, one in each corner. */
+const SCREWS = `<i class="scr tl" aria-hidden="true"></i><i class="scr tr" aria-hidden="true"></i><i class="scr bl" aria-hidden="true"></i><i class="scr br" aria-hidden="true"></i>`;
+
 function outsideHtml(): string {
 	const target = sim.ingressNode();
 	const np = nodePort();
@@ -1014,10 +1017,11 @@ function outsideHtml(): string {
 		)
 		.join("");
 	const pulling = pullingPods().length;
+	const screws = SCREWS;
 	return `
 	<div class="outcol">
 		<div class="wallplate" data-box="registry">
-			<div class="dmfront wpfront ${selComp === "registry" ? "sel" : ""}" data-comp="registry">
+			<div class="dmfront wpfront ${selComp === "registry" ? "sel" : ""}" data-comp="registry">${screws}
 				<div class="rkhead"><span class="rknm">container registry</span><span class="dmlab">outside the cluster</span></div>
 				<div class="dmbody">
 					<span class="wprow"><i class="pt hba" id="reg-p"></i><span class="dmlab">images containerd pulls</span></span>
@@ -1027,7 +1031,7 @@ function outsideHtml(): string {
 			</div>
 		</div>
 		<div class="wallplate" data-box="client">
-			<div class="dmfront wpfront ${selComp === "client" ? "sel" : ""}" data-comp="client">
+			<div class="dmfront wpfront ${selComp === "client" ? "sel" : ""}" data-comp="client">${screws}
 				<div class="rkhead"><span class="rknm">client</span><span class="dmlab">outside the cluster</span></div>
 				<div class="dmbody">
 					<span class="wprow"><i class="pt wan" id="client-p"></i><span class="disp">${target && np ? `GET http://${esc(target)}:${np}/` : `<span class="dim">no NodePort to call</span>`}</span></span>
@@ -1097,13 +1101,13 @@ function wallDisplayHtml(): string {
 
 	const sw = (on: boolean, act: string, a: string, b: string, label: string, aria: string, warnOff = false) =>
 		`<div class="sbsw">${rocker(on, act, a, b, aria)}<span class="lbl">${label} · <b class="${!on && warnOff ? "off" : ""}">${on ? a : b}</b></span></div>`;
-	return `
+	return `${SCREWS}
 	<div class="wdscreen">
 		<div class="vitals">${vitals}</div>
 		${pend}
 	</div>
 	<div class="wdstrip">
-		<span class="wdname">this room</span>
+		<span class="wdname"><i class="wdled" aria-hidden="true"></i>this room</span>
 		${sw(pulsesEnabled, "pulses", "shown", "hidden", "requests", "draw requests riding the cables")}
 		${sw(!sim.frozen, "freeze", "run", "stop", "cluster clock", "simulation clock: stop pauses the whole cluster", true)}
 	</div>`;
