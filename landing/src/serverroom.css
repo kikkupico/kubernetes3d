@@ -1618,3 +1618,59 @@ body[data-theme="day"] .rack .tor.bridge .uplinkport,body[data-theme="day"] .rac
     inset 0 -2px 3px rgba(0,0,0,.28), inset 0 1px 1px rgba(255,255,255,.25);}
 .rkstack .srv.appl.idle .lamps .pwr.amb-led{--lamp-off:color-mix(in oklab, #c9b48a calc(var(--day-t) * 100%), #3a3222);}
 .rkstack .srv.off .lamps .pwr.amb-led{box-shadow:inset 0 0 0 1px color-mix(in srgb, rgba(0,0,0,.22) calc(var(--day-t) * 100%), #3f3c37);}
+
+/* ==========================================================================
+   the status monitor: a flat panel on a wall mount. Thin black bezel, a chin
+   with its power lamp, flat glass with the reflection band; no switches on it
+   ========================================================================== */
+.walldisp .wdface{height:306px;padding:10px 10px 0;gap:0;border-radius:6px;
+  background:linear-gradient(180deg,#2b2926,#161513);
+  box-shadow:
+    0 22px 34px -12px color-mix(in srgb, rgba(40,32,22,.34) calc(var(--day-t) * 100%), rgba(0,0,0,.7)),
+    inset 0 1px 0 rgba(255,255,255,.16), inset 0 0 0 1px rgba(0,0,0,.65);}
+.walldisp .wdscreen{border-radius:2px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.85), inset 0 0 18px rgba(0,0,0,.35);}
+.walldisp .wdscreen::after{background:var(--glass-sheen);}
+.wdchin{flex:none;height:26px;display:flex;align-items:center;justify-content:flex-end;padding:0 16px;}
+.wdchin .wdled{width:7px;height:7px;}
+
+/* the room's control panel: a brushed plate screwed to the wall, two rocker switches */
+.wcface{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform;box-sizing:border-box;
+  width:300px;display:flex;flex-direction:column;align-items:flex-start;gap:14px;padding:22px 26px 24px;border-radius:6px;
+  --amb-shade:1.02;
+  --wp-hi:color-mix(in srgb, rgba(255,255,255,.7) calc(var(--day-t) * 100%), rgba(255,255,255,.14));
+  background:repeating-linear-gradient(90deg,
+      color-mix(in srgb, rgba(255,255,255,.18) calc(var(--day-t) * 100%), rgba(255,255,255,.03)) 0 1px,
+      color-mix(in srgb, rgba(0,0,0,.035) calc(var(--day-t) * 100%), rgba(0,0,0,.08)) 1px 2px, transparent 2px 4px),
+    var(--amb-lit);
+  box-shadow:
+    0 16px 26px -8px color-mix(in srgb, rgba(40,32,22,.3) calc(var(--day-t) * 100%), rgba(0,0,0,.6)),
+    inset 0 1.5px 0 var(--wp-hi), inset 0 -2.5px 0 rgba(0,0,0,.28), inset 0 0 0 1px rgba(0,0,0,.3);}
+.iso-stage.repaint .wcface{will-change:auto;}
+.wcface .wdname{margin:0;font-size:15px;text-shadow:0 1px 0 var(--wp-hi);}
+.wcface .sbsw{gap:14px;}
+.wcface .sbsw > :first-child{zoom:1.2;}
+.wcface .sbsw .lbl{display:flex;flex-direction:column;line-height:1.2;font-size:15px;color:var(--ink-mute);
+  text-transform:uppercase;letter-spacing:.1em;text-shadow:0 1px 0 var(--wp-hi);}
+.wcface .sbsw .lbl b{font-size:19px;letter-spacing:.02em;text-transform:none;}
+
+/* ==========================================================================
+   the client and the registry are not in this room: they float as halos at
+   the wall where their cables come in. No frame, no screws, a lit edge
+   ========================================================================== */
+.outcol .wallplate .dmfront.wpfront{padding:18px 22px 16px;border-radius:16px;
+  --halo:color-mix(in oklab, #486985 calc(var(--day-t) * 100%), #9cc0de);
+  background:color-mix(in srgb, rgba(246,249,252,.5) calc(var(--day-t) * 100%), rgba(22,30,38,.5));
+  box-shadow:
+    0 0 0 1.5px color-mix(in srgb, var(--halo) 55%, transparent),
+    0 0 6.2px color-mix(in srgb, var(--halo) 60%, transparent),
+    0 0 26px color-mix(in srgb, var(--halo) 28%, transparent),
+    inset 0 0 28px color-mix(in srgb, var(--halo) 16%, transparent),
+    0 46px 40px -30px color-mix(in srgb, rgba(40,32,22,.25) calc(var(--day-t) * 100%), rgba(0,0,0,.55));}
+.outcol .wpfront .rknm{text-shadow:0 0 6.2px color-mix(in srgb, var(--halo) 55%, transparent);}
+.outcol .wpfront .rkhead .dmlab{text-shadow:none;color:color-mix(in srgb, var(--halo) 80%, var(--ink-mute));}
+.outcol .wallplate .wpfront .dmbody{background:transparent;border-radius:10px;
+  box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--halo) 30%, transparent);}
+.outcol .wallplate .wpfront .dmbody::after{content:none;}
+.outcol .wpfront .disp{background:color-mix(in srgb, var(--halo) 14%, transparent);color:var(--ink);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--halo) 35%, transparent);}
+.outcol .wpfront .disp .dim{color:var(--ink-mute);}

@@ -225,6 +225,8 @@ function setTheme(next: ThemeMode, persist = true, animate = true): void {
 const boxes = new Map<string, Box>();
 let room: RoomGeom | null = null;
 let camera: Camera | null = null;
+/** The room's control panel beside the monitor: looking at the status takes it in too. */
+let ctlPanel: { face: Face; w: number; h: number } | null = null;
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -1017,11 +1019,10 @@ function outsideHtml(): string {
 		)
 		.join("");
 	const pulling = pullingPods().length;
-	const screws = SCREWS;
 	return `
 	<div class="outcol">
 		<div class="wallplate" data-box="registry">
-			<div class="dmfront wpfront ${selComp === "registry" ? "sel" : ""}" data-comp="registry">${screws}
+			<div class="dmfront wpfront ${selComp === "registry" ? "sel" : ""}" data-comp="registry">
 				<div class="rkhead"><span class="rknm">container registry</span><span class="dmlab">outside the cluster</span></div>
 				<div class="dmbody">
 					<span class="wprow"><i class="pt hba" id="reg-p"></i><span class="dmlab">images containerd pulls</span></span>
@@ -1031,7 +1032,7 @@ function outsideHtml(): string {
 			</div>
 		</div>
 		<div class="wallplate" data-box="client">
-			<div class="dmfront wpfront ${selComp === "client" ? "sel" : ""}" data-comp="client">${screws}
+			<div class="dmfront wpfront ${selComp === "client" ? "sel" : ""}" data-comp="client">
 				<div class="rkhead"><span class="rknm">client</span><span class="dmlab">outside the cluster</span></div>
 				<div class="dmbody">
 					<span class="wprow"><i class="pt wan" id="client-p"></i><span class="disp">${target && np ? `GET http://${esc(target)}:${np}/` : `<span class="dim">no NodePort to call</span>`}</span></span>
@@ -1099,18 +1100,22 @@ function wallDisplayHtml(): string {
 			? `<div class="bootreq quiet"><span class="bqlab">Pending</span><span class="bqnote">no Pending pods · ${schedulable}/${total} nodes schedulable</span></div>`
 			: `<div class="bootreq"><span class="bqlab">Pending · ${pending.length}</span>${chips}${pending.length > 3 ? `<span class="bq more">+${pending.length - 3}</span>` : ""}<span class="bqnote">${why}</span></div>`;
 
-	const sw = (on: boolean, act: string, a: string, b: string, label: string, aria: string, warnOff = false) =>
-		`<div class="sbsw">${rocker(on, act, a, b, aria)}<span class="lbl">${label} · <b class="${!on && warnOff ? "off" : ""}">${on ? a : b}</b></span></div>`;
-	return `${SCREWS}
+	return `
 	<div class="wdscreen">
 		<div class="vitals">${vitals}</div>
 		${pend}
 	</div>
-	<div class="wdstrip">
-		<span class="wdname"><i class="wdled amb-led" style="--amb-led-color:var(--ok)" aria-hidden="true"></i>this room</span>
+	<div class="wdchin"><i class="wdled amb-led" style="--amb-led-color:var(--ok)" aria-hidden="true"></i></div>`;
+}
+
+/** The room's own switches, on a control panel on the wall beside the monitor: they belong to the room, not to the cluster. */
+function wallControlsHtml(): string {
+	const sw = (on: boolean, act: string, a: string, b: string, label: string, aria: string, warnOff = false) =>
+		`<div class="sbsw">${rocker(on, act, a, b, aria)}<span class="lbl">${label}<b class="${!on && warnOff ? "off" : ""}">${on ? a : b}</b></span></div>`;
+	return `${SCREWS}
+		<span class="wdname">this room</span>
 		${sw(pulsesEnabled, "pulses", "shown", "hidden", "requests", "draw requests riding the cables")}
-		${sw(!sim.frozen, "freeze", "run", "stop", "cluster clock", "simulation clock: stop pauses the whole cluster", true)}
-	</div>`;
+		${sw(!sim.frozen, "freeze", "run", "stop", "cluster clock", "simulation clock: stop pauses the whole cluster", true)}`;
 }
 
 /**
@@ -2225,6 +2230,12 @@ function layoutRoom(): void {
 	const xBack = Math.max(x - GAP, CORNER + 400);
 	const dispX = Math.max(CORNER + 60, xBack - 24 - dispW);
 	const dispY = rackH + 30 + dispH;
+	// the room's control panel hangs beside it, level with its middle
+	const ctlEl = document.getElementById("wallCtlFace");
+	const ctlW = ctlEl?.offsetWidth ?? 0;
+	const ctlH = ctlEl?.offsetHeight ?? 0;
+	const ctlX = Math.max(CORNER + 40, dispX - 56 - ctlW);
+	const ctlY = dispY - (dispH - ctlH) / 2;
 	const g: RoomGeom = {
 		zb,
 		tray,
@@ -2232,7 +2243,7 @@ function layoutRoom(): void {
 		// the back wall runs at least as far as the display that hangs on it
 		xEnd: Math.max(xBack, dispX + dispW + 24),
 		wallTop: Math.max(tray + WALL_H_OVER, plateTop + 30, dispY + 40),
-		dispX0: dispX - 30,
+		dispX0: Math.min(dispX, ctlX) - 30,
 		dispX1: dispX + dispW + 30,
 		fit: { x0: 0, y0: 0, x1: 0, y1: 0 },
 		sceneW: 0,
@@ -2244,6 +2255,8 @@ function layoutRoom(): void {
 	const fp = floorPlan(g);
 	const dispFace: Face | null = dispEl ? { o: v3(dispX, dispY, fp.wallZ), u: v3(1, 0, 0), v: v3(0, -1, 0) } : null;
 	const dispCorners = dispFace ? [onFace(dispFace, 0, 0), onFace(dispFace, dispW, 0), onFace(dispFace, 0, dispH), onFace(dispFace, dispW, dispH)] : [];
+	const ctlFace: Face | null = ctlEl ? { o: v3(ctlX, ctlY, fp.wallZ), u: v3(1, 0, 0), v: v3(0, -1, 0) } : null;
+	const ctlCorners = ctlFace ? [onFace(ctlFace, 0, 0), onFace(ctlFace, ctlW, 0), onFace(ctlFace, 0, ctlH), onFace(ctlFace, ctlW, ctlH)] : [];
 	const plateCorners = plates.flatMap((pl, k) => [onFace(plateFaces[k], 0, 0), onFace(plateFaces[k], pl.w, 0), onFace(plateFaces[k], 0, pl.h), onFace(plateFaces[k], pl.w, pl.h)]);
 	const trayPts = [v3(RAIL_OUT, g.tray + 8, g.zStart), v3(RAIL_OUT, g.tray, g.zb), v3(g.xEnd + 20, g.tray, g.zb - RAIL_OUT)];
 	setOrigin(0, 0);
@@ -2312,6 +2325,8 @@ function layoutRoom(): void {
 		};
 		boxes.set(p.key, box);
 	}
+	ctlPanel = ctlEl && ctlFace ? { face: ctlFace, w: ctlW, h: ctlH } : null;
+	if (ctlEl && ctlFace) ctlEl.style.transform = faceMatrix(ctlFace);
 	if (dispEl && dispFace) {
 		dispEl.style.transform = faceMatrix(dispFace);
 		boxes.set("status", {
@@ -2323,7 +2338,8 @@ function layoutRoom(): void {
 			d: 0,
 			at: dispX,
 			face: dispFace,
-			rect: rectOf(dispCorners.map(P)),
+			// looking at the status takes in the room's switches beside it
+			rect: rectOf([...dispCorners, ...ctlCorners].map(P)),
 			mgrU: 0,
 		});
 	}
@@ -2786,8 +2802,9 @@ function scrollToRack(key: string): void {
  */
 function focusRack(key: string, animate: boolean): void {
 	const keys = key === "out" ? ["client", "registry"] : [key];
-	const fronts = keys.map((k) => boxes.get(k)).filter((b): b is Box => !!b);
+	const fronts: Array<{ face: Face; w: number; h: number }> = keys.map((k) => boxes.get(k)).filter((b): b is Box => !!b);
 	if (!camera || fronts.length === 0) return;
+	if (key === "status" && ctlPanel) fronts.push(ctlPanel);
 	const pts = fronts.flatMap((b) => [onFace(b.face, 0, 0), onFace(b.face, b.w, 0), onFace(b.face, 0, b.h), onFace(b.face, b.w, b.h)].map(P));
 	const r = rectOf(pts);
 	const { w: vw, h: vh } = camera.area();
@@ -2879,6 +2896,7 @@ function render(): void {
 	noteChanges();
 	setHtml($("wall"), boardHtml());
 	setHtml($("wallDispFace"), wallDisplayHtml());
+	setHtml($("wallCtlFace"), wallControlsHtml());
 	setHtml($("roomChip"), roomChipHtml());
 	const roomChanged = patchRoom([
 		outsideHtml(),
