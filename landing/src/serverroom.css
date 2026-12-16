@@ -272,7 +272,8 @@ body[data-theme="day"] .wallboard{
 .rowcab .lead.ext{stroke:#d6d1c7;stroke-width:2.4;opacity:.75;}
 .rowcab .lead.svc{stroke:#9fd3ad;stroke-width:1.6;opacity:.85;}
 .rowcab .lead.etcd{stroke:var(--steel);stroke-width:2;opacity:.85;}
-.rowpulse .pulsedot{filter:drop-shadow(0 0 4px rgba(255,255,255,.7));}
+/* a halo stroke, not a filter: filters on moving dots repaint slowly on phones */
+.rowpulse .pulsedot{filter:none;stroke:rgba(255,255,255,.55);stroke-width:2.5;paint-order:stroke;}
 /* the crash cart is parked: only the leads that machine depends on stay lit */
 .rowcab.focus .lead{opacity:.13;}
 .rowcab.focus .lead.lit{opacity:1;}
@@ -1207,7 +1208,7 @@ body[data-theme="day"] .rowcab .lead.svc{stroke:#3c9457;}
 body[data-theme="day"] .rowcab .lead.watch{stroke:#d65315;}
 body[data-theme="day"] .rowcab .lead.pull,
 body[data-theme="day"] .rowcab .lead.etcd{stroke:#3d6282;}
-body[data-theme="day"] .rowpulse .pulsedot{filter:drop-shadow(0 0 3px rgba(0,0,0,.55));}
+body[data-theme="day"] .rowpulse .pulsedot{filter:none;stroke:rgba(0,0,0,.45);}
 
 /* modals & mobile bar in daylight */
 body[data-theme="day"] .startopt{background:rgba(255,255,255,.55);border-color:rgba(0,0,0,.14);}

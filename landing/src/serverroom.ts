@@ -90,6 +90,8 @@ let view: "room" | "board" = "room";
 /** The rack nearest the middle of the scroll view, lit in the jump strip. */
 let jumpActive = "";
 let lastJumpHtml = "";
+let lastFloor = "";
+let lastCables = "";
 /** The pod the inspector's terminal is attached to; a different pod gets a fresh session. */
 let termPod: string | null = null;
 let renderQueued = false;
@@ -1598,9 +1600,6 @@ function layoutRoom(): void {
 function drawFloor(g: RoomGeom, feet: V3[][]): void {
 	const svg = document.getElementById("isoFloor") as unknown as SVGSVGElement | null;
 	if (!svg) return;
-	svg.setAttribute("width", String(g.sceneW));
-	svg.setAttribute("height", String(g.sceneH));
-	svg.setAttribute("viewBox", `0 0 ${g.sceneW} ${g.sceneH}`);
 	const fp = floorPlan(g);
 	const f = (n: number) => n.toFixed(1);
 	const poly = (pts: V3[]) => pts.map(P).map((p) => `${f(p.x)},${f(p.y)}`).join(" ");
@@ -1644,7 +1643,7 @@ function drawFloor(g: RoomGeom, feet: V3[][]): void {
 		})
 		.join("");
 
-	svg.innerHTML = `
+	const html = `
 		<defs>
 			<clipPath id="isoFloorClip"><polygon points="${poly(L)}"/></clipPath>
 			<linearGradient id="isoWallFade" x1="0" y1="1" x2="0" y2="0">
@@ -1661,6 +1660,15 @@ function drawFloor(g: RoomGeom, feet: V3[][]): void {
 		<polygon class="iso-cluster-zone" points="${poly(cl)}"/>
 		${label("cluster", "accent", 26, zc + 26)}
 		${label("outside the cluster", "mute", 26, zc - 54)}`;
+	// the floor is big and blurred: repainting it is the most expensive thing
+	// on the page, so it is only touched when the room itself changes shape
+	const key = `${g.sceneW}x${g.sceneH}|${html}`;
+	if (key === lastFloor) return;
+	lastFloor = key;
+	svg.setAttribute("width", String(g.sceneW));
+	svg.setAttribute("height", String(g.sceneH));
+	svg.setAttribute("viewBox", `0 0 ${g.sceneW} ${g.sceneH}`);
+	svg.innerHTML = html;
 }
 
 /** Where a cable plugs in: which cabinet, and where on its front. */
@@ -1722,7 +1730,6 @@ function trayHtml(g: RoomGeom): string {
 }
 
 function drawCables(): void {
-	pathByKey.clear();
 	const svg = document.getElementById("rowcab") as unknown as SVGSVGElement | null;
 	const g = room;
 	if (!svg || !g) return;
@@ -1748,18 +1755,25 @@ function drawCables(): void {
 		const lit = selPod ? litFor(l.key) : false;
 		frag.push(`<path class="lead ${l.kind} ${lit ? "lit" : ""}" data-lead="${l.key}" d="${d}"/>`);
 	}
-	svg.innerHTML = frag.join("");
 	svg.classList.toggle("focus", selPod !== null);
+	const html = frag.join("");
+	const key = `${g.sceneW}x${g.sceneH}|${html}`;
+	if (key === lastCables) return;
+	lastCables = key;
+	svg.innerHTML = html;
+	pathByKey.clear();
 	svg.querySelectorAll<SVGPathElement>("path[data-lead]").forEach((el) => {
 		pathByKey.set(el.getAttribute("data-lead")!, el);
 	});
 }
 
 /** Lay the room out, keep it framed if the person has not moved the camera, and cable it. */
-function relayout(): void {
-	const before = room ? `${room.sceneW}x${room.sceneH}` : "";
-	layoutRoom();
-	if (camera && room && camera.auto && `${room.sceneW}x${room.sceneH}` !== before) autoFrame(false);
+function relayout(measure = true): void {
+	if (measure || !room) {
+		const before = room ? `${room.sceneW}x${room.sceneH}` : "";
+		layoutRoom();
+		if (camera && room && camera.auto && `${room.sceneW}x${room.sceneH}` !== before) autoFrame(false);
+	}
 	drawCables();
 }
 
@@ -2028,14 +2042,15 @@ function setView(next: "room" | "board"): void {
 
 function render(): void {
 	noteBuilt();
-	$("wall").innerHTML = boardHtml();
-	$("statusbar").innerHTML = statusBarHtml();
-	$("dcrow").innerHTML =
-		outsideHtml() +
-		controlPlaneHtml() +
-		clusterNetworkHtml() +
-		nodeNames().map((n) => nodeRackHtml(n)).join("") +
-		spareRackHtml();
+	setHtml($("wall"), boardHtml());
+	setHtml($("statusbar"), statusBarHtml());
+	const roomChanged = patchRoom([
+		outsideHtml(),
+		controlPlaneHtml(),
+		clusterNetworkHtml(),
+		...nodeNames().map((n) => nodeRackHtml(n)),
+		spareRackHtml(),
+	]);
 	$("dcrow").classList.toggle("frozen", sim.frozen);
 	const jh = jumpHtml();
 	if (jh !== lastJumpHtml) {
@@ -2047,7 +2062,46 @@ function render(): void {
 		syncTerminal();
 	}
 	syncModals();
-	requestAnimationFrame(relayout);
+	requestAnimationFrame(() => relayout(roomChanged));
+}
+
+/** Replace an element's markup only if it is different: an equal rewrite still repaints. */
+const htmlOf = new WeakMap<Element, string>();
+function setHtml(el: HTMLElement, html: string): void {
+	if (htmlOf.get(el) === html) return;
+	htmlOf.set(el, html);
+	el.innerHTML = html;
+}
+
+/**
+ * Put each cabinet in the room, replacing only those whose markup changed.
+ * Most renders change one readout in one cabinet, or nothing; rebuilding all
+ * of them every time is what made the room slow on phones. True if any changed.
+ */
+let roomChunks: string[] = [];
+function patchRoom(next: string[]): boolean {
+	const host = $("dcrow");
+	const chunks = next.filter((c) => c.trim() !== "");
+	if (chunks.length !== roomChunks.length || host.children.length !== roomChunks.length) {
+		host.innerHTML = chunks.join("");
+		roomChunks = chunks;
+		return true;
+	}
+	let changed = false;
+	for (let i = 0; i < chunks.length; i++) {
+		if (chunks[i] === roomChunks[i]) continue;
+		const t = document.createElement("template");
+		t.innerHTML = chunks[i];
+		if (t.content.childElementCount !== 1) {
+			host.innerHTML = chunks.join("");
+			roomChunks = chunks;
+			return true;
+		}
+		host.children[i].replaceWith(t.content.firstElementChild!);
+		changed = true;
+	}
+	roomChunks = chunks;
+	return changed;
 }
 
 function syncModals(): void {
@@ -2312,7 +2366,7 @@ function initRoom(simulator: Sim): void {
 	initIsoCamera();
 	setView(view);
 	if (document.fonts)
-		void document.fonts.ready.then(() => requestAnimationFrame(relayout));
+		void document.fonts.ready.then(() => requestAnimationFrame(() => relayout()));
 	// pods coming up tick their own progress; keep the room moving while they do
 	window.setInterval(() => {
 		if ([...sim.pods.values()].some((p) => sim.podUiState(p) !== "ready")) scheduleRender();
