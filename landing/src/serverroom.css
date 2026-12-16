@@ -1336,3 +1336,31 @@ body[data-theme="day"] .jb.on{border-color:rgba(0,0,0,.14);}
 /* a pod's reading may take two lines in a 60px face */
 .srv.pod .srvface .disp{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;
   -webkit-line-clamp:2;overflow:hidden;}
+
+/* ---------- the wall display and the plates: read from across the room ---------- */
+/* they hang on the walls above the cabinets, where there is height to spare,
+   so they are sized to be read from the whole-room view */
+.wdface{width:1080px;height:440px;gap:14px;padding:16px;}
+.wdscreen{gap:14px;padding:20px 24px 16px;}
+.vitals{gap:12px 22px;}
+.vital .vv{font-size:56px;}
+.vital .vv small{font-size:32px;}
+.vital .vl{font-size:25px;}
+.bootreq{max-height:96px;padding-top:12px;gap:6px 18px;}
+.bqlab,.bq,.bqnote{font-size:24px;}
+.bq i{width:14px;height:14px;}
+.wdstrip{gap:36px;}
+.wdname{font-size:23px;}
+.sbsw{gap:14px;}
+.sbsw .lbl{font-size:25px;}
+.wdstrip .sbsw > :first-child{zoom:1.5;}
+
+.dmfront.wpfront{width:390px;padding:14px 16px 12px;gap:10px;}
+.wpfront .rknm{font-size:28px;}
+.wpfront .dmlab{font-size:15px;}
+.wpfront .dmbody{gap:8px;padding:12px 14px;}
+.wpfront .exports{gap:5px;}
+.wpfront .exrow{font-size:18px;gap:10px;}
+.wpfront .disp{font-size:18px;padding:2px 8px;}
+.wpfront .exrow .exsz.disp{font-size:15px;}
+.wpfront .pt{zoom:1.5;}
