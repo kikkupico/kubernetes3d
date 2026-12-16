@@ -3311,6 +3311,16 @@ function initRoom(simulator: Sim): void {
 			render();
 			const opened = selPod ? podSelector(selPod) : selComp ? `[data-comp="${CSS.escape(selComp)}"]` : null;
 			if (opened) requestAnimationFrame(() => requestAnimationFrame(() => frameSel(opened)));
+			return;
+		}
+		// a click on nothing in the room (floor, wall, a cabinet's frame) puts the inspector away
+		// and steps back to the whole room; a drag never gets here, the camera eats its click
+		if (inspecting() && target.closest("#isoViewport") && !target.closest("#cartModal, .iso-hud, .roomchip")) {
+			selPod = null;
+			selComp = null;
+			depHover = null;
+			render();
+			fitRoom(true);
 		}
 	});
 	// the inspector sits inside the room's viewport: its scrolling is its own, not the camera's

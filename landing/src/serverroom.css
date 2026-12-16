@@ -1674,3 +1674,4 @@ body[data-theme="day"] .rack .tor.bridge .uplinkport,body[data-theme="day"] .rac
 .outcol .wpfront .disp{background:color-mix(in srgb, var(--halo) 14%, transparent);color:var(--ink);
   box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--halo) 35%, transparent);}
 .outcol .wpfront .disp .dim{color:var(--ink-mute);}
+.walldisp .wdface,.wcface{cursor:pointer;}
