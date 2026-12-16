@@ -410,6 +410,60 @@ function slotOf(podName: string): { node: string; slot: number } | null {
 // the parts every rack is built from
 // ==========================================================================
 
+/** Share of a face the big name takes; the rest is small print and controls. */
+const BIG_SHARE = 0.42;
+/** One rack unit's height on screen, and the biggest a name is printed. */
+const U_H = 60;
+const BIG_MAX = 40;
+
+/**
+ * A face's big name: the left part of every unit and pod. `name` is the word,
+ * optionally followed by markup for what kind of thing it is (a .dim span or a
+ * pill), which is set small under it. The word is sized to fill its column:
+ * by its longest line across, by the unit's height down. Long hyphenated or
+ * two-word names break onto two lines.
+ */
+function bigNameHtml(name: string, height: number): string {
+	const cut = name.indexOf("<");
+	const word = (cut < 0 ? name : name.slice(0, cut)).trim();
+	const kind = cut < 0 ? "" : name.slice(cut).trim();
+	// where the word may break: after a hyphen, or at a space
+	const pieces = word.split(/(?<=-)|(?= )/).map((p) => p.trim()).filter(Boolean);
+	const room = height - 10 - (kind ? 16 : 0);
+	// a monospace glyph is ~0.6em wide; a face is ~340px across
+	const across = (n: number) => ((BIG_SHARE - 0.04) * 340) / (n * 0.6);
+	let best = { lines: [word], px: 0 };
+	// a short name stays whole; only a long one may break
+	const most = word.length > 10 ? Math.min(3, pieces.length) : 1;
+	for (let count = 1; count <= most; count++) {
+		const lines = splitEvenly(pieces, count);
+		const longest = Math.max(...lines.map((l) => l.length));
+		const px = Math.min(BIG_MAX, room / (count * 1.05), across(longest));
+		if (px > best.px + 0.5) best = { lines, px };
+	}
+	const longest = Math.max(...best.lines.map((l) => l.length));
+	const byHeight = Math.min(BIG_MAX, room / (best.lines.length * 1.05));
+	const byWidth = ((BIG_SHARE * 100 - 4) / (longest * 0.6)).toFixed(2);
+	return `<div class="sbig"><b style="font-size:min(${byHeight.toFixed(1)}px, ${byWidth}cqi)">${best.lines.map(esc).join("<br>")}</b>${kind ? `<span class="skind">${kind}</span>` : ""}</div>`;
+}
+
+/** Join pieces into `count` lines of about equal length. */
+function splitEvenly(pieces: string[], count: number): string[] {
+	if (count <= 1) return [pieces.join(pieces.some((p) => p.endsWith("-")) ? "" : " ").replace(/- /g, "-")];
+	const total = pieces.join("").length;
+	const lines: string[] = [];
+	let cur = "";
+	for (const p of pieces) {
+		const glue = cur && !cur.endsWith("-") ? " " : "";
+		if (cur && lines.length < count - 1 && (cur + glue + p).length > total / count + 2) {
+			lines.push(cur);
+			cur = p;
+		} else cur += glue + p;
+	}
+	lines.push(cur);
+	return lines;
+}
+
 /** One rack-mounted component: the same bezel as a pod, with its own face. */
 function unitHtml(opts: {
 	cls: string;
@@ -432,8 +486,8 @@ function unitHtml(opts: {
 		<span class="ulab"></span>
 		<div class="srv appl ${opts.cls} ${opts.state} ${opts.comp && selComp === opts.comp ? "sel" : ""}" ${opts.comp ? `data-comp="${esc(opts.comp)}"` : ""} ${opts.title ? `title="${esc(opts.title)}"` : ""}>
 			<i class="ear l"></i>
+			${bigNameHtml(opts.name, U_H)}
 			<div class="srvface">
-				<span class="sname">${opts.name}</span>
 				${opts.sub ? `<span class="simg">${opts.sub}</span>` : ""}
 				${opts.readout ? `<span class="disp">${opts.readout}</span>` : ""}
 			</div>
@@ -462,8 +516,9 @@ function tallUnitHtml(
 		<span class="ulab"></span>
 		<div class="srv appl ${cls} ${state} ${comp && selComp === comp ? "sel" : ""}" ${comp ? `data-comp="${esc(comp)}"` : ""}>
 			<i class="ear l"></i>
+			${bigNameHtml(name, Math.min(height, 128))}
 			<div class="swface">
-				<div class="swtop"><span class="sname">${name}</span>${sub ? `<span class="simg">${sub}</span>` : ""}${readout ? `<span class="disp">${readout}</span>` : ""}</div>
+				${sub || readout ? `<div class="swtop">${sub ? `<span class="simg">${sub}</span>` : ""}${readout ? `<span class="disp">${readout}</span>` : ""}</div>` : ""}
 				${body}
 			</div>
 			${power}
@@ -562,10 +617,10 @@ function controlPlaneHtml(): string {
 			.join("") +
 		`<i class="stor" id="api-etcd" title="etcd"></i>`;
 	const apiserver = absent("apiserver")
-		? emptySlotHtml("kube-apiserver", "start kube-apiserver", "install|apiserver", sim.blockedBy("apiserver"), 96)
+		? emptySlotHtml("kube-apiserver", "start kube-apiserver", "install|apiserver", sim.blockedBy("apiserver"), 128)
 		: tallUnitHtml(
 				"cpc",
-				96,
+				128,
 				`kube-apiserver`,
 				`the only component that talks to etcd`,
 				`<div class="swports">${apiPorts}</div>`,
@@ -659,16 +714,18 @@ function controlPlaneHtml(): string {
 
 function podNetworkHtml(): string {
 	if (!up("cni")) {
-		return emptySlotHtml("pod network", "install a CNI plugin", "install|cni", sim.blockedBy("cni"), 150);
+		return emptySlotHtml("pod network", "install a CNI plugin", "install|cni", sim.blockedBy("cni"), 180);
 	}
 	const names = nodeNames();
 	const ports = names
 		.map((n, i) => `<i class="${sim.isPowered(n) ? "on" : ""}" id="pn-${i}" title="${esc(n)} · ${esc(podCidrOf(n))}"></i>`)
 		.join("");
-	const routes = names.map((n) => `${esc(podCidrOf(n))} <span class="dim">via</span> ${esc(nodeIpOf(n))} <span class="dim">${esc(n)}</span>`).join("<br>");
+	const routes = names
+		.map((n) => `<span title="via ${esc(nodeIpOf(n))}">${esc(podCidrOf(n))} <span class="dim">→</span> ${esc(n)}</span>`)
+		.join("<br>");
 	return tallUnitHtml(
 		"sw",
-		150,
+		180,
 		`pod network <span class="dim">CNI</span>`,
 		`every pod gets an IP from its node's podCIDR`,
 		`<div class="swports">${ports}</div><div class="lcd swroutes">${routes || `<span class="dim">no nodes</span>`}</div>`,
@@ -688,32 +745,30 @@ function serviceHtml(svcName: string, kind: "web" | "api"): string {
 	const vip = svc.spec?.clusterIP ?? "—";
 	const p = svc.spec?.ports?.[0];
 	const type = svc.spec?.type ?? "ClusterIP";
-	const W = 300;
-	const H = 44;
-	const vx = 92;
-	const vy = 18;
+	const W = 200;
+	const H = 54;
+	const vx = 8;
+	const vy = 30;
 	const jacks = eps
 		.slice(0, 6)
 		.map((ep, i) => {
-			const x = 122 + i * 32;
-			const jumper = ep.ready ? `<path class="jump ${kind}" d="M${vx + 6} ${vy} C ${vx + 26} ${vy}, ${x - 20} 16, ${x} 16"/>` : "";
-			return `${jumper}<circle class="epad ${ep.ready ? "on" : "down"}" id="vip-${esc(ep.podName)}" cx="${x}" cy="16" r="4.5"/>
-				<text class="eplab" x="${x}" y="34" text-anchor="middle">${esc(ep.podName ? (short(ep.podName).split("·")[1] ?? "") : "")}</text>`;
+			const x = 40 + i * 30;
+			const jumper = ep.ready ? `<path class="jump ${kind}" d="M${vx + 6} ${vy} C ${vx + 20} ${vy}, ${x - 16} 26, ${x} 26"/>` : "";
+			return `${jumper}<circle class="epad ${ep.ready ? "on" : "down"}" id="vip-${esc(ep.podName)}" cx="${x}" cy="26" r="4.5"/>
+				<text class="eplab" x="${x}" y="46" text-anchor="middle">${esc(ep.podName ? (short(ep.podName).split("·")[1] ?? "") : "")}</text>`;
 		})
 		.join("");
 	const portLine = `${esc(String(vip))}:${p?.port ?? "—"} → :${p?.targetPort ?? "—"}${p?.nodePort ? ` · nodePort ${p.nodePort}` : ""}`;
 	return tallUnitHtml(
 		`vip ${kind}`,
-		112,
+		136,
 		`${esc(svcName)} <span class="npill ${type === "NodePort" ? "" : "steel"}">${esc(type)}</span>`,
 		"",
 		`<div class="vrow">
 			<svg class="vsvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
-				<rect class="vipad" x="2" y="4" width="84" height="30" rx="2"/>
-				<text class="viplab" x="8" y="17">EndpointSlice</text>
-				<text class="viplab dim" x="8" y="29">${ready}/${eps.length} ready</text>
+				<text class="viplab" x="2" y="9">EndpointSlice <tspan class="dim">${ready}/${eps.length} ready</tspan></text>
 				<circle class="epad vip ${ready > 0 ? "on" : "down"}" cx="${vx}" cy="${vy}" r="4.5"/>
-				${jacks || `<text class="eplab" x="200" y="20" text-anchor="middle">no endpoints</text>`}
+				${jacks || `<text class="eplab" x="100" y="30" text-anchor="middle">no endpoints</text>`}
 			</svg>
 		</div>`,
 		portLine,
@@ -791,7 +846,7 @@ function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: bo
 			title="pod/${esc(podName)} · ${esc(status)} · click to inspect">
 			<i class="ear l"></i>
 			<div class="lamps"><i class="pwr"></i><i class="st"></i></div>
-			<span class="papp">${esc(pod.metadata?.labels?.app ?? podName.split("-")[0])}</span>
+			${bigNameHtml(pod.metadata?.labels?.app ?? podName.split("-")[0], U_H)}
 			<div class="srvface">
 				<span class="sname">${esc(podName)}</span>
 				<span class="disp"><span class="pst ${tone}">${esc(status)}</span> · ${podReadyCol(pod)} · ${esc(image)}${ip ? ` · ${esc(ip)}` : ""}${restarts > 0 ? ` · <span class="${tone === "fault" ? "rst crit" : "rst"}">↻${restarts}</span>` : ""}</span>
@@ -917,7 +972,7 @@ function spareRackHtml(): string {
 		zone: "",
 		ctl: `<div class="lcd" style="flex:1;"><span class="dim">${blocked ? esc(blocked) : "not in this cluster yet"}</span></div>`,
 		stack:
-			emptySlotHtml("kubelet · containerd", "kubeadm join", "join", blocked, 96) +
+			emptySlotHtml("kubelet · containerd", "kubeadm join", "join", blocked, 128) +
 			Array.from({ length: POD_SLOTS + 1 }, () => blankHtml()).join(""),
 		foot: ["~", "~"],
 		roofLabel: `${name} · not joined`,

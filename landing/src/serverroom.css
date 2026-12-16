@@ -330,9 +330,9 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 /* the row stretches every rack to the room's full height; the unit rows
    (not the tor switch, the pdu, or the disk shelf) absorb the difference,
    so a taller room reads as more headroom around the same hardware */
-.rack{width:388px;flex:none;position:relative;z-index:1;
+.rack{width:452px;flex:none;position:relative;z-index:1;
   display:flex;flex-direction:column;}
-.rack.cprack{width:404px;}
+.rack.cprack{width:468px;}
 .rack.cprack .rknm{color:var(--accent);}
 /* everything goes dim but the switch that brings it back */
 .rack.dark .rkctl,.rack.dark .rkbody,.rack.dark .rkfoot,.rack.dark .rknm{opacity:.55;}
@@ -365,8 +365,8 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 /* ---------- one U ---------- */
 /* every plain unit shares the room's extra headroom evenly; a unit with its
    own fixed size (the disk shelf) opts out with .tall and keeps its height */
-.ru{position:relative;display:flex;align-items:stretch;height:40px;
-  flex:1 1 0;min-height:40px;max-height:64px;}
+.ru{position:relative;display:flex;align-items:stretch;height:60px;
+  flex:1 1 0;min-height:60px;max-height:84px;}
 .ru.tall{flex:none;max-height:none;}
 .ulab{width:18px;flex:none;display:grid;place-items:center;font-family:var(--mono);
   font-size:10px;color:var(--ink-faint);}
@@ -541,7 +541,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
    pod CIDRs, the patch panel a Service really is, a name server, and the
    management switch that carries kubelet↔apiserver and nothing else.
    ========================================================================== */
-.rack.netrack{width:452px;}
+.rack.netrack{width:516px;}
 .rack.netrack .rknm{color:var(--ink);}
 .rack.nasrack{width:350px;}
 .rack.nasrack .rknm{color:var(--steel);}
@@ -591,11 +591,11 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 
 /* ---------- a Service, as the patch panel it has always been ---------- */
 .vrow{display:flex;align-items:center;padding:0 2px;min-width:0;}
-.vsvg{width:100%;height:46px;}
+.vsvg{width:100%;height:auto;max-width:220px;}
 .vsvg .vipad{fill:#211f1c;stroke:#3f3c37;stroke-width:1;}
-.vsvg .viplab{font-family:var(--mono);font-size:9.5px;fill:var(--ink-line);}
+.vsvg .viplab{font-family:var(--mono);font-size:10px;fill:var(--ink-line);}
 .vsvg .viplab.dim,.vsvg .dim{fill:var(--ink-mute);}
-.vsvg .eplab{font-family:var(--mono);font-size:8.5px;fill:var(--ink-dim);}
+.vsvg .eplab{font-family:var(--mono);font-size:9.5px;fill:var(--ink-dim);}
 .vsvg .epad{fill:#161412;stroke:#3f3c37;stroke-width:1;}
 .vsvg .epad.on{fill:var(--ok);stroke:none;}
 .vsvg .epad.down{fill:#161412;stroke:var(--ink-faint);}
@@ -758,9 +758,6 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
   .wallboard{min-height:auto;}
   .wbscreen{min-height:260px;}
 
-  .srv.appl .sname{white-space:normal;line-height:1.15;}
-  /* a unit with a switch has no room for what it is, only its name and state */
-  .srv.appl:has(.unitsw) .simg,.srv.appl:has(.unitsw) .sname .dim{display:none;}
   .jump{padding-bottom:8px;}
 
   .mobtabs{display:flex;flex:none;gap:6px;position:relative;z-index:30;
@@ -845,8 +842,8 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 
 /* the Service panel's EndpointSlice tally is live too */
 .vsvg .vipad{fill:var(--screen-bg);stroke:rgba(0,0,0,.6);}
-.vsvg .viplab{fill:var(--screen-ink);}
-.vsvg .viplab.dim{fill:var(--screen-dim);}
+.vsvg .viplab{fill:var(--ink-dim);}
+.vsvg .viplab .dim,.vsvg .viplab.dim{fill:var(--ink-mute);}
 
 .wbstepper b.disp.num{color:var(--screen-ink);}
 
@@ -947,9 +944,9 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
   --amb-shade:.95;background:var(--amb-lit);border-radius:2px;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.10), inset 1px 0 0 rgba(255,255,255,.05),
     inset -1px 0 0 rgba(0,0,0,.5), inset 0 -5px 0 rgba(0,0,0,.42);}
-.rack .rkfront{width:388px;}
-.rack.cprack .rkfront{width:404px;}
-.rack.netrack .rkfront{width:452px;}
+.rack .rkfront{width:452px;}
+.rack.cprack .rkfront{width:468px;}
+.rack.netrack .rkfront{width:516px;}
 .dmfront{width:236px;}
 .rkfront .rkbody{flex:1;}
 .dmfront .dmbody{flex:1;}
@@ -1295,28 +1292,46 @@ body[data-theme="day"] .dep.ext i{background:#3a3732;}
 body[data-theme="day"] .jb.on{border-color:rgba(0,0,0,.14);}
 .jb.on::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none;}
 
-/* ---------- what a face says: one big word, the rest small ---------- */
-/* the room is read at every zoom. What a thing is (web, api, kubelet, etcd)
-   is printed big enough to read from the whole-room view; everything else
-   is small print that reads as surface detail from afar and as information
-   up close (10px, 11.5px at the closest zoom). */
-.srv.pod .papp{flex:none;min-width:58px;position:relative;z-index:1;
-  font-family:var(--mono);font-size:28px;font-weight:600;line-height:1;letter-spacing:-.02em;color:var(--ink-mute);}
-.srv.pod.up .papp{color:var(--ok);}
-.srv.pod.boot .papp{color:var(--warn);}
-.srv.pod.fault .papp{color:var(--crit);}
-.srv.pod.halt .papp,.srv.pod.off .papp{color:var(--ink-faint);}
-.srv.pod .srvface .sname{font-size:10px;font-weight:400;color:var(--ink-dim);}
-.srv.pod .srvface .disp{font-size:10px;padding:0 5px;margin-top:3px;}
-.srv.pod.halt .papp{text-decoration:line-through;text-decoration-thickness:2px;}
-/* components: the name big, what it is and what it reads small */
-.srv.appl .sname,.swface .sname{font-size:18px;font-weight:600;line-height:1.15;}
-/* the big name never gives way; the small words after it do */
-.srv.appl .sname{display:flex;align-items:baseline;gap:6px;overflow:hidden;}
-.srv.appl .sname .dim,.swface .sname .dim{font-size:10px;font-weight:400;letter-spacing:0;
-  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.srv.appl .simg,.swface .simg{font-size:10px;}
-.srv.appl .srvface .disp,.swtop .disp{font-size:10px;padding:0 5px;margin-top:3px;}
-/* a unit with a reading shows that; its description is on the inspector */
+/* ---------- what a face says: a big name, then small print ---------- */
+/* the room reads the same at every zoom. Every face, pod or component, is
+   split: its name big in the left part (sized to fill it, see bigNameHtml),
+   and the details and controls in the rest, in print small enough to read
+   as surface detail from afar and as information up close. */
+.srv.appl,.srv.pod{container-type:inline-size;gap:5px;}
+.srv.appl .unitsw{zoom:.85;}
+/* ports stack down the right edge, leaving the width to the reading */
+.srv.appl .ports3.wide{flex-direction:column;gap:2px;}
+.srv .sbig{flex:0 0 42%;min-width:0;align-self:stretch;position:relative;z-index:1;
+  display:flex;flex-direction:column;justify-content:center;gap:2px;overflow:hidden;}
+.ru.tall .srv .sbig{justify-content:flex-start;padding-top:8px;}
+.srv .sbig b{font-family:var(--mono);font-weight:600;line-height:1.05;letter-spacing:-.02em;
+  color:var(--ink);white-space:nowrap;}
+.srv .sbig .skind{font-family:var(--mono);font-size:11.5px;line-height:1.2;color:var(--ink-mute);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.srv .sbig .skind .dim{color:inherit;font-weight:400;}
+.srv .sbig .skind .npill{font-size:11px;}
+.srv.off .sbig b{color:var(--ink-mute);}
+/* a pod's name is its app, coloured by how it is doing */
+.srv.pod .sbig{flex-basis:34%;}
+.srv.pod .sbig b{color:var(--ink-mute);}
+.srv.pod.up .sbig b{color:var(--ok);}
+.srv.pod.boot .sbig b{color:var(--warn);}
+.srv.pod.fault .sbig b{color:var(--crit);}
+.srv.pod.halt .sbig b,.srv.pod.off .sbig b{color:var(--ink-faint);}
+.srv.pod.halt .sbig b{text-decoration:line-through;text-decoration-thickness:2px;}
+/* the small print */
+.srv .srvface .sname{font-size:11.5px;font-weight:400;color:var(--ink-dim);}
+.srv .srvface .simg,.swface .simg{font-size:11.5px;line-height:1.3;white-space:normal;}
+.srv .srvface .disp,.swface .disp{font-size:11.5px;padding:0 5px;margin-top:3px;}
+/* in a 1U face a reading may take two lines */
+.srv.appl .srvface .disp{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;
+  -webkit-line-clamp:3;overflow:hidden;}
 .srv.appl .srvface:has(.disp) .simg{display:none;}
-.srv[data-comp="controllers"] .sname{font-size:12px;letter-spacing:-.03em;}
+.srv.appl .srvface .simg{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
+/* a tall unit's description is on its inspector; its face shows its reading */
+.swtop:has(.disp) .simg{display:none;}
+.srv .swface{gap:5px;padding:8px 2px;}
+.srv .swface .disp{white-space:normal;}
+/* a pod's reading may take two lines in a 60px face */
+.srv.pod .srvface .disp{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;
+  -webkit-line-clamp:2;overflow:hidden;}
