@@ -68,6 +68,27 @@
               <svg class="rowpulse" id="rowpulse" aria-hidden="true"></svg>
             </div>
             <div class="roomchip" id="roomChip" aria-live="polite"></div>
+            <!-- the pod inspector sits beside the room, so its cables stay in view -->
+          <div class="modal cartmodal docked ambient amb-mat-glass amb-elevation-3" id="cartModal" role="dialog" aria-label="pod inspector" hidden>
+            <button class="modal-close" type="button" data-act="close-modals" aria-label="close">×</button>
+            <div id="cart"></div>
+            <div class="term" id="term">
+              <div class="termhd">
+                <span class="cnhd">kubectl exec -it</span>
+                <span class="termquick" id="termquick">
+                  <button class="chip" type="button" data-act="exec-run|printenv">printenv</button>
+                  <button class="chip" type="button" data-act="exec-run|cat /tmp/healthy">cat /tmp/healthy</button>
+                  <button class="chip" type="button" data-act="exec-run|test -f /tmp/healthy">test -f /tmp/healthy</button>
+                  <button class="chip warn" type="button" data-act="exec-run|rm /tmp/healthy" title="the liveness probe reads this file; without it the kubelet restarts the container">rm /tmp/healthy · fail liveness</button>
+                </span>
+              </div>
+              <pre class="termout" id="termout" aria-live="polite"></pre>
+              <form class="termin" id="termform" autocomplete="off">
+                <span class="prompt" id="termprompt">$</span>
+                <input id="termcmd" type="text" spellcheck="false" aria-label="command to run in the pod" placeholder="type a command · cat, env, printenv, rm, sh -c, test, touch" />
+              </form>
+            </div>
+          </div>
             <div class="iso-hud" id="isoHud" role="toolbar" aria-label="room camera controls">
               <div class="iso-hud-grp">
                 <button class="iso-btn" type="button" data-act="cam|out" title="Zoom out (-)" aria-label="Zoom out">−</button>
@@ -88,27 +109,6 @@
     </nav>
 
     <div class="modal-backdrop" id="modalBackdrop" data-act="close-modals" hidden></div>
-
-    <div class="modal cartmodal ambient amb-mat-glass amb-elevation-3" id="cartModal" role="dialog" aria-label="pod inspector" hidden>
-      <button class="modal-close" type="button" data-act="close-modals" aria-label="close">×</button>
-      <div id="cart"></div>
-      <div class="term" id="term">
-        <div class="termhd">
-          <span class="cnhd">kubectl exec -it</span>
-          <span class="termquick" id="termquick">
-            <button class="chip" type="button" data-act="exec-run|printenv">printenv</button>
-            <button class="chip" type="button" data-act="exec-run|cat /tmp/healthy">cat /tmp/healthy</button>
-            <button class="chip" type="button" data-act="exec-run|test -f /tmp/healthy">test -f /tmp/healthy</button>
-            <button class="chip warn" type="button" data-act="exec-run|rm /tmp/healthy" title="the liveness probe reads this file; without it the kubelet restarts the container">rm /tmp/healthy · fail liveness</button>
-          </span>
-        </div>
-        <pre class="termout" id="termout" aria-live="polite"></pre>
-        <form class="termin" id="termform" autocomplete="off">
-          <span class="prompt" id="termprompt">$</span>
-          <input id="termcmd" type="text" spellcheck="false" aria-label="command to run in the pod" placeholder="type a command · cat, env, printenv, rm, sh -c, test, touch" />
-        </form>
-      </div>
-    </div>
 
     <div class="modal startmodal ambient amb-mat-glass amb-elevation-3" id="startModal" role="dialog" aria-modal="true" aria-labelledby="startTitle" hidden>
       <button class="modal-close" id="startClose" type="button" data-act="close-modals" aria-label="close">×</button>

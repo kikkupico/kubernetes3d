@@ -96,6 +96,8 @@ let jumpActive = "";
 let lastJumpHtml = "";
 let lastFloor = "";
 let lastCables = "";
+/** The "how it is wired" line the pointer is on: only its cables are lit. */
+let depHover: string | null = null;
 /** The pod the inspector's terminal is attached to; a different pod gets a fresh session. */
 let termPod: string | null = null;
 let renderQueued = false;
@@ -283,6 +285,8 @@ const podMarks = new Map<string, number>();
 /** "controllers", "scheduler" or "kubelet:<node>" → what it last did, until when, and how many times. */
 const acts = new Map<string, { text: string; until: number; n: number }>();
 let markSeen: Map<string, { node: string; status: string; ready: string }> | null = null;
+/** Off while the demo sets itself up: a room full of rings on arrival says nothing. */
+let marksOn = false;
 let markTimer = 0;
 /** Pods deleted from the inspector or by kubectl drain: that deletion was the person's, not a controller's. */
 const deletedByHand = new Set<string>();
@@ -312,7 +316,7 @@ function noteChanges(): void {
 		const cur = { node: p.spec?.nodeName ?? "", status: podStatus(p), ready: podReadyCol(p) };
 		seen.set(name, cur);
 		// the first look is the starting state, not a change
-		if (!markSeen) continue;
+		if (!markSeen || !marksOn) continue;
 		const was = markSeen.get(name);
 		const owned = p.metadata?.ownerReferences?.some((o) => o.kind === "ReplicaSet");
 		if (!was) {
@@ -1069,20 +1073,23 @@ function inspectorHtml(): string {
 		.slice(0, 5)
 		.map((e) => `<li class="${e.type === "Warning" ? "warnev" : ""}"><span class="evr">${esc(e.reason)}</span>${esc(e.message)}</li>`)
 		.join("");
+	// each line names cables in the room: pointing at one lights only those
+	const dep = (id: string, text: string) =>
+		`<span class="dep ${id} ${depHover === id ? "hi" : ""}" data-dep="${id}"><i></i>${text}</span>`;
 	const deps = [
-		nodeName
-			? `<span class="dep net"><i></i>veth → cni0 on ${esc(nodeName)}</span>`
-			: `<span class="dep off"><i></i>no node yet · no network</span>`,
+		nodeName ? dep("net", `veth → cni0 on ${esc(nodeName)}`) : `<span class="dep off"><i></i>no node yet · no network</span>`,
 		svc
-			? `<span class="dep svc"><i></i>${esc(svc)} → this endpoint, by kube-proxy's rules</span>`
+			? dep("svc", `${esc(svc)} → this endpoint, by kube-proxy's rules`)
 			: `<span class="dep off"><i></i>no Service sends traffic here</span>`,
-		podName.startsWith("web")
-			? `<span class="dep ew"><i></i>calls api-svc over the pod network</span>`
-			: podName.startsWith("api")
-				? `<span class="dep ew"><i></i>called by web pods through api-svc</span>`
-				: "",
-		nodeName ? `<span class="dep mg"><i></i>kubelet on ${esc(nodeName)} reports its status</span>` : "",
-		`<span class="dep stor"><i></i>image ${esc(image ?? "")} from the container registry</span>`,
+		!nodeName
+			? ""
+			: podName.startsWith("web")
+				? dep("ew", "calls api-svc over the pod network")
+				: podName.startsWith("api")
+					? dep("ew", "called by web pods through api-svc")
+					: "",
+		nodeName ? dep("mg", `kubelet on ${esc(nodeName)} reports its status`) : "",
+		nodeName ? dep("stor", `image ${esc(image ?? "")} from the container registry`) : "",
 	].join("");
 	const chain = app && rs ? `Deployment/${esc(app)}<br>└ ${esc(rs.kind)}/${esc(rs.name)}<br>&nbsp;&nbsp;└ Pod/${esc(podName)}` : `Pod/${esc(podName)}`;
 	return `
@@ -1092,13 +1099,14 @@ function inspectorHtml(): string {
 		<span class="cartbtns">${btn("kubectl delete pod", { act: `delete-pod|${podName}`, tiny: true, disabled: !sim.apiOk })}</span>
 	</div>
 	<div class="cart">
-		<div class="cscreen"><div class="kv">${rows.join("")}</div>${events ? `<div class="evhd">Events</div><ul class="evs">${events}</ul>` : ""}</div>
+		<div class="cscreen"><div class="kv">${rows.join("")}</div></div>
 		<div class="cartnote">
-			<span class="cnhd">how it is wired</span>
+			<span class="cnhd">how it is wired <span class="cnhint">· point at a line to see its cable</span></span>
 			<div class="deps">${deps}</div>
 			<span class="cnhd" style="margin-top:14px;">owner chain</span>
 			<div class="chain">${chain}</div>
 		</div>
+		${events ? `<div class="cscreen"><div class="evhd first">Events</div><ul class="evs">${events}</ul></div>` : ""}
 	</div>`;
 }
 
@@ -1920,6 +1928,7 @@ function drawCables(): void {
 		frag.push(`<path class="lead ${l.kind} ${lit ? "lit" : ""}" data-lead="${l.key}" d="${d}"/>`);
 	}
 	svg.classList.toggle("focus", selPod !== null);
+	svg.classList.toggle("solo", selPod !== null && depHover !== null);
 	const html = frag.join("");
 	const key = `${g.sceneW}x${g.sceneH}|${html}`;
 	if (key === lastCables) return;
@@ -1962,11 +1971,41 @@ function fitRoom(animate = true): void {
 	camera.frame(room.fit, { pad: 18, max: 1, animate });
 }
 
-/** The cables the inspected pod depends on, and nothing else. */
+/**
+ * The cables behind each "how it is wired" line of the inspector. Calls
+ * between web and api go out of one pod's veth, across the pod network only
+ * when the other pod is on another node, and into the other pod's veth.
+ */
+function depLeads(podName: string): Record<string, string[]> {
+	const node = sim.pods.get(podName)?.spec?.nodeName;
+	if (!node) return {};
+	const peer = podName.startsWith("web") ? "api" : podName.startsWith("api") ? "web" : "";
+	const ew = new Set<string>([`net:${podName}`]);
+	for (const p of sim.pods.values()) {
+		const name = p.metadata?.name;
+		const at = p.spec?.nodeName;
+		if (!peer || !name?.startsWith(`${peer}-`) || !at) continue;
+		ew.add(`net:${name}`);
+		if (at !== node) {
+			ew.add(`fab:${node}`);
+			ew.add(`fab:${at}`);
+		}
+	}
+	return {
+		net: [`net:${podName}`],
+		svc: [`svc:${node}`, ...(podName.startsWith("web") ? ["ext"] : [])],
+		ew: [...ew],
+		mg: [`watch:kl:${node}`],
+		stor: [`pull:${node}`],
+	};
+}
+
+/** The cables the inspected pod depends on, and nothing else; or one line's cables, while it is pointed at. */
 function litFor(key: string): boolean {
 	if (!selPod) return false;
 	const node = sim.pods.get(selPod)?.spec?.nodeName;
 	if (!node) return false;
+	if (depHover) return (depLeads(selPod)[depHover] ?? []).includes(key);
 	if (key === `net:${selPod}` || key === `fab:${node}` || key === `svc:${node}`) return true;
 	if (key === `watch:kl:${node}` || key === `pull:${node}`) return true;
 	return key === "ext" && selPod.startsWith("web");
@@ -2166,6 +2205,39 @@ function focusRack(key: string, animate: boolean): void {
 	camera.animateTo(x, y, z, animate ? 420 : 0);
 }
 
+/**
+ * Bring an inspected pod into the part of the room the inspector leaves
+ * uncovered: left of it on a desk, above it on a phone. Its cabinet's front
+ * at reading size, its own row in the middle.
+ */
+function framePod(podName: string, animate = true): void {
+	const s = slotOf(podName);
+	const box = s ? boxes.get(s.node) : undefined;
+	const port = s ? portOf(`nic-${s.node}-${s.slot}`) : null;
+	if (!camera || !box || !port) return;
+	const vp = $("isoViewport");
+	const panel = $("cartModal");
+	const vw = vp.clientWidth;
+	const vh = vp.clientHeight;
+	const aw = narrow.matches ? vw : vw - panel.offsetWidth - 24;
+	const ah = narrow.matches ? vh - panel.offsetHeight : vh;
+	const f = box.face;
+	const front = rectOf([onFace(f, 0, 0), onFace(f, box.w, 0), onFace(f, 0, box.h), onFace(f, box.w, box.h)].map(P));
+	const z = Math.max(0.75, Math.min(1.1, (aw - 40) / (front.x1 - front.x0)));
+	const row = P(onFace(f, port.lu, port.lv));
+	camera.auto = false;
+	camera.userAt = Date.now();
+	camera.animateTo(aw / 2 - ((front.x0 + front.x1) / 2) * z, ah / 2 - row.y * z, z, animate ? 420 : 0);
+}
+
+/** Point at one "how it is wired" line: light its cables only, without re-rendering the inspector. */
+function setDepHover(next: string | null): void {
+	if (next === depHover) return;
+	depHover = next;
+	document.querySelectorAll<HTMLElement>("#cart [data-dep]").forEach((el) => el.classList.toggle("hi", el.dataset.dep === next));
+	drawCables();
+}
+
 /** Light the cabinet nearest the middle of the view, without re-rendering the room. */
 function updateJumpActive(): void {
 	if (!camera) return;
@@ -2282,7 +2354,9 @@ function syncModals(): void {
 	$("startModal").hidden = !startOpen;
 	// the first time, the question has to be answered: there is no cluster behind it
 	$("startClose").hidden = mode === null;
-	$("modalBackdrop").hidden = !(podOpen || infoOpen || aboutOpen || startOpen);
+	// the inspector is docked beside the room, not over it: no backdrop
+	$("modalBackdrop").hidden = !(infoOpen || aboutOpen || startOpen);
+	$("isoViewport").classList.toggle("docked", podOpen);
 	if (!podOpen) termPod = null;
 	$("infobtn").setAttribute("aria-expanded", String(infoOpen));
 	$("aboutbtn").setAttribute("aria-expanded", String(aboutOpen));
@@ -2532,6 +2606,7 @@ function handleAction(act: string): void {
 		case "rps": sim.setRps(Math.max(0, sim.rps + Number(a))); break;
 		case "close-modals":
 			selPod = null;
+			depHover = null;
 			infoOpen = false;
 			aboutOpen = false;
 			if (mode !== null) startOpen = false;
@@ -2565,7 +2640,7 @@ function initIsoCamera(): void {
 	);
 	camera.attach(
 		// a roof or a pod can start a drag: a press that does not move is still a click
-		(t) => !!t.closest("button, input, textarea, a, label, .iso-hud, .amb-switch, .term"),
+		(t) => !!t.closest("button, input, textarea, a, label, .iso-hud, .amb-switch, .term, .cartmodal"),
 		() => fitRoom(true),
 	);
 }
@@ -2592,9 +2667,18 @@ function initRoom(simulator: Sim): void {
 			selPod = selPod === pod.dataset.sel ? null : pod.dataset.sel;
 			infoOpen = false;
 			aboutOpen = false;
+			depHover = null;
+			// the inspector lives in the room: from the phone's kubectl tab, go there
+			if (selPod && view === "board") setView("room");
 			render();
+			const opened = selPod;
+			if (opened) requestAnimationFrame(() => requestAnimationFrame(() => framePod(opened)));
 		}
 	});
+	// the inspector sits inside the room's viewport: its scrolling is its own, not the camera's
+	$("cartModal").addEventListener("wheel", (e) => e.stopPropagation(), { passive: true });
+	$("cart").addEventListener("pointerover", (e) => setDepHover((e.target as HTMLElement).closest<HTMLElement>("[data-dep]")?.dataset.dep ?? null));
+	$("cart").addEventListener("pointerleave", () => setDepHover(null));
 	$("termform").addEventListener("submit", (e) => {
 		e.preventDefault();
 		const input = $("termcmd") as HTMLInputElement;
@@ -2682,6 +2766,7 @@ function begin(next: StartMode): void {
 	if (next === "build" && narrow.matches) setView("board");
 	if (next !== "demo") sim.activePreset = "web-deploy";
 	booted = next === "build";
+	marksOn = false;
 	render();
 	attempt(boot(next));
 }
@@ -2690,13 +2775,18 @@ async function boot(next: StartMode): Promise<void> {
 	await sim.boot(next);
 	booted = true;
 	scheduleRender();
-	if (next !== "demo") return;
+	if (next !== "demo") {
+		marksOn = true;
+		return;
+	}
 	// Only start the client once the web tier can answer — otherwise the first
 	// second is all errors.
 	sim.selectPreset("p3");
 	await sim.applyPreset("p3");
 	await sim.waitForEndpoints("web-svc");
 	sim.setRps(2);
+	// the rest of the demo starting (the api pods, the last readiness) is not news either
+	window.setTimeout(() => (marksOn = true), 1500);
 }
 
 initRoom(new Sim());

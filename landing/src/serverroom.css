@@ -646,6 +646,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .kv .st-up{color:var(--ok);} .kv .st-fault{color:#f0907a;} .kv .st-boot,.kv .st-halt{color:#f2c27a;}
 .evhd{margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,.07);color:var(--screen-dim);}
 .cscreen .evs{margin-top:4px;}
+.evhd.first{margin-top:0;padding-top:0;border-top:none;}
 .cscreen .evs li{display:block;}
 .cscreen .evs .evr{margin-right:8px;}
 .cartnote{width:330px;flex:none;display:flex;flex-direction:column;}
@@ -658,7 +659,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .dep.mg i{background:var(--accent);}
 .dep.stor i{background:var(--steel);}
 .dep.prog i{background:none;border-top:1.5px dashed #8a857b;height:0;}
-.dep.ew i{background:#ffd79a;}
+.dep.ew i{background:var(--ok);} /* the cables it rides: veths and the pod network */
 .dep.svc i{background:#9fd3ad;}
 .chain{font-family:var(--mono);font-size:12px;line-height:1.7;color:var(--ink-line);}
 .cscreen .err{color:#f0907a;}
@@ -1226,3 +1227,35 @@ body[data-theme="day"] .mobtab[aria-pressed="true"]{background:rgba(255,255,255,
 /* a pod on its way out reads as such, not just dimmer */
 .srv.pod.halt .sname{text-decoration:line-through;text-decoration-color:var(--warn);}
 body[data-theme="day"] .srv.pod.just,body[data-theme="day"] .srv.appl.acted{box-shadow:inset 0 0 0 2px var(--accent), 0 0 10px rgba(200,90,34,.4);}
+
+/* ---------- the pod inspector, docked beside the room ---------- */
+/* it lives inside the room's viewport, so the room stays visible and its
+   cables can be followed while the pod is described */
+.iso-viewport .modal.cartmodal{position:absolute;z-index:60;left:auto;right:12px;top:12px;bottom:12px;
+  transform:none;width:440px;max-width:calc(100% - 24px);max-height:none;padding:18px 18px 16px;gap:14px;}
+.iso-viewport .cartmodal .carthd{flex-wrap:wrap;row-gap:6px;}
+.iso-viewport .cartmodal .carttag{font-size:15px;overflow-wrap:anywhere;}
+.iso-viewport .cartmodal .cartbtns{margin-left:0;width:100%;}
+.iso-viewport .cartmodal .cart{flex-direction:column;gap:16px;}
+.iso-viewport .cartmodal .cartnote{width:auto;}
+.iso-viewport .cartmodal .termout{height:130px;}
+.iso-viewport.docked .roomchip{right:464px;}
+.iso-viewport.docked .iso-hud{right:464px;}
+.iso-viewport.docked .iso-hint{display:none;}
+/* a wiring line points at its cables */
+.cnhint{text-transform:none;letter-spacing:0;font-weight:400;color:var(--ink-faint);}
+.dep[data-dep]{cursor:default;padding:3px 6px;margin:-3px -6px;border-radius:4px;}
+.dep.hi{background:rgba(255,255,255,.07);color:var(--ink);}
+.dep.hi i{height:3px;}
+body[data-theme="day"] .dep.hi{background:rgba(0,0,0,.06);}
+@media (max-width:900px){
+  /* a sheet over the lower part of the room: the pod stays in view above it */
+  .iso-viewport .modal.cartmodal{left:0;right:0;top:auto;bottom:0;width:100% !important;max-width:none;
+    max-height:58%;overflow:auto;border-radius:14px 14px 0 0;padding:14px 14px 12px !important;}
+  .iso-viewport.docked .roomchip{right:8px;}
+  .iso-viewport.docked .iso-hud{display:none;}
+  .cnhint{display:none;}
+}
+/* one wiring line pointed at: its cables stand out, everything else steps back */
+.rowcab.solo .lead{opacity:.07;}
+.rowcab.solo .lead.lit{opacity:1;stroke-width:3.4;}
