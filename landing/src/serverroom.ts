@@ -496,14 +496,14 @@ function unitHtml(opts: {
 		<span class="ulab"></span>
 		<div class="srv appl ${opts.cls} ${opts.state} ${opts.comp && selComp === opts.comp ? "sel" : ""}" ${opts.comp ? `data-comp="${esc(opts.comp)}"` : ""} ${opts.title ? `title="${esc(opts.title)}"` : ""}>
 			<i class="ear l"></i>
+			<div class="lamps"><i class="pwr"></i><i class="st" ${opts.lampId ? `id="${opts.lampId}"` : ""}></i></div>
 			${bigNameHtml(opts.name, U_H)}
 			<div class="srvface">
-				${opts.sub ? `<span class="simg">${opts.sub}</span>` : ""}
 				${opts.readout ? `<span class="disp">${opts.readout}</span>` : ""}
+				${opts.sub ? `<span class="simg">${opts.sub}</span>` : ""}
 			</div>
 			${opts.power ?? ""}
-			<div class="lamps"><i class="pwr"></i><i class="st" ${opts.lampId ? `id="${opts.lampId}"` : ""}></i></div>
-			${opts.ports ? `<div class="ports3 wide">${opts.ports}</div>` : ""}
+			<div class="ports3">${opts.ports ?? ""}</div>
 			<i class="ear r"></i>
 		</div>
 	</div>`;
@@ -517,7 +517,7 @@ function tallUnitHtml(
 	sub: string,
 	body: string,
 	readout = "",
-	state: "up" | "off" = "up",
+	state: "up" | "off" | "boot" = "up",
 	power = "",
 	comp = "",
 ): string {
@@ -526,10 +526,12 @@ function tallUnitHtml(
 		<span class="ulab"></span>
 		<div class="srv appl ${cls} ${state} ${comp && selComp === comp ? "sel" : ""}" ${comp ? `data-comp="${esc(comp)}"` : ""}>
 			<i class="ear l"></i>
+			<div class="lamps"><i class="pwr"></i><i class="st"></i></div>
 			${bigNameHtml(name, Math.min(height, 128))}
 			<div class="swface">
-				${sub || readout ? `<div class="swtop">${sub ? `<span class="simg">${sub}</span>` : ""}${readout ? `<span class="disp">${readout}</span>` : ""}</div>` : ""}
+				${readout ? `<span class="disp">${readout}</span>` : ""}
 				${body}
+				${sub ? `<span class="simg">${sub}</span>` : ""}
 			</div>
 			${power}
 			<i class="ear r"></i>
@@ -634,7 +636,7 @@ function controlPlaneHtml(): string {
 		: tallUnitHtml(
 				"cpc",
 				128,
-				`kube-apiserver`,
+				`kube-apiserver <span class="dim">Kubernetes API</span>`,
 				`the only component that talks to etcd`,
 				`<div class="swports">${apiPorts}</div>`,
 				!live
@@ -646,7 +648,7 @@ function controlPlaneHtml(): string {
 						: up("etcd")
 							? `${watchers} watches open`
 							: "etcdserver: request timed out",
-				api ? "up" : "off",
+				api ? "up" : sim.stateOf("apiserver") === "starting" ? "boot" : "off",
 				sim.stateOf("apiserver") === "starting" ? "" : componentSwitch("apiserver", "kube-apiserver"),
 				"apiserver",
 			);
@@ -659,7 +661,7 @@ function controlPlaneHtml(): string {
 				name: `etcd <span class="dim">key-value store</span>`,
 				// until kube-apiserver has used it once there is nothing in it, and nothing to stop
 				power: absent("apiserver") || sim.stateOf("apiserver") === "starting" ? "" : componentSwitch("etcd", "etcd"),
-				readout: !up("etcd") ? "stopped · data kept on disk" : absent("apiserver") ? "empty" : `revision ${sim.etcdRev}`,
+				readout: !up("etcd") ? "stopped<br>data kept on disk" : absent("apiserver") ? "empty" : `revision ${sim.etcdRev}`,
 				ports: `<i class="pt hba" id="etcd-p" title="to kube-apiserver"></i>`,
 			});
 	const scheduler = absent("scheduler")
@@ -668,7 +670,7 @@ function controlPlaneHtml(): string {
 				cls: `cpc ${up("scheduler") ? actedCls("scheduler") : ""}`,
 				comp: "scheduler",
 				state: up("scheduler") && live && (pending > 0 || reach) ? "boot" : lampOf("scheduler"),
-				name: `kube-scheduler`,
+				name: `kube-scheduler <span class="dim">assigns pods to nodes</span>`,
 				power: componentSwitch("scheduler", "kube-scheduler"),
 				readout: up("scheduler")
 					? reach
@@ -676,11 +678,11 @@ function controlPlaneHtml(): string {
 						: actText("scheduler")
 						? esc(actText("scheduler")!)
 						: pending > 0
-						? `${pending} Pending · ${schedulableNodes().length > 0 ? "binding" : "no node fits"}`
+						? `${pending} Pending<br>${schedulableNodes().length > 0 ? "binding" : "no node fits"}`
 						: "no Pending pods"
 					: sim.stateOf("scheduler") === "starting"
 						? "starting"
-						: `stopped · ${pending} Pending`,
+						: `stopped<br>${pending} Pending`,
 				ports: `<i class="mgport" id="sch-p" title="watches kube-apiserver"></i>`,
 			});
 	const cm = absent("controllers")
@@ -689,15 +691,18 @@ function controlPlaneHtml(): string {
 				cls: `cpc ${up("controllers") ? actedCls("controllers") : ""}`,
 				comp: "controllers",
 				state: up("controllers") && live && reach ? "boot" : lampOf("controllers"),
-				name: `kube-controller-manager`,
+				name: `kube-controller-manager <span class="dim">control loops</span>`,
 				power: componentSwitch("controllers", "kube-controller-manager"),
-				...(up("controllers") && reach
-					? { readout: reach }
-					: up("controllers") && actText("controllers")
-					? { sub: `Deployment · ReplicaSet · EndpointSlice controllers`, readout: esc(actText("controllers")!) }
-					: up("controllers")
-					? { sub: `Deployment · ReplicaSet · EndpointSlice controllers` }
-					: { readout: sim.stateOf("controllers") === "starting" ? "starting" : "stopped" }),
+				readout:
+					up("controllers") && reach
+						? reach
+						: up("controllers") && actText("controllers")
+						? esc(actText("controllers")!)
+						: up("controllers")
+						? `Deployment<br>ReplicaSet<br>EndpointSlice`
+						: sim.stateOf("controllers") === "starting"
+						? "starting"
+						: "stopped",
 				ports: `<i class="mgport" id="cm-p" title="watches kube-apiserver"></i>`,
 			});
 	const parts: ComponentId[] = ["etcd", "apiserver", "scheduler", "controllers"];
@@ -755,6 +760,7 @@ function serviceHtml(svcName: string, kind: "web" | "api"): string {
 	if (!svc) return "";
 	const eps = sim.endpointsOf(svcName);
 	const ready = eps.filter((e) => e.ready).length;
+	const svcState: "up" | "boot" = ready > 0 ? "up" : "boot";
 	const vip = svc.spec?.clusterIP ?? "—";
 	const p = svc.spec?.ports?.[0];
 	const type = svc.spec?.type ?? "ClusterIP";
@@ -771,11 +777,11 @@ function serviceHtml(svcName: string, kind: "web" | "api"): string {
 				<text class="eplab" x="${x}" y="46" text-anchor="middle">${esc(ep.podName ? (short(ep.podName).split("·")[1] ?? "") : "")}</text>`;
 		})
 		.join("");
-	const portLine = `${esc(String(vip))}:${p?.port ?? "—"} → :${p?.targetPort ?? "—"}${p?.nodePort ? ` · nodePort ${p.nodePort}` : ""}`;
+	const portLine = `${esc(String(vip))}:${p?.port ?? "—"} → :${p?.targetPort ?? "—"}${p?.nodePort ? `<br>nodePort ${p.nodePort}` : ""}`;
 	return tallUnitHtml(
 		`vip ${kind}`,
 		136,
-		`${esc(svcName)} <span class="npill ${type === "NodePort" ? "" : "steel"}">${esc(type)}</span>`,
+		`${esc(svcName)} <span class="dim">Service · ${esc(type)}</span>`,
 		"",
 		`<div class="vrow">
 			<svg class="vsvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
@@ -785,7 +791,7 @@ function serviceHtml(svcName: string, kind: "web" | "api"): string {
 			</svg>
 		</div>`,
 		portLine,
-		"up",
+		svcState,
 		"",
 		`svc:${svcName}`,
 	);
@@ -795,8 +801,8 @@ function clusterNetworkHtml(): string {
 	const cidr = sim.cluster?.serviceCIDR ?? "10.96.0.0/12";
 	const range = sim.cluster?.nodePortRange;
 	const records = [...sim.services.values()]
-		.map((s) => `${esc(s.metadata?.name ?? "")} → ${esc(String(s.spec?.clusterIP ?? "—"))}`)
-		.join(" · ");
+		.map((s) => `${esc(s.metadata?.name ?? "")} <span class="dim">${esc(String(s.spec?.clusterIP ?? "—"))}</span>`)
+		.join("<br>");
 	const dns = absent("dns")
 		? emptySlotHtml("CoreDNS", "install CoreDNS", "install|dns", sim.blockedBy("dns"))
 		: unitHtml({
@@ -809,7 +815,7 @@ function clusterNetworkHtml(): string {
 					? records || "no Services to name"
 					: sim.stateOf("dns") === "starting"
 						? "starting"
-						: "stopped · no name resolves",
+						: "stopped<br>no name resolves",
 			});
 	const svcs = serviceHtml("web-svc", "web") + serviceHtml("api-svc", "api");
 	return rackShell({
@@ -856,13 +862,12 @@ function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: bo
 	<div class="ru">
 		<span class="ulab">${u}</span>
 		<div class="srv pod ${lamp} ${selPod === podName ? "sel" : ""} ${isMarked(podName) ? "just" : ""}" data-sel="${esc(podName)}"
-			title="pod/${esc(podName)} · ${esc(status)} · click to inspect">
+			title="pod/${esc(podName)} · ${esc(status)}${ip ? ` · ${esc(ip)}` : ""} · click to inspect">
 			<i class="ear l"></i>
 			<div class="lamps"><i class="pwr"></i><i class="st"></i></div>
-			${bigNameHtml(pod.metadata?.labels?.app ?? podName.split("-")[0], U_H)}
+			${bigNameHtml(`${pod.metadata?.labels?.app ?? podName.split("-")[0]} <span class="sname">${esc(podName)}</span>`, U_H)}
 			<div class="srvface">
-				<span class="sname">${esc(podName)}</span>
-				<span class="disp"><span class="pst ${tone}">${esc(status)}</span> · ${podReadyCol(pod)} · ${esc(image)}${ip ? ` · ${esc(ip)}` : ""}${restarts > 0 ? ` · <span class="${tone === "fault" ? "rst crit" : "rst"}">↻${restarts}</span>` : ""}</span>
+				<span class="disp"><span class="pst ${tone}">${esc(status)}</span><br>${podReadyCol(pod)} ready${restarts > 0 ? ` · <span class="${tone === "fault" ? "rst crit" : "rst"}">↻${restarts}</span>` : ""}<br>${esc(image)}</span>
 			</div>
 			<div class="ports3"><i class="pt nic" id="nic-${esc(nodeName)}-${i}" title="veth · into cni0"></i></div>
 			<i class="ear r"></i>
@@ -886,9 +891,9 @@ function nodeComponentsHtml(nodeName: string, powered: boolean, cordoned: boolea
 			: powered && !up("cni")
 			? "cni plugin not initialized"
 			: powered && apiTrouble()
-			? `${pods.length} pods · ${apiTrouble()}`
+			? `${pods.length} pods<br>${apiTrouble()}`
 			: powered
-			? `${pods.length} pods · ${runningContainers(nodeName) * 2} probes${crash > 0 ? ` · ${crash} in back-off` : ""}${cordoned ? " · SchedulingDisabled" : ""}`
+			? `${pods.length} pods<br>${runningContainers(nodeName) * 2} probes${crash > 0 ? `<br>${crash} in back-off` : ""}${cordoned ? "<br>SchedulingDisabled" : ""}`
 			: "no power",
 		ports: `<i class="mgport" id="kl-mg-${esc(nodeName)}" title="watches kube-apiserver"></i>`,
 	});
@@ -904,8 +909,8 @@ function nodeComponentsHtml(nodeName: string, powered: boolean, cordoned: boolea
 		readout: !powered
 			? "no power"
 			: sim.stateOf("proxy") === "off"
-				? "stopped · old rules stay"
-				: `${svcs.length} Services · ${targets} endpoints`,
+				? "stopped<br>old rules stay"
+				: `${svcs.length} Services<br>${targets} endpoints`,
 		lampId: `kp-lamp-${esc(nodeName)}`,
 		ports: `<i class="pt wan" id="kp-np-${esc(nodeName)}" title="NodePort ${np ?? ""}"></i><i class="progport" id="kp-out-${esc(nodeName)}" title="DNAT to a ready endpoint, via cni0"></i><i class="mgport" id="kp-mg-${esc(nodeName)}" title="watches kube-apiserver"></i>`,
 	});
@@ -918,7 +923,7 @@ function nodeComponentsHtml(nodeName: string, powered: boolean, cordoned: boolea
 		comp: `containerd:${nodeName}`,
 		state: powered ? (pods.some((p) => sim.podUiState(p) === "creating") ? "boot" : "up") : "off",
 		name: `containerd <span class="dim">container runtime</span>`,
-		readout: cached.length > 0 ? cached.map(esc).join(" · ") : "no images",
+		readout: cached.length > 0 ? cached.map(esc).join("<br>") : "no images",
 		ports: `<i class="pt hba" id="crt-${esc(nodeName)}" title="pulls from the container registry"></i>`,
 	});
 	return kubelet + proxy + runtime;
@@ -2400,55 +2405,21 @@ function drawFloor(g: RoomGeom, feet: V3[][], racks: Array<{ row: Row; at: numbe
 		`<rect class="${cls}" x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}"${extra}/>`;
 
 	// the cold aisle: a row of perforated tiles in front of every cabinet, where the chilled air comes up
-	// pools of light under the fixtures over each aisle
-	const nL = Math.max(1, Math.round((g.zb - 120) / 520));
-	const nB = Math.max(1, Math.round((fp.xFar - AISLE) / 560));
-	const pools = [
-		...Array.from({ length: nL }, (_, k) => ({ x: AISLE / 2, z: ((k + 0.5) * g.zb) / nL, rx: AISLE * 0.6, rz: 230 })),
-		...Array.from({ length: nB }, (_, k) => ({ x: AISLE + ((k + 0.5) * (fp.xFar - AISLE - 60)) / nB, z: g.zb - AISLE / 2, rx: 250, rz: AISLE * 0.6 })),
-	]
-		.map((q) => `<ellipse class="iso-pool" cx="${f(q.x)}" cy="${f(-q.z)}" rx="${f(q.rx)}" ry="${f(q.rz)}"/>`)
-		.join("");
 	const perf = racks
 		.map((k) => (k.row === "B" ? r(k.at, -g.zb, k.w, T, "iso-perf") : r(0, -(k.at + k.w), T, k.w, "iso-perf")))
 		.join("");
 
-	// on the walls, above the roofs: the conduit that feeds the room, its boxes,
-	// a return-air grille for the cooling and the room's temperature sensor
-	const rackTop = g.tray - 74;
-	const pipeY = top - 34;
-	const boxes3 = (from: number, to: number) => {
-		const out: string[] = [];
-		for (let a = from + 180; a < to - 60; a += 520) out.push(r(a - 16, -pipeY - 15, 32, 30, "iso-jbox"), r(a - 2, -pipeY + 15, 4, pipeY - rackTop - 15, "iso-drop"));
-		return out.join("");
-	};
 	const seams = (from: number, to: number) => {
 		const out: string[] = [];
 		for (let a = Math.ceil(from / 300) * 300; a < to; a += 300) out.push(`<path class="iso-seam" d="M${f(a)} ${f(-top)} V0"/>`);
 		return out.join("");
 	};
-	const gx0 = CORNER + 140;
-	const gx1 = Math.min(gx0 + 460, g.dispX0 - 70);
-	const gTop = Math.min(rackTop + 190, pipeY - 40);
-	const grille =
-		gx1 - gx0 >= 220 && gTop - rackTop > 110
-			? r(gx0, -gTop, gx1 - gx0, gTop - rackTop - 40, "iso-grille") +
-				r(gx0 + 8, -gTop + 8, gx1 - gx0 - 16, gTop - rackTop - 56, "iso-louvre") +
-				r(gx1 + 30, -gTop, 40, 54, "iso-sensor") +
-				r(gx1 + 38, -gTop + 10, 24, 14, "iso-sensor-lcd") +
-				`<circle class="iso-sensor-led" cx="${f(gx1 + 50)}" cy="${f(-gTop + 40)}" r="3"/>`
-			: "";
-	// high on the wall, the fire alarm's strobe
-	const cy = pipeY - 30;
-	const strobe = r(gx0 - 64, -cy + 10, 30, 40, "iso-strobe") + r(gx0 - 58, -cy + 16, 18, 12, "iso-strobe-lens");
-	const backDress = onPlane(backFace, seams(fp.wallX, fp.xFar) + r(fp.wallX, -pipeY - 5, fp.xFar - fp.wallX, 10, "iso-pipe") + boxes3(gx1 + 100, fp.xFar) + grille + strobe);
-	const leftDress = onPlane(leftFace, seams(fp.zFront, fp.wallZ) + r(fp.zFront, -pipeY - 5, fp.wallZ - fp.zFront, 10, "iso-pipe"));
+	const backDress = onPlane(backFace, seams(fp.wallX, fp.xFar));
+	const leftDress = onPlane(leftFace, seams(fp.zFront, fp.wallZ));
 
 	const html = `
 		<defs>
-			<radialGradient id="isoPool"><stop offset="0" class="pool-a"/><stop offset=".6" class="pool-b"/><stop offset="1" class="pool-c"/></radialGradient>
 			<pattern id="isoPerfHoles" width="7.5" height="7.5" patternUnits="userSpaceOnUse"><circle class="iso-perf-hole" cx="3.75" cy="3.75" r="1.9"/></pattern>
-			<pattern id="isoLouvre" width="9" height="9" patternUnits="userSpaceOnUse"><rect class="iso-louvre-slat" x="0" y="0" width="9" height="4"/></pattern>
 			<clipPath id="isoFloorClip"><polygon points="${poly(L)}"/></clipPath>
 			<linearGradient id="isoWallFade" x1="0" y1="1" x2="0" y2="0">
 				<stop offset="0" class="wall-stop-a"/><stop offset="1" class="wall-stop-b"/>
@@ -2459,7 +2430,6 @@ function drawFloor(g: RoomGeom, feet: V3[][], racks: Array<{ row: Row; at: numbe
 		${leftDress}${backDress}
 		${edges.map(([a, b, c]) => `<polygon class="iso-lip ${c}" points="${lip(a, b)}"/>`).join("")}
 		<polygon class="iso-slab" points="${poly(L)}"/>
-		<g clip-path="url(#isoFloorClip)">${onPlane(floorFace, pools)}</g>
 		${onPlane(floorFace, perf)}
 		<path class="iso-grid" clip-path="url(#isoFloorClip)" d="${grid.join(" ")}"/>
 		<g class="iso-shadows">${shadows}</g>

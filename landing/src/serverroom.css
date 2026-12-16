@@ -1377,19 +1377,6 @@ body[data-theme="day"] .jb.on{border-color:rgba(0,0,0,.14);}
 /* --- walls --- */
 .iso-seam{fill:none;stroke-width:1.2;
   stroke:color-mix(in srgb, rgba(40,34,26,.10) calc(var(--day-t) * 100%), rgba(255,255,255,.035));}
-.iso-pipe{--amb-shade:.7;fill:var(--amb-lit);
-  stroke:color-mix(in srgb, rgba(40,34,26,.22) calc(var(--day-t) * 100%), rgba(0,0,0,.45));stroke-width:1;}
-.iso-jbox{--amb-shade:.76;fill:var(--amb-lit);
-  stroke:color-mix(in srgb, rgba(40,34,26,.28) calc(var(--day-t) * 100%), rgba(0,0,0,.5));stroke-width:1;rx:2px;}
-.iso-drop{--amb-shade:.66;fill:var(--amb-lit);}
-.iso-grille{--amb-shade:.8;fill:var(--amb-lit);rx:3px;
-  stroke:color-mix(in srgb, rgba(40,34,26,.25) calc(var(--day-t) * 100%), rgba(0,0,0,.55));stroke-width:1.5;}
-.iso-louvre{fill:url(#isoLouvre);}
-.iso-louvre-slat{fill:color-mix(in srgb, rgba(40,32,22,.2) calc(var(--day-t) * 100%), rgba(0,0,0,.5));}
-.iso-sensor{--amb-shade:.9;fill:var(--amb-lit);rx:3px;
-  stroke:color-mix(in srgb, rgba(40,34,26,.25) calc(var(--day-t) * 100%), rgba(0,0,0,.5));stroke-width:1;}
-.iso-sensor-lcd{fill:#1d2a22;}
-.iso-sensor-led{fill:var(--ok);}
 
 /* --- a cabinet's own hardware --- */
 .rkfront{position:absolute;}
@@ -1440,10 +1427,39 @@ body[data-theme="day"] .jb.on{border-color:rgba(0,0,0,.14);}
     radial-gradient(circle at 50% 4px, color-mix(in srgb, rgba(0,0,0,.3) calc(var(--day-t) * 100%), rgba(0,0,0,.7)) 0 1.6px, transparent 2px),
     radial-gradient(circle at 50% calc(100% - 4px), color-mix(in srgb, rgba(0,0,0,.3) calc(var(--day-t) * 100%), rgba(0,0,0,.7)) 0 1.6px, transparent 2px),
     var(--amb-lit);}
-/* light from the fixtures over the aisles: brighter floor, the same neutral light */
-.iso-pool{fill:url(#isoPool);}
-.pool-a{stop-color:color-mix(in srgb, rgba(255,255,255,.34) calc(var(--day-t) * 100%), rgba(255,246,230,.085));}
-.pool-b{stop-color:color-mix(in srgb, rgba(255,255,255,.12) calc(var(--day-t) * 100%), rgba(255,246,230,.03));}
-.pool-c{stop-color:rgba(255,255,255,0);}
-.iso-strobe{fill:color-mix(in oklab, #b8432c calc(var(--day-t) * 100%), #7a3022);rx:2px;}
-.iso-strobe-lens{fill:color-mix(in srgb, rgba(255,255,255,.85) calc(var(--day-t) * 100%), rgba(255,255,255,.45));rx:1px;}
+
+/* ==========================================================================
+   one grammar for every face, pod or component, 1U or tall:
+     ear · lamps · big name over its kind · display (small print under it) · switch · ports · ear
+   Lamps always lead the name, so status reads with the name from across the
+   room; displays all start at the same line and break between facts, not
+   in the middle of one.
+   ========================================================================== */
+.srv.appl,.srv.pod{gap:5px;padding:0 5px;}
+/* the face is a plain bezel: no pattern behind the name */
+.srv.appl::before,.srv.pod::before{display:none;}
+.srv .sbig,.srv.pod .sbig{flex-basis:42%;}
+.srv.appl .lamps,.srv.pod .lamps{flex:none;align-self:center;}
+.ru.tall .srv .lamps{align-self:flex-start;margin-top:12px;}
+.srv .sbig .skind{font-size:11px;margin-top:1px;}
+.srv .srvface{flex:1;min-width:0;align-self:center;display:flex;flex-direction:column;gap:3px;padding:0;}
+.srv .srvface .disp,.srv .swface .disp{width:100%;max-width:none;box-sizing:border-box;margin:0;padding:3px 6px;
+  font-size:11px;line-height:1.35;white-space:normal;overflow-wrap:break-word;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;
+  min-height:calc(2 * 1.35em + 6px);}
+.srv.pod .srvface .disp{-webkit-line-clamp:3;min-height:0;}
+.srv .srvface .simg,.srv .swface .simg{display:block;font-size:10.5px;line-height:1.3;color:var(--ink-mute);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;-webkit-line-clamp:unset;}
+.srv.pod .sbig .skind .sname{font-size:10.5px;font-weight:400;color:inherit;letter-spacing:-.01em;}
+.srv.pod.halt .sbig .sname{text-decoration:line-through;text-decoration-color:var(--warn);}
+/* ports in one narrow column at the right edge, the same on every face */
+.srv .ports3,.srv.appl .ports3.wide{width:14px;flex:none;flex-direction:column;align-items:center;gap:3px;}
+.srv .ports3:empty{visibility:hidden;}
+/* a tall unit: the display on top, its hardware under it, its legend at the foot */
+.srv .swface{align-self:stretch;gap:6px;padding:9px 0 8px;}
+.srv .swface .simg{margin-top:auto;white-space:normal;}
+.srv .swface .swports{justify-content:flex-start;}
+/* the run/stop switch stands upright, up for on, the way a front-panel toggle does: half the width */
+.srv .unitsw{zoom:1;width:20px;height:44px;justify-content:center;align-items:center;}
+.srv .unitsw > .te-rocker{flex:none;transform:rotate(-90deg) scale(.82);}
+.rkstack .srv .ear.l,.rkstack .srv .ear.r{width:5px;}
