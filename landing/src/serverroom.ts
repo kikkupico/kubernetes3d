@@ -2193,9 +2193,7 @@ function focusRack(key: string, animate: boolean): void {
 	if (!camera || fronts.length === 0) return;
 	const pts = fronts.flatMap((b) => [onFace(b.face, 0, 0), onFace(b.face, b.w, 0), onFace(b.face, 0, b.h), onFace(b.face, b.w, b.h)].map(P));
 	const r = rectOf(pts);
-	const vp = document.getElementById("isoViewport")!;
-	const vw = vp.clientWidth;
-	const vh = vp.clientHeight;
+	const { w: vw, h: vh } = camera.area();
 	const pad = 20;
 	// the wall display is read from further back: its print is twice a cabinet's
 	const z = Math.max(key === "status" ? 0.45 : 0.9, Math.min(1.15, (vw - pad * 2) / (r.x1 - r.x0), (vh - pad * 2) / (r.y1 - r.y0)));
@@ -2215,12 +2213,7 @@ function framePod(podName: string, animate = true): void {
 	const box = s ? boxes.get(s.node) : undefined;
 	const port = s ? portOf(`nic-${s.node}-${s.slot}`) : null;
 	if (!camera || !box || !port) return;
-	const vp = $("isoViewport");
-	const panel = $("cartModal");
-	const vw = vp.clientWidth;
-	const vh = vp.clientHeight;
-	const aw = narrow.matches ? vw : vw - panel.offsetWidth - 24;
-	const ah = narrow.matches ? vh - panel.offsetHeight : vh;
+	const { w: aw, h: ah } = camera.area();
 	const f = box.face;
 	const front = rectOf([onFace(f, 0, 0), onFace(f, box.w, 0), onFace(f, 0, box.h), onFace(f, box.w, box.h)].map(P));
 	const z = Math.max(0.75, Math.min(1.1, (aw - 40) / (front.x1 - front.x0)));
@@ -2357,6 +2350,15 @@ function syncModals(): void {
 	// the inspector is docked beside the room, not over it: no backdrop
 	$("modalBackdrop").hidden = !(infoOpen || aboutOpen || startOpen);
 	$("isoViewport").classList.toggle("docked", podOpen);
+	// every framing (whole room, a cabinet, a scenario following a node) keeps clear of it
+	if (camera) {
+		const panel = $("cartModal");
+		camera.inset = !podOpen
+			? { right: 0, bottom: 0 }
+			: narrow.matches
+				? { right: 0, bottom: panel.offsetHeight }
+				: { right: panel.offsetWidth + 24, bottom: 0 };
+	}
 	if (!podOpen) termPod = null;
 	$("infobtn").setAttribute("aria-expanded", String(infoOpen));
 	$("aboutbtn").setAttribute("aria-expanded", String(aboutOpen));
@@ -2677,8 +2679,18 @@ function initRoom(simulator: Sim): void {
 	});
 	// the inspector sits inside the room's viewport: its scrolling is its own, not the camera's
 	$("cartModal").addEventListener("wheel", (e) => e.stopPropagation(), { passive: true });
-	$("cart").addEventListener("pointerover", (e) => setDepHover((e.target as HTMLElement).closest<HTMLElement>("[data-dep]")?.dataset.dep ?? null));
-	$("cart").addEventListener("pointerleave", () => setDepHover(null));
+	// a mouse points at a line; a finger taps it, and it stays lit until tapped again
+	$("cart").addEventListener("pointerover", (e) => {
+		if (e.pointerType === "mouse") setDepHover((e.target as HTMLElement).closest<HTMLElement>("[data-dep]")?.dataset.dep ?? null);
+	});
+	$("cart").addEventListener("pointerleave", (e) => {
+		if (e.pointerType === "mouse") setDepHover(null);
+	});
+	$("cart").addEventListener("pointerup", (e) => {
+		if (e.pointerType === "mouse") return;
+		const d = (e.target as HTMLElement).closest<HTMLElement>("[data-dep]")?.dataset.dep;
+		if (d) setDepHover(depHover === d ? null : d);
+	});
 	$("termform").addEventListener("submit", (e) => {
 		e.preventDefault();
 		const input = $("termcmd") as HTMLInputElement;
@@ -2710,7 +2722,7 @@ function initRoom(simulator: Sim): void {
 			handleAction("close-modals");
 			return;
 		}
-		if (selPod || infoOpen || aboutOpen || startOpen) return;
+		if (infoOpen || aboutOpen || startOpen) return;
 		const tag = (e.target as HTMLElement | null)?.tagName;
 		if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
 		if (e.key === "+" || e.key === "=") camera?.zoomBy(1.2);

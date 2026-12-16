@@ -116,6 +116,8 @@ export class Camera {
 	busyUntil = 0;
 	/** When the person last moved the camera themselves (ms since epoch). */
 	userAt = 0;
+	/** The viewport edges covered by a panel: framing keeps to the rest. */
+	inset = { right: 0, bottom: 0 };
 
 	private readonly vp: HTMLElement;
 	private readonly stage: HTMLElement;
@@ -203,10 +205,17 @@ export class Camera {
 		this.apply();
 	}
 
-	/** Frame a stage rectangle in the viewport. */
+	/** The part of the viewport nothing covers, from its top left corner. */
+	area(): { w: number; h: number } {
+		return {
+			w: Math.max(40, this.vp.clientWidth - this.inset.right),
+			h: Math.max(40, this.vp.clientHeight - this.inset.bottom),
+		};
+	}
+
+	/** Frame a stage rectangle in the uncovered part of the viewport. */
 	frame(r: Rect, opts: { pad?: number; min?: number; max?: number; animate?: boolean } = {}): void {
-		const vw = this.vp.clientWidth;
-		const vh = this.vp.clientHeight;
+		const { w: vw, h: vh } = this.area();
 		if (vw < 40 || vh < 40) return;
 		const pad = opts.pad ?? 24;
 		const w = Math.max(1, r.x1 - r.x0);
@@ -219,7 +228,8 @@ export class Camera {
 
 	/** The stage point at the middle of the viewport. */
 	centre(): Pt {
-		return { x: (this.vp.clientWidth / 2 - this.x) / this.zoom, y: (this.vp.clientHeight / 2 - this.y) / this.zoom };
+		const { w, h } = this.area();
+		return { x: (w / 2 - this.x) / this.zoom, y: (h / 2 - this.y) / this.zoom };
 	}
 
 	/**
