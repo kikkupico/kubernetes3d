@@ -1675,3 +1675,9 @@ body[data-theme="day"] .rack .tor.bridge .uplinkport,body[data-theme="day"] .rac
   box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--halo) 35%, transparent);}
 .outcol .wpfront .disp .dim{color:var(--ink-mute);}
 .walldisp .wdface,.wcface{cursor:pointer;}
+
+/* the inspector is ambientcss glass: its own blur, lit edges and elevation.
+   A light tint that fades with the room's light keeps small print on the glass
+   readable over racks and cables; no day/night snap */
+.modal.cartmodal.amb-mat-glass{--_glass-blur:12px;
+  background-color:color-mix(in srgb, rgba(240,236,228,.52) calc(var(--day-t) * 100%), rgba(26,24,21,.5));}
