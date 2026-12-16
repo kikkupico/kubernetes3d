@@ -2477,6 +2477,7 @@ function autoFrame(animate = true): void {
 
 /** Below this zoom the room is drawn as a diagram: pods as coloured blocks, units by name only. */
 const FAR_ZOOM = 0.6;
+let farTimer = 0;
 
 /** The zoom a pod is read at: the closest the camera goes. */
 const POD_ZOOM = 1.15;
@@ -2747,7 +2748,8 @@ function updateJumpActive(): void {
 	}
 	if (best === jumpActive) return;
 	jumpActive = best;
-	document.querySelectorAll<HTMLElement>(".jb").forEach((b) => b.classList.toggle("on", b.dataset.jump === best));
+	// behind the start question there is no "here" yet
+	document.querySelectorAll<HTMLElement>(".jb").forEach((b) => b.classList.toggle("on", b.dataset.jump === best && !startOpen));
 }
 
 const narrow = window.matchMedia("(max-width: 900px)");
@@ -3143,8 +3145,16 @@ function initIsoCamera(): void {
 		() => {
 			const lbl = document.getElementById("isoZoomLabel");
 			if (lbl && camera) lbl.textContent = `${Math.round(camera.zoom * 100)}%`;
-			// further out than this the print is too small to read: draw the room as a diagram
-			if (camera) vp.classList.toggle("far", camera.zoom < FAR_ZOOM);
+			// further out than this the print is too small to read: draw the room as a diagram.
+			// Applied once the camera stops: restyling every face mid-pinch stalls a phone.
+			window.clearTimeout(farTimer);
+			farTimer = window.setTimeout(() => {
+				const far = !!camera && camera.zoom < FAR_ZOOM;
+				if (vp.classList.contains("far") === far) return;
+				vp.classList.toggle("far", far);
+				// nothing a port sits on should move, but the cables are measured off the room
+				requestAnimationFrame(() => drawCables());
+			}, 200);
 			updateJumpActive();
 		},
 		reduceMotion,

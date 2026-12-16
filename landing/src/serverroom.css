@@ -269,7 +269,7 @@ body[data-theme="day"] .wallboard{
 .roomchip{position:absolute;left:12px;right:200px;bottom:12px;z-index:58;display:flex;justify-content:center;pointer-events:none;}
 .roomchip .sbscen{max-width:820px;flex:1;}
 /* the board has the whole build guide on a desk; the one-line version is for phones */
-.roomchip .sbbuild{display:none;}
+.roomchip .sbscen.sbbuild{display:none;}
 /* while something plays, the narration takes the hint's place */
 .iso-viewport:has(.roomchip .sbscen:not(.sbbuild)) .iso-hint{display:none;}
 .roomchip .sbscen{pointer-events:auto;display:flex;align-items:center;gap:10px;min-width:0;
@@ -746,7 +746,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
   /* two views behind a tab bar */
   .roomchip{left:8px;right:8px;top:8px;bottom:auto;}
   .roomchip .sbscen{max-width:none;padding:7px 10px;font-size:12.5px;gap:8px;}
-  .roomchip .sbbuild{display:flex;}
+  .roomchip .sbscen.sbbuild{display:flex;}
   .roomchip .sbstep,.roomchip .sbok{font-size:11.5px;}
   .roomchip .sbwatch{font-size:12px;padding-left:0;}
   .roomchip .wblink{font-size:12.5px;}
@@ -1307,11 +1307,10 @@ body .iso-viewport.far .srv.pod.up{background:#5fae76;}
 body .iso-viewport.far .srv.pod.boot{background:#d8a24a;}
 body .iso-viewport.far .srv.pod.fault{background:#d0644a;}
 body .iso-viewport.far .srv.pod.halt,body .iso-viewport.far .srv.pod.off{background:#77726a;}
-/* switches and ports are too small to use from here: the name gets their room */
-.iso-viewport.far .srv.appl .disp,.iso-viewport.far .srv.appl .simg,.iso-viewport.far .srv.appl .sname .dim,
-.iso-viewport.far .srv.appl .unitsw,.iso-viewport.far .srv.appl .ports3{display:none;}
-.iso-viewport.far .srv.appl .sname{font-size:19px;line-height:1.1;overflow:visible;text-overflow:clip;}
-.iso-viewport.far .rkfront .rknm{font-size:30px;}
+/* nothing that holds a cable's port or a switch may move or leave the layout:
+   cables are measured off it, and building by hand needs the switches */
+.iso-viewport.far .srv.appl .disp,.iso-viewport.far .srv.appl .simg,.iso-viewport.far .srv.appl .sname .dim{display:none;}
+.iso-viewport.far .srv.appl .sname{font-size:19px;line-height:1.1;}
 .iso-hint .hint-far{display:none;align-items:center;gap:6px;}
 .iso-viewport.far .iso-hint .hint-near{display:none;}
 .iso-viewport.far .iso-hint .hint-far{display:inline-flex;}
