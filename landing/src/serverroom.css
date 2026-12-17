@@ -1258,20 +1258,18 @@ body[data-theme="day"] .srv.off .lamps .pwr{--amb-led-color:initial;box-shadow:i
 body[data-theme="day"] .srv.fault{box-shadow:inset 0 0 0 1.5px rgba(198,63,39,.7), 0 1px 2px rgba(0,0,0,.12);}
 
 /* recessed ports & patch-panel jacks on light anodized faceplates */
-body[data-theme="day"] .pt,
+body[data-theme="day"] .pt:not(.rack .pt),
 body[data-theme="day"] .ports i,
 body[data-theme="day"] .swports i,
-body[data-theme="day"] .progport{
+body[data-theme="day"] .progport:not(.rack .progport){
   background:#2c2925;
   box-shadow:inset 0 0 0 1px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.55);
 }
-body[data-theme="day"] .pt.wan{background:#d4cfc5;box-shadow:inset 0 0 0 1px #5a554c;}
-body[data-theme="day"] .pt.hba,
+/* a rack unit's jacks mix on --day-t instead (see "jacks"); these are the plates' and panels' */
+body[data-theme="day"] .pt.wan:not(.rack .pt){background:#d4cfc5;box-shadow:inset 0 0 0 1px #5a554c;}
+body[data-theme="day"] .pt.hba:not(.rkstack .pt),
 body[data-theme="day"] .swports i.stor{background:#c2d2e0;box-shadow:inset 0 0 0 1px var(--steel);}
-body[data-theme="day"] .srv.up .pt.nic,
-body[data-theme="day"] .srv.pod.up .pt.nic,
 body[data-theme="day"] .uplinkport{background:#c5e0cc;box-shadow:inset 0 0 0 1px var(--ok);}
-body[data-theme="day"] .mgport,
 body[data-theme="day"] .swports i.on.acc{background:#f0d4c2;box-shadow:inset 0 0 0 1px var(--accent);opacity:1;}
 body[data-theme="day"] .bindbtn{background:rgba(181,112,18,.12);color:#8a5206;border-color:rgba(181,112,18,.55);}
 body[data-theme="day"] .bindbtn:hover{background:rgba(181,112,18,.22);}
@@ -1845,3 +1843,75 @@ body:has(#modalBackdrop:not([hidden])) :is(.iso-hud,.iso-hint){visibility:hidden
 .helpgo:hover{filter:brightness(1.08);}
 .helpstay{border:1px solid var(--hair);background:none;color:var(--ink-dim);}
 .helpstay:hover{color:var(--ink);border-color:var(--ink-faint);}
+
+/* ==========================================================================
+   the bezel grid — every face in a rack laid out on the same lines, the way
+   one maker's equipment is: a fixed lamp column, a fixed name column, and
+   every window starting on the same x. The frame recedes and the equipment
+   comes forward, so from across the room the faces read before the cabinet.
+   ========================================================================== */
+/* the name column: wide enough for a seven-letter name at --name (kubelet) */
+.rkstack{--namecol:150px;}
+.srv.appl:not(.two):not(.cols) > .sbody > .sbig,
+.srv.pod:not(.two) > .sbody > .sbig{width:var(--namecol);}
+
+/* light and dark: the cabinet is a dark matte frame, the units are lighter
+   anodised fronts. At night the step is wide (the room is dark, the fronts
+   catch what light there is); by day the frame is only a little darker. */
+.rkfront,.dmfront{--amb-shade:calc(.74 + var(--day-t) * .14);}
+[data-row="B"]>.rkfront{--amb-shade:calc(.74 + var(--day-t) * .14 - var(--amb-light-x) * .04);}
+[data-row="L"]>.rkfront{--amb-shade:calc(.74 + var(--day-t) * .14 + var(--amb-light-x) * .04);}
+.srv,.srv.appl.kp,.srv.appl.kl,.srv.appl.ctr,.srv.appl.cpc{
+  --amb-shade:calc(1.24 - var(--day-t) * .2 - var(--amb-light-x) * .04);}
+.srv.off,.rack.dark .srv.appl.kp,.rack.dark .srv.appl.kl,.rack.dark .srv.appl.ctr{--amb-shade:calc(.98 - var(--day-t) * .1);}
+.tor,.rkpdu,.rack .tor.bridge,.rack .tor.nfrules{--amb-shade:calc(1.1 - var(--day-t) * .16);}
+
+/* the cabinet head: a name plate, then one control strip on one line */
+.rack .rkhead{align-items:center;min-height:48px;padding:0 2px 6px;}
+.rack .rkctl{align-items:center;gap:8px;min-height:0;height:40px;padding:0 2px;margin:0 0 8px;
+  border-top:1px solid color-mix(in srgb, rgba(0,0,0,.14) calc(var(--day-t) * 100%), rgba(255,255,255,.06));
+  padding-top:8px;height:48px;}
+/* the kubelet's heartbeat lamp sits on the line, lamp then word, like every other lamp in the room */
+.rack .rkctl .cl{flex-direction:row;align-items:center;gap:6px;margin-right:6px;}
+.rack .rkctl .cl .lbl{font-family:var(--mono);font-size:11.5px;letter-spacing:.04em;text-transform:none;color:var(--ink-mute);}
+.rack .rkctl .disp.cidr,.rack .rkctl .lcd{margin-left:auto;padding:4px 8px;font-size:11.5px;line-height:1.35;}
+.rack .powersw{margin-right:28px;}
+
+/* every unit is bolted rail to rail: its ears sit on the posts, and the U
+   numbers are printed on the left post, beside the unit, as a real rack's are */
+.rkstack .ru{position:relative;}
+.rkstack .ru > .ulab{position:absolute;left:-16px;top:0;bottom:0;width:13px;z-index:1;
+  font-size:10.5px;color:color-mix(in srgb, rgba(0,0,0,.55) calc(var(--day-t) * 100%), rgba(255,255,255,.42));}
+/* status lamps sit level with the name, whatever height the unit is */
+.srv.appl.two > .lamps,.srv.appl.cols > .lamps{align-self:flex-start;margin-top:12px;}
+.ru.tall .srv.appl > .lamps{align-self:flex-start;margin-top:12px;}
+/* a readout that runs along is one line tall, and its window is too */
+.srv.two .srvface .disp,.srv.two .swface .disp,.srv.cols .scol .disp{min-height:0;}
+/* interface names are lowercase in Linux, and the room prints them so */
+.rack .torname{font-family:var(--mono);text-transform:none;letter-spacing:.02em;font-size:12px;}
+.rack .powersw .lbl{text-transform:none;letter-spacing:.04em;font-family:var(--mono);font-size:11.5px;}
+
+/* ---------- jacks: one socket, its ring in the colour of the cable it takes ----------
+   Every port on a unit's face is the same 11px socket: a dark hole in a ring.
+   The ring is coloured by what plugs in, the colour of that cable: watches
+   kube-apiserver (orange), pulls from the registry (steel), the pod network
+   (green), kube-proxy writing rules (gold), from outside (light). A jack
+   with nothing live on it keeps a plain metal ring. */
+.rkstack .srv .ports3{gap:6px;}
+.rkstack .srv .ports3 > i,.rack .tor.nfrules > .pt,.rack .tor.nfrules > .progport{
+  --jack:color-mix(in oklab, #8f897d calc(var(--day-t) * 100%), #5a564f);
+  --hole:color-mix(in oklab, #24211d calc(var(--day-t) * 100%), #0c0b0a);
+  position:relative;flex:none;width:11px;height:11px;border-radius:3px;opacity:1;
+  background:radial-gradient(circle at 50% 40%, rgba(255,255,255,.08) 0 1px, transparent 1.6px), var(--hole);
+  box-shadow:inset 0 0 0 2px var(--jack), inset 0 0 0 3px rgba(0,0,0,.5), 0 1px 0 color-mix(in srgb, rgba(255,255,255,.6) calc(var(--day-t) * 100%), rgba(255,255,255,.06));}
+/* round jacks for a lead that programs or watches, square for a data path */
+.rkstack .srv .ports3 > .mgport,.rkstack .srv .ports3 > .progport,.rack .tor.nfrules > .progport{border-radius:50%;}
+.rkstack .srv .ports3 > .mgport{--jack:var(--accent);}
+.rkstack .srv .ports3 > .progport,.rack .tor.nfrules > .progport{--jack:color-mix(in oklab, #9a6a12 calc(var(--day-t) * 100%), #e8c98a);}
+.rkstack .srv .ports3 > .pt.hba{--jack:var(--steel);}
+.rack .tor.nfrules > .pt.wan{--jack:color-mix(in oklab, #5a554c calc(var(--day-t) * 100%), #d6d1c7);}
+.rkstack .srv.up .ports3 > .pt.nic{--jack:var(--ok);}
+.rkstack .srv:is(.boot,.fault,.halt) .ports3 > .pt.nic{--jack:var(--warn);}
+/* a dark unit's jacks are cold metal, whatever they take */
+.rkstack .srv.off .ports3 > i,.rack.dark .rkstack .srv .ports3 > i,.rack.dark .tor.nfrules > :is(.pt,.progport){
+  --jack:color-mix(in oklab, #8f897d calc(var(--day-t) * 100%), #3f3c37);}
