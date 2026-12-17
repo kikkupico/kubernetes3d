@@ -560,6 +560,8 @@ function unitHtml(opts: {
 	comp?: string;
 }): string {
 	const nm = bigName(opts.name);
+	// under a long name the readout has the face's width, so it reads as one line: its facts run on, not down
+	const readout = nm.two && opts.readout ? opts.readout.replace(/<br\s*\/?>/g, " · ") : opts.readout;
 	return `
 	<div class="ru ${nm.two ? "two" : ""}">
 		<span class="ulab"></span>
@@ -567,20 +569,24 @@ function unitHtml(opts: {
 			<i class="ear l"></i>
 			<div class="lamps"><i class="pwr amb-led"></i><i class="st amb-led" ${opts.lampId ? `id="${opts.lampId}"` : ""}></i></div>
 			<div class="sbody">
-				${nm.html}
+				${nm.two ? `<div class="shead">${nm.html}${opts.power ?? ""}</div>` : nm.html}
 				<div class="srvface">
-					${opts.readout ? `<span class="disp">${opts.readout}</span>` : ""}
+					${readout ? `<span class="disp">${readout}</span>` : ""}
 					${opts.sub ? `<span class="simg">${opts.sub}</span>` : ""}
 				</div>
 			</div>
-			${opts.power ?? ""}
+			${nm.two ? "" : (opts.power ?? "")}
 			<div class="ports3">${opts.ports ?? ""}</div>
 			<i class="ear r"></i>
 		</div>
 	</div>`;
 }
 
-/** A taller unit: a heading, then whatever its face carries. */
+/**
+ * A taller unit: a heading, then whatever its face carries. With `side`, a
+ * short name keeps its readout under it in a left column, and the face's
+ * hardware takes the column to its right instead of the rows below.
+ */
 function tallUnitHtml(
 	cls: string,
 	height: number,
@@ -591,17 +597,21 @@ function tallUnitHtml(
 	state: "up" | "off" | "boot" = "up",
 	power = "",
 	comp = "",
+	side = false,
 ): string {
+	const nm = bigName(name);
+	const cols = side && !nm.two;
+	const disp = readout ? `<span class="disp">${readout}</span>` : "";
 	return `
-	<div class="ru tall two" style="min-height:${height}px;">
+	<div class="ru tall ${cols ? "" : "two"}" style="min-height:${height}px;">
 		<span class="ulab"></span>
-		<div class="srv appl two ${cls} ${state} ${comp && selComp === comp ? "sel" : ""}" ${comp ? `data-comp="${esc(comp)}"` : ""}>
+		<div class="srv appl ${cols ? "cols" : "two"} ${cls} ${state} ${comp && selComp === comp ? "sel" : ""}" ${comp ? `data-comp="${esc(comp)}"` : ""}>
 			<i class="ear l"></i>
 			<div class="lamps"><i class="pwr amb-led"></i><i class="st amb-led"></i></div>
 			<div class="sbody">
-				${bigName(name).html}
+				${cols ? `<div class="scol">${nm.html}${disp}</div>` : nm.html}
 				<div class="swface">
-					${readout ? `<span class="disp">${readout}</span>` : ""}
+					${cols ? "" : disp}
 					${body}
 					${sub ? `<span class="simg">${sub}</span>` : ""}
 				</div>
@@ -844,8 +854,9 @@ function serviceHtml(svcName: string, kind: "web" | "api"): string {
 	const vip = svc.spec?.clusterIP ?? "—";
 	const p = svc.spec?.ports?.[0];
 	const type = svc.spec?.type ?? "ClusterIP";
-	// six jacks, each wide enough for its pod's five-character suffix at 11px
-	const W = 240;
+	// a jack per endpoint (six at most), each wide enough for its pod's five-character suffix at 11px,
+	// and room for the "EndpointSlice n/n ready" line above them
+	const W = Math.max(160, 40 + Math.min(6, eps.length) * 36);
 	const H = 54;
 	const vx = 8;
 	const vy = 30;
@@ -861,20 +872,21 @@ function serviceHtml(svcName: string, kind: "web" | "api"): string {
 	const portLine = `${esc(String(vip))}:${p?.port ?? "—"} → :${p?.targetPort ?? "—"}${p?.nodePort ? `<br>nodePort ${p.nodePort}` : ""}`;
 	return tallUnitHtml(
 		`vip ${kind}`,
-		136,
+		96,
 		`${esc(svcName)} <span class="dim">Service · ${esc(type)}</span>`,
 		"",
 		`<div class="vrow">
-			<svg class="vsvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
+			<svg class="vsvg" viewBox="0 0 ${W} ${H}" style="width:${W}px" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
 				<text class="viplab" x="2" y="9">EndpointSlice <tspan class="dim">${ready}/${eps.length} ready</tspan></text>
 				<circle class="epad vip ${ready > 0 ? "on" : "down"}" cx="${vx}" cy="${vy}" r="4.5"/>
-				${jacks || `<text class="eplab" x="120" y="30" text-anchor="middle">no endpoints</text>`}
+				${jacks || `<text class="eplab" x="${W / 2}" y="30" text-anchor="middle">no endpoints</text>`}
 			</svg>
 		</div>`,
 		portLine,
 		svcState,
 		"",
 		`svc:${svcName}`,
+		true,
 	);
 }
 

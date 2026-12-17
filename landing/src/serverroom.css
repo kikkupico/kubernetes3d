@@ -659,7 +659,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 
 /* ---------- a Service, as the patch panel it has always been ---------- */
 .vrow{display:flex;align-items:center;padding:0 2px;min-width:0;}
-.vsvg{width:100%;height:auto;max-width:264px;}
+.vsvg{height:auto;max-width:100%;}
 .vsvg .vipad{fill:#211f1c;stroke:#3f3c37;stroke-width:1;}
 .vsvg .viplab{font-family:var(--mono);font-size:11px;fill:var(--ink-line);}
 .vsvg .viplab.dim,.vsvg .dim{fill:var(--ink-mute);}
@@ -1523,6 +1523,17 @@ body[data-theme="day"] .dep.ext i{background:#3a3732;}
 .srv.two .swface{flex:1 1 auto;padding:0;}
 .ru.two{height:auto;max-height:none;flex:none;}
 .srv.two .lamps{align-self:flex-start;margin-top:14px;}
+/* a long name's row also carries the unit's run/stop switch, so the readout under it has the full width */
+.srv.two .shead{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0;}
+.srv.two .shead .sbig{flex:0 1 auto;}
+.srv.two .shead .unitsw{flex:none;margin-top:2px;}
+/* a short name on a tall face: the name and its readout on the left, the face's hardware on the right */
+.ru.tall{height:auto;}
+.srv.cols .sbody{flex-direction:row;align-items:flex-start;gap:14px;padding:9px 0 8px;}
+.srv.cols .scol{flex:none;display:flex;flex-direction:column;gap:6px;min-width:0;}
+.srv.cols .scol .disp{margin:0;padding:3px 6px;font-size:11px;line-height:1.35;width:fit-content;}
+.srv.cols .swface{flex:1 1 auto;min-width:0;align-self:stretch;justify-content:center;padding:0;}
+.srv.cols .lamps{align-self:flex-start;margin-top:14px;}
 /* under a name the readout is as wide as what it says: a screen across the whole face would be mostly dark */
 .srv.two .srvface .disp,.srv.two .swface .disp{width:fit-content;max-width:100%;}
 .srv.appl .lamps,.srv.pod .lamps{flex:none;align-self:center;}
