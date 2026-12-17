@@ -1915,3 +1915,35 @@ body:has(#modalBackdrop:not([hidden])) :is(.iso-hud,.iso-hint){visibility:hidden
 /* a dark unit's jacks are cold metal, whatever they take */
 .rkstack .srv.off .ports3 > i,.rack.dark .rkstack .srv .ports3 > i,.rack.dark .tor.nfrules > :is(.pt,.progport){
   --jack:color-mix(in oklab, #8f897d calc(var(--day-t) * 100%), #3f3c37);}
+
+/* ---------- whole rack units ----------
+   Every unit is a whole number of U (32px a U, the 2px seam included):
+   snapToU in serverroom.ts sets each height from what its face needs, and
+   shares a rack's spare U out over its blanking panels. Nothing stretches. */
+.rkstack{gap:2px;}
+.rkstack > *{flex:none;}
+.rkstack > .ru,.rkstack > .ru.tall,.rkstack > .ru.two{height:auto;min-height:30px;max-height:none;flex:none;}
+.rkstack > .ru.podslot{min-height:62px;}
+.rkstack > .ru > .srv{min-height:0;}
+/* the U numbers are printed on the post now, one per U */
+.rkstack .ru > .ulab{display:none;}
+.rack .rkbody .rkpost.l{display:flex;flex-direction:column;align-items:center;overflow:hidden;
+  background-image:none;padding:0;}
+.rack .rkbody .rkpost.l i{flex:none;height:32px;display:grid;place-items:center;font-style:normal;
+  font-family:var(--mono);font-size:9.5px;letter-spacing:-.04em;line-height:1;
+  color:color-mix(in srgb, rgba(0,0,0,.55) calc(var(--day-t) * 100%), rgba(255,255,255,.4));
+  box-shadow:inset 0 -1px 0 color-mix(in srgb, rgba(0,0,0,.18) calc(var(--day-t) * 100%), rgba(0,0,0,.45));}
+/* the right post: the square holes the cage nuts go in, three to a U */
+.rack .rkbody .rkpost.r{background-image:
+  linear-gradient(180deg, transparent 0 5px, var(--hole-c) 5px 9px, transparent 9px 14px, var(--hole-c) 14px 18px, transparent 18px 23px, var(--hole-c) 23px 27px, transparent 27px);
+  background-size:5px 32px;background-repeat:repeat-y;background-position:50% 0;
+  --hole-c:color-mix(in srgb, rgba(0,0,0,.4) calc(var(--day-t) * 100%), rgba(0,0,0,.7));}
+/* eth0 and its rules fit one U, on one line */
+.rack .tor.nfrules{height:30px;}
+.rack .tor.nfrules .brname{flex-direction:row;align-items:center;gap:8px;}
+.rack .tor.nfrules .brname .disp{margin:0;}
+.rack .tor.nfrules{padding:0 10px;gap:6px;}
+.rack .tor.nfrules .torname{letter-spacing:0;}
+/* a Service's name column is the rack's name column, so its EndpointSlice starts where CoreDNS's window does */
+.srv.cols .sbody > .scol{width:var(--namecol);}
+.rack.netrack .rkstack{--namecol:172px;}

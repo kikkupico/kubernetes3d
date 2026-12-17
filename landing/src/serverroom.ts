@@ -624,7 +624,8 @@ function tallUnitHtml(
 
 /** Unused rack space. Blanking panel, nothing written on it. */
 function blankHtml(u: number | string = "", inner = ""): string {
-	return `<div class="ru"><span class="ulab">${u}</span><div class="srv blank">${inner}</div></div>`;
+	// an empty pod slot is a pod's size, so a pod arriving does not move the rack
+	return `<div class="ru ${u !== "" ? "podslot" : ""}"><span class="ulab"></span><div class="srv blank">${inner}</div></div>`;
 }
 
 /**
@@ -633,7 +634,7 @@ function blankHtml(u: number | string = "", inner = ""): string {
  */
 function emptySlotHtml(name: string, label: string, act: string, blocked: string | undefined, height = 0): string {
 	return `
-	<div class="ru ${height ? "tall" : ""}" ${height ? `style="height:${height}px;"` : ""}>
+	<div class="ru ${height ? "tall" : ""}" ${height ? `style="min-height:${height}px;"` : ""}>
 		<span class="ulab"></span>
 		<div class="srv blank slot">
 			<span class="slotname">${name}</span>
@@ -1052,7 +1053,7 @@ function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: bo
 	const nm = bigName(`${pod.metadata?.labels?.app ?? podName.split("-")[0]} <span class="sname">${esc(podName)}</span>`);
 	return `
 	<div class="ru ${nm.two ? "two" : ""}">
-		<span class="ulab">${u}</span>
+		<span class="ulab"></span>
 		<div class="srv pod ${nm.two ? "two" : ""} ${lamp} ${selPod === podName ? "sel" : ""} ${isMarked(podName) ? "just" : ""}" data-sel="${esc(podName)}"
 			title="pod/${esc(podName)} · ${esc(status)}${ip ? ` · ${esc(ip)}` : ""} · click to inspect">
 			<i class="ear l"></i>
@@ -2536,6 +2537,43 @@ const RAIL_OUT = LANE0 + LANE * 3 + 12;
 const WALL_H_OVER = 150;
 const FLOOR_LIP = 16;
 
+/**
+ * The rack unit, as drawn: one U of height including the 2px between two
+ * units (a 19" front is about eleven U wide, so ~32px at these rack widths).
+ */
+const U_PITCH = 32;
+const U_GAP = 2;
+
+/**
+ * Bolt every unit into whole rack units, as real equipment is: each takes the
+ * height its face needs rounded up to whole U, and every rack holds the same
+ * number of U, its spare U shared out over its blanking panels (bottom ones
+ * first). Then the posts are marked: a number per U on the left post, counted
+ * from the bottom. Reads all heights before writing any, so it costs two layouts.
+ */
+function snapToU(stacks: HTMLElement[]): void {
+	const kids = stacks.map((st) => [...st.children] as HTMLElement[]);
+	for (const ks of kids) for (const k of ks) k.style.height = "";
+	const need = kids.map((ks) => ks.map((k) => Math.max(1, Math.ceil((k.offsetHeight + U_GAP) / U_PITCH))));
+	const total = need.map((ns) => ns.reduce((a, b) => a + b, 0));
+	const rackU = Math.max(0, ...total);
+	stacks.forEach((st, r) => {
+		const ns = need[r];
+		const blanks = kids[r].map((k, i) => (k.querySelector(":scope > .srv.blank:not(.slot)") ? i : -1)).filter((i) => i >= 0);
+		let spare = rackU - total[r];
+		for (let j = blanks.length - 1; spare > 0 && blanks.length; j = j > 0 ? j - 1 : blanks.length - 1, spare--) ns[blanks[j]]++;
+		kids[r].forEach((k, i) => (k.style.height = `${ns[i] * U_PITCH - U_GAP}px`));
+		const post = st.parentElement?.querySelector<HTMLElement>(":scope > .rkpost.l");
+		if (post) {
+			const marks = Array.from({ length: rackU }, (_, i) => `<i>${rackU - i}</i>`).join("");
+			if (post.dataset.u !== String(rackU)) {
+				post.innerHTML = marks;
+				post.dataset.u = String(rackU);
+			}
+		}
+	});
+}
+
 const NORMAL: Record<Row, V3> = { L: v3(1, 0, 0), B: v3(0, 0, -1) };
 
 /** The faces of one cabinet. */
@@ -2591,14 +2629,15 @@ function layoutRoom(): void {
 	take(".rack.cprack, .rack.netrack", "L", RACK_D);
 	take(".rack[data-node], .rack.spare", "B", RACK_D);
 
-	// every cabinet in the room is the same height, as real ones are; the units take up the slack
+	// every cabinet in the room is the same height, as real ones are, and holds the same number of U
 	const frontOf = (el: HTMLElement) => el.querySelector<HTMLElement>(".rkfront")!;
 	let rackH = 0;
 	// measured from scratch every time: a height left from the last layout would only grow
 	for (const f of found) frontOf(f.el).style.height = "";
+	snapToU(found.map((f) => f.el.querySelector<HTMLElement>(".rkstack")).filter((st): st is HTMLElement => !!st));
 	for (const f of found) rackH = Math.max(rackH, frontOf(f.el).offsetHeight);
-	// a little headroom, which the units share out, and the plinth the cabinet stands on
-	rackH += 24 + PLINTH_H;
+	// and the plinth the cabinet stands on
+	rackH += PLINTH_H;
 	for (const f of found) frontOf(f.el).style.height = `${rackH}px`;
 
 	// along the rows
