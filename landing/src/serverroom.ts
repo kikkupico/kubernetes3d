@@ -3256,6 +3256,20 @@ function updateJumpActive(): void {
 		if ((ix * iy) / ((f.x1 - f.x0) * (f.y1 - f.y0)) > 0.85) bestD = -1;
 		if (bestD < 0) best = WHOLE;
 	}
+	// what is inspected, while it is in sight, says where you are: a tall rack's middle can be
+	// further off than a small neighbour's even when its name plate is in the middle of the view
+	const picked = bestD < 0 ? null : document.querySelector<HTMLElement>(".srv.sel, .tor.sel, .rkhead.sel, .wpfront.sel");
+	if (picked) {
+		const vr = document.getElementById("isoViewport")?.getBoundingClientRect();
+		const r = picked.getBoundingClientRect();
+		const { w, h } = camera.area();
+		const inSight = vr && r.right > vr.left && r.left < vr.left + w && r.bottom > vr.top && r.top < vr.top + h;
+		const key = picked.closest<HTMLElement>("[data-jump-key]")?.dataset.jumpKey ?? picked.closest<HTMLElement>("[data-node]")?.dataset.node ?? (picked.closest(".wallplate") ? "out" : "");
+		if (inSight && key) {
+			best = key;
+			bestD = -1;
+		}
+	}
 	for (const t of bestD < 0 ? [] : jumpTargets()) {
 		const r = jumpRect(t.key);
 		if (!r) continue;
@@ -3268,6 +3282,15 @@ function updateJumpActive(): void {
 	if (best === jumpActive) return;
 	jumpActive = best;
 	document.querySelectorAll<HTMLElement>(".jb").forEach((b) => b.classList.toggle("on", b.dataset.jump === best));
+	// on a narrow screen the strip scrolls: keep the current pill in sight, without moving the page
+	const on = document.querySelector<HTMLElement>(".jb.on");
+	const strip = on?.parentElement;
+	if (on && strip && strip.scrollWidth > strip.clientWidth) {
+		const left = on.offsetLeft - strip.offsetLeft;
+		if (left < strip.scrollLeft || left + on.offsetWidth > strip.scrollLeft + strip.clientWidth) {
+			strip.scrollTo({ left: Math.max(0, left - (strip.clientWidth - on.offsetWidth) / 2), behavior: reduceMotion ? "auto" : "smooth" });
+		}
+	}
 }
 
 const narrow = window.matchMedia("(max-width: 900px)");

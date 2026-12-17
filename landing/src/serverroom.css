@@ -1333,17 +1333,17 @@ body[data-theme="day"] .dep.hi{background:rgba(0,0,0,.06);}
 /* ---------- inspecting components ---------- */
 /* everything that can be inspected says so under a mouse */
 [data-comp]{cursor:pointer;}
-/* drawn as an outline: the units' own shading is a box-shadow, and the day
-   theme's material rules for them are more specific than any ring's */
 /* pointing at something inspectable underlines its name, the way a node's name plate does;
-   the whole face stays the target */
+   the whole face stays the target. Only where there is a pointer: a tap leaves :hover stuck */
+@media (hover:hover){
 .srv[data-sel]:hover:not(.sel) .sbig b,.srv[data-comp]:hover:not(.sel) .sbig b,
 .tor[data-comp]:hover:not(.sel) .torname{text-decoration:underline;text-decoration-color:var(--accent);
   text-decoration-thickness:max(1.5px,.06em);text-underline-offset:.14em;}
+.rkhead[data-comp]:hover:not(.sel) .rknm,.wpfront[data-comp]:hover:not(.sel) .rknm{text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:4px;}
+}
 /* what is inspected: its name underlined harder, as a node's name plate is; no ring */
 .srv.sel .sbig b,.tor.sel .torname{text-decoration:underline;text-decoration-color:var(--accent);
   text-decoration-thickness:max(2.5px,.1em);text-underline-offset:.14em;}
-.rkhead[data-comp]:hover:not(.sel) .rknm,.wpfront[data-comp]:hover:not(.sel) .rknm{text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:4px;}
 .rkhead.sel .rknm,.wpfront.sel .rknm{text-decoration:underline 2px;text-decoration-color:var(--accent);text-underline-offset:4px;}
 .cwhat{margin:0;font-size:13.5px;line-height:1.55;color:var(--ink-dim);text-wrap:pretty;}
 .dep.fab i{background:var(--ok);height:3px;}
