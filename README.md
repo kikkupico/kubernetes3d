@@ -1,30 +1,58 @@
 # kubernetes3d
 
-See how Kubernetes works, component by component: a live cluster drawn as a server room, where kube-apiserver, etcd, the scheduler, the controllers, kubelet and kube-proxy do their jobs in front of you. It is for understanding Kubernetes, not for learning to drive it: make something happen and watch which component notices, what it does, and in what order. Every box, label and cable is a real Kubernetes object or component; the racks, bezels, lamps and patch cables are only the drawing style. A skeuomorphic, Braun-disciplined interface over [webernetes](https://github.com/ngrok/webernetes), a simulator that runs a subset of Kubernetes entirely in the browser (much of it ported from Kubernetes' own code; etcd is an in-memory stand-in, the scheduler and kube-proxy are simplified, and containers are small programs, not images), lit with [ambientcss](https://github.com/kikkupico/ambientcss).
+**See how Kubernetes works: a live cluster, drawn as a server room.**
 
-## Getting Started
+<a href="https://kubernetes3d.pages.dev/scenarios/node-failure"><img src="docs/node-failure.gif" alt="A node in the server room loses power and goes dark; a little later its api and web pods reappear on the other two nodes." width="640" /></a>
 
-### Development
-Start the dev server for the landing page:
-```bash
-pnpm dev
-# or: npm run dev
-```
+**[Try it live](https://kubernetes3d.pages.dev)**. It runs in your browser, with nothing to
+install and no account.
 
-### Production Build
-Build the landing page for deployment:
-```bash
-pnpm build
-# or: npm run build
-```
-Output directory: `landing/dist`
+Every box, label and cable here is a real Kubernetes object or component, named the way
+kubectl names it:
+- kube-apiserver, etcd, the scheduler and the controllers in the control-plane rack;
+- kubelet, kube-proxy, containerd and the pods in each node's rack;
+- Services as patch panels wired to their endpoints.
 
-### Deployment
-Deploy to Cloudflare Pages via Wrangler:
-```bash
-pnpm deploy
-# or: npm run deploy
-```
+The racks, lamps and patch cables are only the drawing style. Make something happen and watch
+which component notices, what it does, and in what order.
+
+It's for understanding Kubernetes, not for learning to drive it.
+
+## Things to try
+- **[Switch off a node](https://kubernetes3d.pages.dev/scenarios/node-failure)** and watch
+  kube-controller-manager count down to NotReady. Then watch it evict the pods and the
+  scheduler place their replacements.
+- **[Kill a container from the inside](https://kubernetes3d.pages.dev/scenarios/liveness-probe-failure)**:
+  run `rm /tmp/healthy` in a pod's `kubectl exec` terminal and watch the liveness probe fail
+  and the kubelet restart it.
+- **[Build a cluster by hand](https://kubernetes3d.pages.dev/build-by-hand)**. Start from
+  empty racks and add etcd, kube-apiserver, the controllers, a node and a CNI plugin one at a
+  time, seeing what doesn't work until each one is there.
+- **Roll out**:
+  - a good image;
+  - a bad image;
+  - Recreate vs RollingUpdate.
+- **Send a burst of requests**, or stop CoreDNS, the scheduler or kube-proxy to see what each
+  was doing.
+
+There are a dozen scenarios in all, in the menu at the top. Each makes one thing happen and
+says what to watch.
+
+<a href="https://kubernetes3d.pages.dev"><img src="docs/server-room.jpg" alt="The whole server room: a kubectl panel on the left; the control-plane, cluster-network and three node racks on the right, with cables between them." /></a>
+
+## How it works
+The cluster is [**webernetes**](https://github.com/ngrok/webernetes), ngrok's simulator that
+runs a subset of Kubernetes entirely in the browser. Much of it is ported from Kubernetes'
+own code. Not everything is real:
+- etcd is an in-memory stand-in;
+- the scheduler and kube-proxy are simplified;
+- containers are small programs, not images.
+
+kubernetes3d mirrors the cluster's state and draws it. The cables and lamps light up when the
+real components act. The room is lit with [**Ambient CSS**](https://github.com/kikkupico/ambientcss),
+physically based lighting in plain CSS.
+
+If it helped Kubernetes click for you, a ⭐ helps other people find it.
 
 ## Starting a cluster
 The site opens on **the playground** (two apps running and taking requests). The first time,
@@ -94,6 +122,31 @@ shipping changes (good and bad rollouts, Recreate vs RollingUpdate) · when thin
 The board's screen has `get pods`, `get rs` and `get events`; a pod's inspector shows
 its owner chain from its ownerReferences, with the ReplicaSet's selector.
 Stopping one partway undoes its effects.
+
+## Development
+
+### Run locally
+Start the dev server for the landing page:
+```bash
+pnpm install
+pnpm dev
+# or: npm run dev
+```
+
+### Build
+Build the landing page for deployment:
+```bash
+pnpm build
+# or: npm run build
+```
+Output directory: `landing/dist`
+
+### Deploy
+Deploy to Cloudflare Pages via Wrangler:
+```bash
+pnpm deploy
+# or: npm run deploy
+```
 
 ## Project Structure
 - `landing/` — the app (Vite + TypeScript + webernetes + ambientcss)
