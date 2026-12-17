@@ -75,6 +75,8 @@ let selPod: string | null = null;
 /** The component being inspected instead of a pod: see compInspectorHtml for its ids. */
 let selComp: string | null = null;
 const inspecting = (): boolean => selPod !== null || selComp !== null;
+/** A scenario the address asked for: it plays once the playground is up. */
+let linkedScenario: Scenario | null = null;
 /** The "?" dialog: how to read the room, and about. */
 let helpOpen = false;
 let helpTab: "read" | "about" = "read";
@@ -3424,6 +3426,7 @@ function stopScenario(): void {
 	scenarioRunning = null;
 	scenarioStepLabel = "";
 	scenarioStepWatch = "";
+	if (interrupted) syncRoute();
 	stopFollow(false);
 	scheduleRender();
 	// an interruption must not leave its half-finished effects (a stopped node,
@@ -3442,6 +3445,7 @@ async function runScenario(scenario: Scenario): Promise<void> {
 	tipStep("done");
 	const token = ++scenarioToken;
 	scenarioRunning = scenario.id;
+	syncRoute(scenario);
 	if (scenario.readout) readout = scenario.readout;
 	startFollow();
 	for (const [i, step] of scenario.steps.entries()) {
@@ -3462,6 +3466,7 @@ async function runScenario(scenario: Scenario): Promise<void> {
 	scenarioRunning = null;
 	scenarioStepLabel = "";
 	scenarioStepWatch = "";
+	syncRoute();
 	stopFollow(true);
 	// the takeaway stays a while, long enough to read twice
 	scenarioDone = scenario.id;
@@ -3797,23 +3802,55 @@ function initRoom(simulator: Sim): void {
 	window.setInterval(pulsePulls, 700);
 }
 
-const isMode = (v: string | null): v is StartMode => v === "build" || v === "empty" || v === "demo";
+// ==========================================================================
+// routes: the address names what is on screen, the way the heading does.
+//   /                      the playground: the default (/playground is the same, tidied to /)
+//   /empty-cluster         /build-by-hand
+//   /scenarios/<slug>      the playground, with that scenario playing
+// While a scenario plays on any cluster the address is its route; when it
+// ends it goes back to the cluster's. Query parameters (?theme=) are kept.
+// ==========================================================================
+
+const MODE_ROUTE: Record<StartMode, string> = { demo: "/", empty: "/empty-cluster", build: "/build-by-hand" };
+
+/** A scenario's route name, from its title: "liveness probe failure" → liveness-probe-failure. */
+const slugOf = (sc: Scenario): string =>
+	sc.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+function routeOf(m: StartMode | null, sc?: Scenario): string {
+	if (sc) return `/scenarios/${slugOf(sc)}`;
+	return m ? MODE_ROUTE[m] : "/";
+}
+
+function parseRoute(path: string): { mode: StartMode; scenario?: Scenario } | null {
+	const p = path.replace(/\/+$/, "") || "/";
+	if (p === "/playground") return { mode: "demo" };
+	const m = (Object.keys(MODE_ROUTE) as StartMode[]).find((k) => MODE_ROUTE[k] === p);
+	if (m) return { mode: m };
+	const hit = /^\/scenarios\/([^/]+)$/.exec(p);
+	const sc = hit ? scenarios.find((x) => slugOf(x) === hit[1]) : undefined;
+	return sc ? { mode: "demo", scenario: sc } : null;
+}
+
+/** Point the address at what is on screen now, without a new history entry. */
+function syncRoute(sc?: Scenario): void {
+	const path = routeOf(mode, sc);
+	if (location.pathname !== path) history.replaceState(null, "", path + location.search);
+}
 
 /**
- * Start a cluster the chosen way. The choice goes in the URL, so a reload or a
- * shared link starts the same way, and starting over is a fresh page: nothing
- * of the old cluster can linger in the new one.
+ * Start a cluster the chosen way. The choice goes in the address, so a reload
+ * or a shared link starts the same way, and starting over is a fresh page:
+ * nothing of the old cluster can linger in the new one.
  */
 function begin(next: StartMode, scenario?: string): void {
-	const url = new URL(location.href);
-	url.searchParams.set("start", next);
-	if (scenario) url.searchParams.set("scenario", scenario);
-	else url.searchParams.delete("scenario");
+	const sc = scenarios.find((x) => x.id === scenario);
 	if (mode !== null) {
-		location.assign(url);
+		location.assign(routeOf(next, sc) + location.search);
 		return;
 	}
-	history.replaceState(null, "", url);
+	linkedScenario = sc ?? null;
+	history.replaceState(null, "", routeOf(next, sc) + location.search);
 	mode = next;
 	scenariosOpen = false;
 	// by hand, seeing where a request goes is the point; a full demo is a lot of dots
@@ -3841,12 +3878,10 @@ async function boot(next: StartMode): Promise<void> {
 	await sim.applyPreset("p3");
 	await sim.waitForEndpoints("web-svc");
 	sim.setRps(2);
-	// a link to a scenario plays it once the demo is up; a reload does not play it again
-	const url = new URL(location.href);
-	const linked = scenarios.find((x) => x.id === url.searchParams.get("scenario"));
+	// a scenario's route plays it once the playground is up
+	const linked = linkedScenario;
+	linkedScenario = null;
 	if (linked) {
-		url.searchParams.delete("scenario");
-		history.replaceState(null, "", url);
 		if (narrow.matches) setView("room");
 		void runScenario(linked);
 	}
@@ -3855,13 +3890,9 @@ async function boot(next: StartMode): Promise<void> {
 }
 
 initRoom(new Sim());
-const params = new URLSearchParams(location.search);
-const asked = params.get("start");
-if (isMode(asked)) begin(asked, params.get("scenario") ?? undefined);
-else {
-	scenariosOpen = true;
-	render();
-}
+// the playground is the default: an address that names nothing opens it, with the sheet closed
+const route = parseRoute(location.pathname) ?? { mode: "demo" as StartMode };
+begin(route.mode, route.scenario?.id);
 
 /**
  * Lift the loader once the page is styled, its fonts are in (or have had a

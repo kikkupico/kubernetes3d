@@ -27,15 +27,22 @@ pnpm deploy
 ```
 
 ## Starting a cluster
-The first visit opens the **scenarios** sheet, whose first group starts a cluster.
-The header has only that and a **?** button (how to read it, and about). Link straight to one:
+The site opens on **the playground**: two apps running and taking requests. The header's
+**scenarios** heading opens the sheet of scenarios, whose first group starts a different
+cluster; the **?** button is how to read it, and about. The address always names what is on
+screen, so any of these can be linked to:
 
-- `/?start=demo`: **the playground**, two apps running and taking requests.
-- `/?start=empty`: **an empty cluster**, 3 Ready nodes with nothing deployed.
-- `/?start=build`: **build it by hand**. Start from empty racks and add etcd,
+- `/`: **the playground** (`/playground` works too, and becomes `/`).
+- `/empty-cluster`: **an empty cluster**, 3 Ready nodes with nothing deployed.
+- `/build-by-hand`: **build it by hand**. Start from empty racks and add etcd,
   kube-apiserver, the controllers, a node, a CNI plugin and the rest, seeing what does not
   work until each one is there.
-- `/?start=demo&scenario=<id>`: the playground, then a scenario plays, e.g. `scenario=dns`.
+- `/scenarios/<slug>`: the playground with a scenario playing, the slug made from its title,
+  e.g. `/scenarios/liveness-probe-failure` or `/scenarios/looking-up-a-name`. While a
+  scenario plays the address is its route; when it ends it goes back to the cluster's.
+
+Any other path opens the playground at `/`. Cloudflare Pages serves `index.html` for every path
+because there is no `404.html`; keep it that way.
 
 ## The Server Room
 `/` (`landing/index.html`, `landing/src/serverroom.ts`) is the only page. It is accurate
