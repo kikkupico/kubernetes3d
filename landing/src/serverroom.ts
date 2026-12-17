@@ -3305,7 +3305,28 @@ function patchRoom(next: string[]): boolean {
 	return changed;
 }
 
+/** About opens on launch until it has been put away once; "?" brings it back any time. */
+const ABOUT_KEY = "k3d-about";
+let aboutAtLaunch = false;
+
+function aboutSeen(): boolean {
+	try {
+		return localStorage.getItem(ABOUT_KEY) === "seen";
+	} catch {
+		return false;
+	}
+}
+
 function syncModals(): void {
+	// however the launch's about was put away (close, Escape, a way in, "?"), that was once
+	if (aboutAtLaunch && !helpOpen) {
+		aboutAtLaunch = false;
+		try {
+			localStorage.setItem(ABOUT_KEY, "seen");
+		} catch {
+			// private mode: it opens again next time, which is harmless
+		}
+	}
 	const podOpen = inspecting();
 	$("cartModal").hidden = !podOpen;
 	$("helpModal").hidden = !helpOpen;
@@ -3839,8 +3860,8 @@ function startOver(next: StartMode): void {
 function begin(next: StartMode, sc?: Scenario): void {
 	linkedScenario = sc ?? null;
 	history.replaceState(null, "", routeOf(next, sc) + location.search);
-	// a launch opens on what this is; a link to a scenario goes straight to it
-	helpOpen = !sc;
+	// a first launch opens on what this is; a link to a scenario goes straight to it
+	helpOpen = aboutAtLaunch = !sc && !aboutSeen();
 	helpTab = "about";
 	mode = next;
 	scenariosOpen = false;

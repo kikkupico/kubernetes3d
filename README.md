@@ -27,8 +27,9 @@ pnpm deploy
 ```
 
 ## Starting a cluster
-The site opens on **the playground** (two apps running and taking requests) with the
-**about** dialog over it: what this is, and how to play scenarios. The heading in the middle
+The site opens on **the playground** (two apps running and taking requests). The first time,
+the **about** dialog is over it: what this is, and how to play scenarios. Once it has been
+put away it stays away (a `k3d-about` key in localStorage). The heading in the middle
 of the header names what is on screen (playground, the scenario playing, build it by hand)
 and opens the scenarios, whose first group starts a different cluster. The **?** button
 brings back about, and how to read the room. A link to a scenario skips about and plays it.
