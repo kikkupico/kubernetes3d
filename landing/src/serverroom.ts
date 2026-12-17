@@ -3248,10 +3248,13 @@ function updateJumpActive(): void {
 	const c = camera.centre();
 	let best = "";
 	let bestD = Infinity;
-	// most of the room in view is the whole room, wherever the middle falls
+	// the room framed by the camera, or most of it in view, is the whole room, wherever the middle falls
 	const v = camera.visible();
 	const f = room?.fit;
-	if (f) {
+	if (camera.auto) {
+		best = WHOLE;
+		bestD = -1;
+	} else if (f) {
 		const ix = Math.max(0, Math.min(v.x1, f.x1) - Math.max(v.x0, f.x0));
 		const iy = Math.max(0, Math.min(v.y1, f.y1) - Math.max(v.y0, f.y0));
 		if ((ix * iy) / ((f.x1 - f.x0) * (f.y1 - f.y0)) > 0.85) bestD = -1;
