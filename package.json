@@ -2,13 +2,13 @@
   "name": "kubernetes3d",
   "private": true,
   "scripts": {
-    "dev": "pnpm --filter kubernetes3d-landing dev",
-    "build": "pnpm --filter kubernetes3d-landing build",
-    "preview": "pnpm --filter kubernetes3d-landing preview",
-    "deploy": "pnpm build && wrangler pages deploy landing/dist",
-    "test": "pnpm --filter kubernetes3d-landing test",
-    "test:coverage": "pnpm --filter kubernetes3d-landing test:coverage",
-    "test:e2e": "pnpm --filter kubernetes3d-landing test:e2e",
+    "dev": "pnpm --filter kubernetes3d-app dev",
+    "build": "pnpm --filter kubernetes3d-app build",
+    "preview": "pnpm --filter kubernetes3d-app preview",
+    "deploy": "pnpm build && wrangler pages deploy app/dist",
+    "test": "pnpm --filter kubernetes3d-app test",
+    "test:coverage": "pnpm --filter kubernetes3d-app test:coverage",
+    "test:e2e": "pnpm --filter kubernetes3d-app test:e2e",
     "prepare": "git config core.hooksPath .githooks"
   },
   "devDependencies": {

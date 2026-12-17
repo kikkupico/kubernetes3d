@@ -24,14 +24,8 @@
 node_modules/
 .wrangler/
 dist/
-landing/dist/
 
 # Tests & Coverage
 coverage/
-landing/coverage/
 test-results/
-landing/test-results/
 playwright-report/
-landing/playwright-report/
-
-

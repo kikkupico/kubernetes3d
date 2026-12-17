@@ -76,7 +76,7 @@ Any other path opens the playground at `/`. Cloudflare Pages serves `index.html`
 because there is no `404.html`; keep it that way.
 
 ## The Server Room
-`/` (`landing/index.html`, `landing/src/serverroom.ts`) is the only page. It is accurate
+`/` (`app/index.html`, `app/src/serverroom.ts`) is the only page. It is accurate
 to Kubernetes terminology, and the server room is only how it is drawn:
 
 - **Outside the cluster**: the **client** sending requests to the NodePort, and the
@@ -126,7 +126,7 @@ Stopping one partway undoes its effects.
 ## Development
 
 ### Run locally
-Start the dev server for the landing page:
+Start the dev server:
 ```bash
 pnpm install
 pnpm dev
@@ -134,12 +134,12 @@ pnpm dev
 ```
 
 ### Build
-Build the landing page for deployment:
+Build for deployment:
 ```bash
 pnpm build
 # or: npm run build
 ```
-Output directory: `landing/dist`
+Output directory: `app/dist`
 
 ### Deploy
 Deploy to Cloudflare Pages via Wrangler:
@@ -149,7 +149,7 @@ pnpm deploy
 ```
 
 ## Project Structure
-- `landing/` — the app (Vite + TypeScript + webernetes + ambientcss)
+- `app/` — the app (Vite + TypeScript + webernetes + ambientcss)
   - `src/sim.ts` — boots the cluster, mirrors its state, exposes every action
   - `src/serverroom.ts` · `src/serverroom.css` — the room
   - `src/build.ts` — the steps for building a cluster by hand

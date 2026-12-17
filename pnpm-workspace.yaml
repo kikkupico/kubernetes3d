@@ -1,5 +1,5 @@
 packages:
-  - 'landing'
+  - 'app'
 
 allowBuilds:
   esbuild: true
