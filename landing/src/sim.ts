@@ -1081,7 +1081,12 @@ export class Sim {
 		return this.nodes.get(nodeName)?.spec?.unschedulable === true;
 	}
 
+	/**
+	 * kubectl drain: cordon first, then evict. Without the cordon the ReplicaSet's
+	 * replacements could be scheduled straight back onto the node being drained.
+	 */
 	async drainNode(nodeName: string): Promise<void> {
+		if (!this.isCordoned(nodeName)) await this.setCordon(nodeName, true);
 		for (const pod of this.podsOnNode(nodeName)) {
 			await this.killPod(pod.metadata?.name ?? "");
 		}

@@ -1,6 +1,6 @@
 # kubernetes3d
 
-A live Kubernetes cluster illustrated as a server room. Every box, label and cable is a real Kubernetes object or component; the racks, bezels, lamps and patch cables are only the drawing style. A skeuomorphic, Braun-disciplined interface over [webernetes](https://github.com/ngrok/webernetes), a real Kubernetes simulator running entirely in the browser, lit with [ambientcss](https://github.com/kikkupico/ambientcss).
+See how Kubernetes works, component by component: a live cluster drawn as a server room, where kube-apiserver, etcd, the scheduler, the controllers, kubelet and kube-proxy do their jobs in front of you. It is for understanding Kubernetes, not for learning to drive it: make something happen and watch which component notices, what it does, and in what order. Every box, label and cable is a real Kubernetes object or component; the racks, bezels, lamps and patch cables are only the drawing style. A skeuomorphic, Braun-disciplined interface over [webernetes](https://github.com/ngrok/webernetes), a real Kubernetes simulator running entirely in the browser, lit with [ambientcss](https://github.com/kikkupico/ambientcss).
 
 ## Getting Started
 
@@ -29,10 +29,10 @@ pnpm deploy
 ## Starting a cluster
 Choose how to begin, or link straight to it:
 
-- `/?start=build`: **build it by hand** (lesson chapter 0). Start from empty racks and add etcd,
+- `/?start=build`: **build it by hand** (the first group of scenarios). Start from empty racks and add etcd,
   kube-apiserver, the controllers, a node, a CNI plugin and the rest, seeing what does not
   work until each one is there.
-- `/?start=demo&lesson=<id>`: the demo, then a lesson plays, e.g. `lesson=dns`.
+- `/?start=demo&scenario=<id>`: the demo, then a scenario plays, e.g. `scenario=dns`.
 - `/?start=empty`: **an empty cluster**, 3 Ready nodes with nothing deployed.
 - `/?start=demo`: **the demo**, two apps running and taking requests.
 
@@ -67,16 +67,17 @@ holds the network namespace, so a container restart keeps it. While a pod starts
 steps through scheduled · sandbox · image · created · started · ready, and the inspector lists
 when each happened and who did it. When a node goes quiet, kube-controller-manager counts the
 seconds to NotReady and to eviction. Cordon, uncordon or drain a
-node; switch off its power and watch the cluster notice. Stop kube-scheduler and bind
+node (drain cordons it first, then evicts its pods, as `kubectl drain` does); switch off its power and watch the cluster notice. Stop kube-scheduler and bind
 Pending pods to a node by hand, or stop the controllers, kube-proxy or CoreDNS and see
 what each was doing.
 
-**Lessons** (in the header) are chapters of scenarios, played through the same controls
-you can press yourself on the **kubectl** board: 0 build a cluster by hand · 1 pods come
-alive (cold start, a pod starts) · 2 who owns a pod (a ReplicaSet keeps count, a
-Deployment owns its ReplicaSet) · 3 keeping pods healthy (liveness probe failure) ·
-4 finding each other (scale out, looking up a name) · 5 shipping changes (good and bad
-rollouts, Recreate vs RollingUpdate) · 6 when things break (node failure, load spike).
+**Scenarios** (in the header) make one thing happen at a time and say what to watch, played
+through the same controls you can press yourself on the **kubectl** board. They are grouped
+by what they show: build a cluster by hand · pods come alive (cold start, a pod starts) ·
+who owns a pod (a ReplicaSet keeps count, a Deployment owns its ReplicaSet) · keeping pods
+healthy (liveness probe failure) · finding each other (scale out, looking up a name) ·
+shipping changes (good and bad rollouts, Recreate vs RollingUpdate) · when things break
+(node failure, load spike).
 The board's screen has `get pods`, `get rs` and `get events`; a pod's inspector shows
 its owner chain from its ownerReferences, with the ReplicaSet's selector.
 Stopping one partway undoes its effects.
@@ -86,7 +87,7 @@ Stopping one partway undoes its effects.
   - `src/sim.ts` — boots the cluster, mirrors its state, exposes every action
   - `src/serverroom.ts` · `src/serverroom.css` — the room
   - `src/build.ts` — the steps for building a cluster by hand
-  - `src/scenarios.ts` — the scenarios, and the chapters of lessons they make up
+  - `src/scenarios.ts` — the scenarios, and the groups they are shown in
   - `src/images.ts` · `src/manifests.ts` — the container images and the manifests
   - `src/style.css` · `src/widgets.ts` — the material and the shared parts
 - `wrangler.toml` — Cloudflare Pages deployment configuration

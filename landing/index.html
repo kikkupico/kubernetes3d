@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#131210" />
-    <title>kubernetes3d — a live Kubernetes cluster, illustrated</title>
-    <meta name="description" content="A live Kubernetes cluster illustrated as a server room: nodes, pods, Services, the control plane and every cable between them, all real simulator state. Runs entirely in your browser on webernetes." />
+    <title>kubernetes3d — see how Kubernetes works</title>
+    <meta name="description" content="See how Kubernetes works, component by component. A live cluster drawn as a server room: kube-apiserver, etcd, the scheduler, the controllers, kubelet and kube-proxy doing their jobs in front of you, every cable a real relationship. Runs entirely in your browser on webernetes." />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
@@ -44,12 +44,12 @@
           <img class="mark" src="/logo-cube.png" alt="" aria-hidden="true" />
           <div class="brandtext">
             <h1>kubernetes3d</h1>
-            <span class="tagline">a live Kubernetes cluster, illustrated as a server room</span>
+            <span class="tagline">see how Kubernetes works: a live cluster, drawn as a server room</span>
           </div>
         </div>
         <div class="headctl">
           <span class="themesw" id="themeToggle"></span>
-          <button class="headlink lessonsbtn" id="lessonsbtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="lessonsModal">lessons</button>
+          <button class="headlink scenariosbtn" id="scenariosbtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="scenariosModal">scenarios</button>
           <button class="headlink" id="startbtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="startModal">new cluster</button>
           <button class="headlink" id="infobtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="infoModal"><span class="long">how to read it</span><span class="short">guide</span></button>
           <button class="headlink" id="aboutbtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="aboutModal">about</button>
@@ -119,11 +119,11 @@
       <button class="modal-close" id="startClose" type="button" data-act="close-modals" aria-label="close">×</button>
       <h2 id="startTitle">start a cluster</h2>
       <div class="starts">
-        <button class="startopt first" type="button" data-act="lessons">
-          <b>lessons</b>
-          <span>Seven short chapters, starting by building a cluster by hand. Each lesson plays
-          on a live cluster and says what to watch.</span>
-          <i>the best way to learn it</i>
+        <button class="startopt first" type="button" data-act="scenarios">
+          <b>scenarios</b>
+          <span>Build a cluster by hand, or make one thing happen (a pod starting, a rollout, a
+          node losing power) and see which component does what, and in what order.</span>
+          <i>see how it works</i>
         </button>
         <button class="startopt" type="button" data-act="begin|empty">
           <b>empty cluster</b>
@@ -133,15 +133,15 @@
         </button>
         <button class="startopt" type="button" data-act="begin|demo">
           <b>demo</b>
-          <span>Two apps already running and taking requests. Play a lesson, or break something.</span>
+          <span>Two apps already running and taking requests. Play a scenario, or break something.</span>
           <i>5 pods · 2 Services</i>
         </button>
       </div>
     </div>
 
-    <div class="modal lessonsmodal ambient amb-mat-glass amb-elevation-3" id="lessonsModal" role="dialog" aria-modal="true" aria-label="lessons" hidden>
+    <div class="modal scenariosmodal ambient amb-mat-glass amb-elevation-3" id="scenariosModal" role="dialog" aria-modal="true" aria-label="scenarios" hidden>
       <button class="modal-close" type="button" data-act="close-modals" aria-label="close">×</button>
-      <div id="lessons"></div>
+      <div id="scenarios"></div>
     </div>
 
     <div class="modal infomodal ambient amb-mat-glass amb-elevation-3" id="infoModal" role="dialog" aria-label="how to read it" hidden>
@@ -170,10 +170,10 @@
         </section>
         <section>
           <h3>things to try</h3>
-          <p>Open <b>lessons</b>: chapter 0 builds a cluster by hand, and the rest play
-          scenarios that say what to watch. Click any pod to inspect it and <code>kubectl exec</code> into it. Switch off a
-          node's power, or stop a component: without <b>kube-scheduler</b>, you bind Pending
-          pods yourself.</p>
+          <p>Open <b>scenarios</b>: build a cluster by hand, or play one that makes something
+          happen and says what to watch. Click any pod to inspect it and <code>kubectl exec</code> into it. Switch off a
+          node's power, or stop a component and see what it was doing: without
+          <b>kube-scheduler</b>, you bind Pending pods yourself.</p>
         </section>
       </div>
       <h3 class="keyhd">cable key</h3>
@@ -191,6 +191,12 @@
     <div class="modal aboutmodal ambient amb-mat-glass amb-elevation-3" id="aboutModal" role="dialog" aria-label="about kubernetes3d" hidden>
       <button class="modal-close" type="button" data-act="close-modals" aria-label="close">×</button>
       <h2>about kubernetes3d</h2>
+      <p>
+        kubernetes3d is for seeing how Kubernetes works, not for learning to drive it. Make
+        something happen (a pod starting, a rollout, a node losing power) and watch which
+        component notices, what it does about it, and in what order. Or take a component away
+        and see what stops working.
+      </p>
       <p>
         kubernetes3d is a real Kubernetes cluster, not a recording of one. Every node, pod,
         Deployment, Service, EndpointSlice and event on screen is live simulator state, and every

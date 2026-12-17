@@ -404,59 +404,59 @@ export const scenarios: Scenario[] = [
 	},
 ];
 
-/** A chapter of the lessons: a few scenarios that teach one part of how a cluster works. */
-export interface Chapter {
+/** A few scenarios that show one part of how a cluster works. */
+export interface ScenarioGroup {
 	id: string;
 	title: string;
 	intro: string;
 	/** Scenario ids, in the order to play them. */
-	lessons: string[];
-	/** Chapter 0: the cluster is put together by hand, which starts a new, empty one. */
+	scenarios: string[];
+	/** The first group: the cluster is put together by hand, which starts a new, empty one. */
 	build?: boolean;
 }
 
-export const chapters: Chapter[] = [
+export const scenarioGroups: ScenarioGroup[] = [
 	{
 		id: "build",
 		title: "Build a cluster",
 		intro: "Put a cluster together one part at a time, starting with empty racks, and see what doesn't work until each part is there.",
-		lessons: [],
+		scenarios: [],
 		build: true,
 	},
 	{
 		id: "pods",
 		title: "Pods come alive",
 		intro: "From a manifest to a running container: who does each part, and in what order.",
-		lessons: ["coldstart", "podstart"],
+		scenarios: ["coldstart", "podstart"],
 	},
 	{
 		id: "owners",
 		title: "Who owns a pod",
 		intro: "A Deployment owns ReplicaSets, a ReplicaSet owns pods, and labels tie each pod to its owner. Open get rs on the board to follow along.",
-		lessons: ["rskeeps", "rsowner"],
+		scenarios: ["rskeeps", "rsowner"],
 	},
 	{
 		id: "health",
 		title: "Keeping pods healthy",
 		intro: "Probes let the kubelet notice a broken container and restart it where it is.",
-		lessons: ["liveness"],
+		scenarios: ["liveness"],
 	},
 	{
 		id: "network",
 		title: "Finding each other",
 		intro: "Services, EndpointSlices and DNS: how a request finds a pod that can answer it.",
-		lessons: ["scaleout", "dns"],
+		scenarios: ["scaleout", "dns"],
 	},
 	{
 		id: "rollouts",
 		title: "Shipping changes",
 		intro: "A new version is a new ReplicaSet. The strategy decides how the old pods make way.",
-		lessons: ["goodrollout", "badrollout", "recreate"],
+		scenarios: ["goodrollout", "badrollout", "recreate"],
 	},
 	{
 		id: "failure",
 		title: "When things break",
 		intro: "Machines fail and traffic spikes: what the cluster does about it, and what it leaves to you.",
-		lessons: ["nodefail", "trafficburst"],
+		scenarios: ["nodefail", "trafficburst"],
 	},
 ];

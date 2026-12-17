@@ -43,7 +43,7 @@ import type { V1Pod } from "@ngrok/webernetes";
 import { buildSteps, takeApart, type BuildStep } from "./build";
 import { NODE_GRACE_MS, NODE_TOLERATION_MS, Sim, STARTUP_STEPS, WEB_VERSIONS, type ComponentId, type PulseInfo, type StartMode, type StartupStep, type DnsLookup } from "./sim";
 import { presets } from "./manifests";
-import { chapters, scenarios, type Scenario } from "./scenarios";
+import { scenarioGroups, scenarios, type Scenario } from "./scenarios";
 import { btn, esc, holoSwitch, led, mdot, rocker, seg } from "./widgets";
 import { Camera, P, faceMatrix, onFace, rectOf, setOrigin, union, v3, type Face, type Pt, type Rect, type V3 } from "./iso";
 
@@ -73,8 +73,8 @@ let selComp: string | null = null;
 const inspecting = (): boolean => selPod !== null || selComp !== null;
 let infoOpen = false;
 let aboutOpen = false;
-/** The lessons: chapters of scenarios, and building a cluster by hand. */
-let lessonsOpen = false;
+/** The scenarios sheet: building a cluster by hand, then scenarios grouped by what they show. */
+let scenariosOpen = false;
 /** How this cluster began. Null until the start screen has been answered. */
 let mode: StartMode | null = null;
 let startOpen = false;
@@ -1067,7 +1067,7 @@ function nodeRackHtml(nodeName: string): string {
 		ctl: `
 			<div class="cl">${led(powered ? "g blink" : "")}<span class="lbl">kubelet</span></div>
 			${btn(cordoned ? "uncordon" : "cordon", { act: `cordon|${nodeName}`, on: cordoned, tiny: true, disabled: !sim.apiOk })}
-			${btn("drain", { act: `drain|${nodeName}`, tiny: true, disabled: count === 0 || !sim.apiOk || !powered })}
+			${btn("drain", { act: `drain|${nodeName}`, tiny: true, disabled: (count === 0 && cordoned) || !sim.apiOk || !powered })}
 			<span class="disp cidr">${esc(podCidrOf(nodeName))}</span>`,
 		stack: bridge + nodeComponentsHtml(nodeName, powered, cordoned) + units,
 		foot: [
@@ -1251,7 +1251,7 @@ let tipIdx = (() => {
 function tips(): string[] {
 	return [
 		"Click anything in the room (a pod, kube-proxy, a node's name) to see what it does and how it is wired.",
-		"Open lessons and play one, then watch the cluster react. Whatever just acted is ringed for a moment.",
+		"Open scenarios and play one, then watch the cluster react. Whatever just acted is ringed for a moment.",
 		"Flip a node's power switch off: its pods keep getting requests until the cluster notices it is gone.",
 	];
 }
@@ -1998,44 +1998,45 @@ function foldable(id: string): { open: string; btn: string } {
 }
 
 /**
- * The lessons sheet: chapter 0 builds a cluster by hand, the rest are
- * scenarios grouped by what they teach. A scenario needs a working cluster,
- * so before there is one a lesson starts the demo first.
+ * The scenarios sheet: the first group builds a cluster by hand, the rest are
+ * scenarios grouped by what they show. A scenario needs a working cluster,
+ * so before there is one it starts the demo first.
  */
-function lessonsHtml(): string {
+function scenariosHtml(): string {
 	const incomplete = mode !== null && booted && !sim.isComplete() && !scenarioRunning;
-	const items = chapters
-		.map((ch, k) => {
-			const lessons = ch.build
-				? `<button class="lesson" type="button" data-act="begin|build"><b>${mode === "build" ? "start over" : "build it by hand"}</b><span>etcd, kube-apiserver, the controllers, a node and the rest, one at a time · starts a new, empty cluster</span></button>`
-				: ch.lessons
+	const items = scenarioGroups
+		.map((g) => {
+			const list = g.build
+				? `<button class="scitem" type="button" data-act="begin|build"><b>${mode === "build" ? "start over" : "build it by hand"}</b><span>etcd, kube-apiserver, the controllers, a node and the rest, one at a time · starts a new, empty cluster</span></button>`
+				: g.scenarios
 						.map((id) => scenarios.find((x) => x.id === id))
 						.filter((sc): sc is Scenario => !!sc)
 						.map(
 							(sc) =>
-								`<button class="lesson ${sc.id === scenarioRunning ? "active" : ""}" type="button" data-act="lesson|${sc.id}" ${incomplete ? "disabled" : ""}><b>${esc(sc.title)}</b><span>${esc(sc.blurb)}</span></button>`,
+								`<button class="scitem ${sc.id === scenarioRunning ? "active" : ""}" type="button" data-act="scenario|${sc.id}" ${incomplete ? "disabled" : ""}><b>${esc(sc.title)}</b><span>${esc(sc.blurb)}</span></button>`,
 						)
 						.join("");
-			return `<section class="chapter"><h3><span class="chn">${k}</span>${esc(ch.title)}</h3><p>${esc(ch.intro)}</p><div class="lessonlist">${lessons}</div></section>`;
+			return `<section class="scgroup"><h3>${esc(g.title)}</h3><p>${esc(g.intro)}</p><div class="sclist">${list}</div></section>`;
 		})
 		.join("");
 	const note = incomplete
-		? `<p class="lnote">Chapters 1 to 6 need every part of the cluster running. <button class="wblink" type="button" data-act="complete">start what is missing</button></p>`
+		? `<p class="scnote">These scenarios need every part of the cluster running. <button class="wblink" type="button" data-act="complete">start what is missing</button></p>`
 		: mode === null
-			? `<p class="lnote">A lesson from chapter 1 on starts the demo cluster, then plays.</p>`
+			? `<p class="scnote">A scenario starts the demo cluster first, then plays.</p>`
 			: "";
-	return `<h2>lessons</h2>${note}<div class="chapters">${items}</div>`;
+	const lede = `<p class="sclede">Each one makes something happen on the live cluster, then says what to look at and which component did it. Stop one partway and its effects are undone.</p>`;
+	return `<h2>scenarios</h2>${lede}${note}<div class="scgroups">${items}</div>`;
 }
 
-/** Play a lesson: on a phone, go and watch it happen. Before any cluster, start the demo with it. */
-function playLesson(id: string): void {
+/** Play a scenario: on a phone, go and watch it happen. Before any cluster, start the demo with it. */
+function playScenario(id: string): void {
 	const sc = scenarios.find((x) => x.id === id);
 	if (!sc) return;
 	if (mode === null) {
 		begin("demo", id);
 		return;
 	}
-	lessonsOpen = false;
+	scenariosOpen = false;
 	void runScenario(sc);
 	if (narrow.matches) setView("room");
 	render();
@@ -3107,7 +3108,7 @@ function render(): void {
 	noteBuilt();
 	noteChanges();
 	setHtml($("wall"), boardHtml());
-	if (lessonsOpen) setHtml($("lessons"), lessonsHtml());
+	if (scenariosOpen) setHtml($("scenarios"), scenariosHtml());
 	setHtml($("wallDispFace"), wallDisplayHtml());
 	setHtml($("wallCtlFace"), wallControlsHtml());
 	setHtml($("roomChip"), roomChipHtml());
@@ -3179,11 +3180,11 @@ function syncModals(): void {
 	$("infoModal").hidden = !infoOpen;
 	$("aboutModal").hidden = !aboutOpen;
 	$("startModal").hidden = !startOpen;
-	$("lessonsModal").hidden = !lessonsOpen;
+	$("scenariosModal").hidden = !scenariosOpen;
 	// the first time, the question has to be answered: there is no cluster behind it
 	$("startClose").hidden = mode === null;
 	// the inspector is docked beside the room, not over it: no backdrop
-	$("modalBackdrop").hidden = !(infoOpen || aboutOpen || startOpen || lessonsOpen);
+	$("modalBackdrop").hidden = !(infoOpen || aboutOpen || startOpen || scenariosOpen);
 	$("isoViewport").classList.toggle("docked", podOpen);
 	// every framing (whole room, a cabinet, a scenario following a node) keeps clear of it
 	if (camera) {
@@ -3199,7 +3200,7 @@ function syncModals(): void {
 	$("infobtn").setAttribute("aria-expanded", String(infoOpen));
 	$("aboutbtn").setAttribute("aria-expanded", String(aboutOpen));
 	$("startbtn").setAttribute("aria-expanded", String(startOpen));
-	$("lessonsbtn").setAttribute("aria-expanded", String(lessonsOpen));
+	$("scenariosbtn").setAttribute("aria-expanded", String(scenariosOpen));
 }
 
 function scheduleRender(): void {
@@ -3403,17 +3404,10 @@ function handleAction(act: string): void {
 		case "setimg": if (a !== sim.webImage()) attempt(sim.setWebImage(a)); break;
 		case "strategy": if (a !== sim.strategyOf(selDeploy)) attempt(sim.setStrategy(selDeploy, a as "RollingUpdate" | "Recreate")); break;
 		case "readout": readout = a as "pods" | "rs" | "events"; scheduleRender(); break;
-		case "scenario": {
-			const sc = scenarios.find((x) => x.id === a);
-			if (sc) void runScenario(sc);
-			// on a phone, go and watch it happen
-			if (sc && narrow.matches) setView("room");
-			break;
-		}
+		case "scenario": playScenario(a); break;
 		case "scenario-stop": stopScenario(); break;
-		case "lesson": playLesson(a); break;
-		case "lessons":
-			lessonsOpen = true;
+		case "scenarios":
+			scenariosOpen = true;
 			startOpen = false;
 			render();
 			break;
@@ -3460,7 +3454,7 @@ function handleAction(act: string): void {
 			depHover = null;
 			infoOpen = false;
 			aboutOpen = false;
-			lessonsOpen = false;
+			scenariosOpen = false;
 			// before there is a cluster, closing anything comes back to the start question
 			startOpen = mode === null;
 			render();
@@ -3568,8 +3562,8 @@ function initRoom(simulator: Sim): void {
 		input.value = "";
 		void runInTerminal(line);
 	});
-	$("lessonsbtn").addEventListener("click", () => {
-		lessonsOpen = !lessonsOpen;
+	$("scenariosbtn").addEventListener("click", () => {
+		scenariosOpen = !scenariosOpen;
 		infoOpen = false;
 		aboutOpen = false;
 		if (mode !== null) startOpen = false;
@@ -3580,7 +3574,7 @@ function initRoom(simulator: Sim): void {
 	$("infobtn").addEventListener("click", () => {
 		infoOpen = !infoOpen;
 		aboutOpen = false;
-		lessonsOpen = false;
+		scenariosOpen = false;
 		selPod = null;
 		selComp = null;
 		render();
@@ -3589,7 +3583,7 @@ function initRoom(simulator: Sim): void {
 		startOpen = true;
 		infoOpen = false;
 		aboutOpen = false;
-		lessonsOpen = false;
+		scenariosOpen = false;
 		selPod = null;
 		selComp = null;
 		render();
@@ -3597,17 +3591,17 @@ function initRoom(simulator: Sim): void {
 	$("aboutbtn").addEventListener("click", () => {
 		aboutOpen = !aboutOpen;
 		infoOpen = false;
-		lessonsOpen = false;
+		scenariosOpen = false;
 		selPod = null;
 		selComp = null;
 		render();
 	});
 	document.addEventListener("keydown", (e) => {
-		if (e.key === "Escape" && (inspecting() || infoOpen || aboutOpen || startOpen || lessonsOpen)) {
+		if (e.key === "Escape" && (inspecting() || infoOpen || aboutOpen || startOpen || scenariosOpen)) {
 			handleAction("close-modals");
 			return;
 		}
-		if (infoOpen || aboutOpen || startOpen || lessonsOpen) return;
+		if (infoOpen || aboutOpen || startOpen || scenariosOpen) return;
 		const tag = (e.target as HTMLElement | null)?.tagName;
 		if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
 		if (e.key === "+" || e.key === "=") camera?.zoomBy(1.2);
@@ -3648,11 +3642,11 @@ const isMode = (v: string | null): v is StartMode => v === "build" || v === "emp
  * shared link starts the same way, and starting over is a fresh page: nothing
  * of the old cluster can linger in the new one.
  */
-function begin(next: StartMode, lesson?: string): void {
+function begin(next: StartMode, scenario?: string): void {
 	const url = new URL(location.href);
 	url.searchParams.set("start", next);
-	if (lesson) url.searchParams.set("lesson", lesson);
-	else url.searchParams.delete("lesson");
+	if (scenario) url.searchParams.set("scenario", scenario);
+	else url.searchParams.delete("scenario");
 	if (mode !== null) {
 		location.assign(url);
 		return;
@@ -3660,7 +3654,7 @@ function begin(next: StartMode, lesson?: string): void {
 	history.replaceState(null, "", url);
 	mode = next;
 	startOpen = false;
-	lessonsOpen = false;
+	scenariosOpen = false;
 	// by hand, seeing where a request goes is the point; a full demo is a lot of dots
 	pulsesEnabled = next === "build";
 	// on a phone the steps are on the board
@@ -3686,14 +3680,14 @@ async function boot(next: StartMode): Promise<void> {
 	await sim.applyPreset("p3");
 	await sim.waitForEndpoints("web-svc");
 	sim.setRps(2);
-	// a link to a lesson plays it once the demo is up; a reload does not play it again
+	// a link to a scenario plays it once the demo is up; a reload does not play it again
 	const url = new URL(location.href);
-	const lesson = scenarios.find((x) => x.id === url.searchParams.get("lesson"));
-	if (lesson) {
-		url.searchParams.delete("lesson");
+	const linked = scenarios.find((x) => x.id === url.searchParams.get("scenario"));
+	if (linked) {
+		url.searchParams.delete("scenario");
 		history.replaceState(null, "", url);
 		if (narrow.matches) setView("room");
-		void runScenario(lesson);
+		void runScenario(linked);
 	}
 	// the rest of the demo starting (the api pods, the last readiness) is not news either
 	window.setTimeout(() => (marksOn = true), 1500);
@@ -3702,7 +3696,7 @@ async function boot(next: StartMode): Promise<void> {
 initRoom(new Sim());
 const params = new URLSearchParams(location.search);
 const asked = params.get("start");
-if (isMode(asked)) begin(asked, params.get("lesson") ?? undefined);
+if (isMode(asked)) begin(asked, params.get("scenario") ?? undefined);
 else {
 	startOpen = true;
 	render();
