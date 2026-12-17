@@ -2525,7 +2525,24 @@ interface RoomGeom {
 	sceneH: number;
 }
 
-const RACK_D = 128;
+/**
+ * A server cabinet's depth, to scale: about 1070mm, at the ~0.75px/mm the
+ * units are drawn at (a 19" front is ~360px). Real racks are nearly twice as
+ * deep as they are wide.
+ */
+const RACK_D = 800;
+/**
+ * How much of that depth the camera frames: "fit" frames the fronts, the
+ * tray and what hangs above them as if the cabinets were this deep, so the
+ * room stays at reading size and the cabinets' backs run out of the frame.
+ */
+const FRAME_D = 128;
+/**
+ * Where the plates, the status monitor and the simulation card hang: just
+ * behind the fronts, above the roofs, inside what the camera frames. They
+ * used to hang on the walls; at real depth the walls are far out of frame.
+ */
+const HANG = FRAME_D + 34;
 /** The kick plate under a cabinet's front, with its levelling feet. */
 const PLINTH_H = 16;
 /** Cabinets in a row are bolted into one suite: only a seam between them. */
@@ -2697,7 +2714,7 @@ function layoutRoom(): void {
 	// the tall one nearest the viewer, where the wall is lowest on screen
 	let pz = 40;
 	const plateFaces = plates.map((pl) => {
-		const face: Face = { o: v3(-RACK_D - 34, PLATE_Y + pl.h, pz), u: v3(0, 0, 1), v: v3(0, -1, 0) };
+		const face: Face = { o: v3(-HANG, PLATE_Y + pl.h, pz), u: v3(0, 0, 1), v: v3(0, -1, 0) };
 		pz += pl.w + 30;
 		return face;
 	});
@@ -2736,17 +2753,20 @@ function layoutRoom(): void {
 
 	// what the camera frames, and what the stage has to hold
 	const fp = floorPlan(g);
-	const dispFace: Face | null = dispEl ? { o: v3(dispX, dispY, fp.wallZ), u: v3(1, 0, 0), v: v3(0, -1, 0) } : null;
+	const hangZ = g.zb + HANG;
+	const dispFace: Face | null = dispEl ? { o: v3(dispX, dispY, hangZ), u: v3(1, 0, 0), v: v3(0, -1, 0) } : null;
 	const dispCorners = dispFace ? [onFace(dispFace, 0, 0), onFace(dispFace, dispW, 0), onFace(dispFace, 0, dispH), onFace(dispFace, dispW, dispH)] : [];
-	const ctlFace: Face | null = ctlEl ? { o: v3(ctlX, ctlY, fp.wallZ), u: v3(1, 0, 0), v: v3(0, -1, 0) } : null;
+	const ctlFace: Face | null = ctlEl ? { o: v3(ctlX, ctlY, hangZ), u: v3(1, 0, 0), v: v3(0, -1, 0) } : null;
 	const ctlCorners = ctlFace ? [onFace(ctlFace, 0, 0), onFace(ctlFace, ctlW, 0), onFace(ctlFace, 0, ctlH), onFace(ctlFace, ctlW, ctlH)] : [];
 	const plateCorners = plates.flatMap((pl, k) => [onFace(plateFaces[k], 0, 0), onFace(plateFaces[k], pl.w, 0), onFace(plateFaces[k], 0, pl.h), onFace(plateFaces[k], pl.w, pl.h)]);
 	const trayPts = [v3(RAIL_OUT, g.tray + 8, g.zStart), v3(RAIL_OUT, g.tray, g.zb), v3(g.xEnd + 20, g.tray, g.zb - RAIL_OUT)];
 	setOrigin(0, 0);
+	// the whole cabinets, for the stage; and as deep as the camera frames them, for "fit"
 	const corners: V3[] = [];
+	const framed: V3[] = [];
 	for (const p of placed) {
-		const fc = cabinetFaces(p.row, p.at, p.w, p.h, p.d, zb);
-		for (const c of fc.foot) corners.push(c, v3(c.x, p.h, c.z));
+		for (const c of cabinetFaces(p.row, p.at, p.w, p.h, p.d, zb).foot) corners.push(c, v3(c.x, p.h, c.z));
+		for (const c of cabinetFaces(p.row, p.at, p.w, p.h, Math.min(p.d, FRAME_D), zb).foot) framed.push(c, v3(c.x, p.h, c.z));
 	}
 	const raw = rectOf([...corners, ...trayPts, ...plateCorners, ...dispCorners, ...ctlCorners].map(P));
 	const wallTop = g.wallTop;
@@ -2767,7 +2787,7 @@ function layoutRoom(): void {
 	setOrigin(-sceneRaw.x0 + pad, -sceneRaw.y0 + pad);
 	g.sceneW = Math.ceil(sceneRaw.x1 - sceneRaw.x0 + pad * 2);
 	g.sceneH = Math.ceil(sceneRaw.y1 - sceneRaw.y0 + pad * 2);
-	g.fit = rectOf([...corners, ...trayPts, ...plateCorners, ...dispCorners, ...ctlCorners].map(P));
+	g.fit = rectOf([...framed, ...trayPts, ...plateCorners, ...dispCorners, ...ctlCorners].map(P));
 	stage.style.width = `${g.sceneW}px`;
 	stage.style.height = `${g.sceneH}px`;
 
@@ -2781,6 +2801,10 @@ function layoutRoom(): void {
 		const top = p.el.querySelector<HTMLElement>(".rktop, .dmtop");
 		front.style.transform = faceMatrix(fc.front);
 		if (side) {
+			// a side panel bolted against the next cabinet in its suite is never seen: at real depth
+			// each is a big layer to the phone's GPU, so only the two at the ends of the rows are drawn
+			const end = p.row === "L" ? p.at === Math.min(...placed.filter((q) => q.row === "L").map((q) => q.at)) : p.at === Math.max(...placed.filter((q) => q.row === "B").map((q) => q.at));
+			side.style.display = end ? "" : "none";
 			side.style.width = `${p.d}px`;
 			side.style.height = `${p.h}px`;
 			side.style.transform = faceMatrix(fc.side);
@@ -2829,7 +2853,8 @@ function layoutRoom(): void {
 	plates.forEach((pl, k) => {
 		const face = plateFaces[k];
 		pl.el.dataset.row = "L";
-		pl.el.style.zIndex = "5";
+		// above the cabinets: the plates hang over the roofs, which at real depth run under them
+		pl.el.style.zIndex = "1000";
 		pl.front.style.transform = faceMatrix(face);
 		boxes.set(pl.key, {
 			key: pl.key,

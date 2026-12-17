@@ -1973,3 +1973,7 @@ body:has(#modalBackdrop:not([hidden])) :is(.iso-hud,.iso-hint){visibility:hidden
 .srv.pod .pz i{font-size:11px;letter-spacing:.04em;color:var(--ink-mute);}
 .srv.pod .srvface .pz .disp{flex:1;padding:1px 6px;}
 .srv.pod .pz:not(.lit) i{color:var(--ink-faint);}
+
+/* the status monitor and the simulation card hang above the roofs, which at a
+   cabinet's real depth run on under them: they paint over the cabinets, under the cables */
+.iso-stage > .walldisp{z-index:20;}
