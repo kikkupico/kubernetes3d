@@ -119,6 +119,22 @@ test.describe("kubernetes3d server room", () => {
 		expect(afterOut).toBeLessThan(100);
 	});
 
+	test("jumping to a rack lights that rack's button in the jump strip", async ({ page }) => {
+		await skipWelcomeModal(page);
+		await page.goto("/?start=demo");
+		await expect(page.locator("html")).toHaveClass(/\bready\b/, { timeout: 15_000 });
+
+		const jumps = page.locator('.jb[data-act^="jump|"]');
+		// the nodes join a moment after the page is ready
+		await expect(page.locator('.jb[data-jump="node-3"]')).toBeVisible({ timeout: 15_000 });
+		const keys = await jumps.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.jump ?? ""));
+		expect(keys).toEqual(expect.arrayContaining(["cp", "net", "node-1", "node-2", "node-3"]));
+		for (const key of keys) {
+			await page.locator(`.jb[data-jump="${key}"]`).click();
+			await expect(page.locator(".jb.on")).toHaveAttribute("data-jump", key);
+		}
+	});
+
 	test("opens scenarios modal and starts and stops a scenario", async ({ page }) => {
 		await skipWelcomeModal(page);
 		await page.goto("/");

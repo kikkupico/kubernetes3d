@@ -3269,14 +3269,17 @@ function jumpTargets(): Array<{ key: string; label: string }> {
 	];
 }
 
-/** Stage bounds of a jump target. */
+/**
+ * Stage bounds of a jump target's front: what a jump frames, and so what the
+ * strip lights. Its depth and roof are left out, or a tall corner rack's middle
+ * sits behind its neighbour's.
+ */
 function jumpRect(key: string): Rect | null {
-	if (key === "out") {
-		const a = boxes.get("client");
-		const b = boxes.get("registry");
-		return a && b ? union(a.rect, b.rect) : (a ?? b)?.rect ?? null;
-	}
-	return boxes.get(key)?.rect ?? null;
+	const keys = key === "out" ? ["client", "registry"] : [key];
+	const fronts: Array<{ face: Face; w: number; h: number }> = keys.map((k) => boxes.get(k)).filter((b): b is Box => !!b);
+	if (key === "status" && ctlPanel) fronts.push(ctlPanel);
+	if (fronts.length === 0) return null;
+	return rectOf(fronts.flatMap((b) => [onFace(b.face, 0, 0), onFace(b.face, b.w, 0), onFace(b.face, 0, b.h), onFace(b.face, b.w, b.h)].map(P)));
 }
 
 function jumpHtml(): string {
@@ -3303,12 +3306,8 @@ function scrollToRack(key: string): void {
  * A cabinet taller than the view shows its header first; drag down for the rest.
  */
 function focusRack(key: string, animate: boolean): void {
-	const keys = key === "out" ? ["client", "registry"] : [key];
-	const fronts: Array<{ face: Face; w: number; h: number }> = keys.map((k) => boxes.get(k)).filter((b): b is Box => !!b);
-	if (!camera || fronts.length === 0) return;
-	if (key === "status" && ctlPanel) fronts.push(ctlPanel);
-	const pts = fronts.flatMap((b) => [onFace(b.face, 0, 0), onFace(b.face, b.w, 0), onFace(b.face, 0, b.h), onFace(b.face, b.w, b.h)].map(P));
-	const r = rectOf(pts);
+	const r = jumpRect(key);
+	if (!camera || !r) return;
 	const { w: vw, h: vh } = camera.area();
 	const pad = 20;
 	// the wall display is read from further back: its print is twice a cabinet's
@@ -3388,7 +3387,10 @@ function updateJumpActive(): void {
 	for (const t of bestD < 0 ? [] : jumpTargets()) {
 		const r = jumpRect(t.key);
 		if (!r) continue;
-		const d = Math.hypot((r.x0 + r.x1) / 2 - c.x, (r.y0 + r.y1) / 2 - c.y);
+		// how far the middle of the view is from the front (0 inside it), then from its middle:
+		// a front taller than the view is framed by its top, far from its own middle
+		const out = Math.hypot(Math.max(r.x0 - c.x, 0, c.x - r.x1), Math.max(r.y0 - c.y, 0, c.y - r.y1));
+		const d = out * 1e6 + Math.hypot((r.x0 + r.x1) / 2 - c.x, (r.y0 + r.y1) / 2 - c.y);
 		if (d < bestD) {
 			bestD = d;
 			best = t.key;
