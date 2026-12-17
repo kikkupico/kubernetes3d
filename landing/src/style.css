@@ -13,6 +13,15 @@
    text is 16px at about 1.55 line height and at most ~70 characters a line;
    controls are 14px; nothing anyone needs to read is set below 12px, and
    small text never drops below the muted ink (about 5:1 on the ground).
+
+   Space, in the shell: one grid of 4px units (--u). Every gap, padding and
+   control height is a whole number of units, and every line height is too,
+   so text and controls sit on the same 4px rhythm down the board, the
+   dialogs and the chips. Line heights are set in rem, not as ratios, so a
+   16px line is 24px exactly rather than 24.8px drifting off the grid.
+   One gutter (--gutter) frames the page: around it, between the header and
+   the room, between the board and the room. Overlays inside the room keep
+   one inset from its edge (--edge).
    The room itself is drawn in px (see .iso-stage in serverroom.css): it is
    scaled by the camera, and its fine print is sized for the closest zoom.
    ========================================================================== */
@@ -54,7 +63,28 @@
   --fs-text:1rem;        /* 16  running text */
   --fs-sub:1.125rem;     /* 18  dialog titles, the board's name */
   --fs-title:1.25rem;    /* 20  the masthead */
-  --lh-text:1.55; --lh-ui:1.4;
+  --lh-sub:1.75rem;      /* 28  for 18 and 20 */
+  --lh-text:1.5rem;      /* 24  for 15 and 16 */
+  --lh-ui:1.25rem;       /* 20  for 13 and 14 */
+  --lh-meta:1rem;        /* 16  for 12 */
+
+  /* ---- the shell's grid ---- */
+  --u:.25rem;                                     /* 4 */
+  --sp-1:var(--u);                                /* 4  inside a control */
+  --sp-2:calc(var(--u) * 2);                      /* 8  between related things */
+  --sp-3:calc(var(--u) * 3);                      /* 12 between items of a list */
+  --sp-4:calc(var(--u) * 4);                      /* 16 between groups */
+  --sp-6:calc(var(--u) * 6);                      /* 24 between sections */
+  --sp-8:calc(var(--u) * 8);                      /* 32 */
+  --gutter:var(--sp-3);                           /* the page's one gutter */
+  --edge:var(--sp-3);                             /* overlays inside the room, from its edge */
+  --ctl:calc(var(--u) * 7);                       /* 28 a control */
+  --ctl-sm:calc(var(--u) * 6);                    /* 24 a compact control */
+  --ctl-lg:calc(var(--u) * 8);                    /* 32 a control on its own */
+  --head-h:calc(var(--u) * 10);                   /* 40 the masthead */
+  --board-w:calc(var(--u) * 100);                 /* 400 the kubectl board */
+  --insp-w:calc(var(--u) * 116);                  /* 464 the docked inspector */
+  --pad-dialog:var(--sp-6);                       /* inside every dialog */
 
   --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
   --sans:"IBM Plex Sans","Helvetica Neue",Helvetica,Arial,sans-serif;
@@ -73,7 +103,7 @@ body[data-theme="day"] .te-btn.is-on .amb-button-cap{color:#8f5508;}
 body[data-theme="day"] .hbar .hseg{background:rgba(0,0,0,.14);}
 
 /* ---------- day/night lighting switch in masthead ---------- */
-.themesw{display:inline-flex;align-items:center;margin-right:6px;}
+.themesw{display:inline-flex;align-items:center;}
 /* the icon is on the pill: a moon at night, a sun by day, crossfading as it slides */
 .themerocker .amb-switch-pill{display:grid;place-items:center;}
 .themerocker .thm{grid-area:1/1;width:13px;height:13px;pointer-events:none;}
@@ -94,23 +124,24 @@ button{font-family:inherit;}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
 
 /* ---------- masthead ---------- */
-.apphead{display:flex;align-items:center;justify-content:space-between;gap:24px;}
-.apphead .brand{display:flex;align-items:center;gap:14px;}
-.apphead .mark{width:30px;height:34px;object-fit:contain;flex:none;display:block;}
+.apphead{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-6);}
+.apphead .brand{display:flex;align-items:center;gap:var(--sp-3);}
+.apphead .mark{width:var(--sp-8);height:var(--sp-8);object-fit:contain;flex:none;display:block;}
 /* the mark is drawn white for the night room; by day it would vanish */
 body[data-theme="day"] .apphead .mark{filter:invert(1);}
-.brandtext{display:flex;flex-direction:column;gap:3px;}
+.brandtext{display:flex;flex-direction:column;}
+/* caps sit on a 20px line; with the 20px tagline under them the brand is the masthead's 40px */
 h1{font-family:var(--mono);font-weight:600;font-size:var(--fs-title);letter-spacing:.16em;
-  text-transform:uppercase;line-height:1;}
-.tagline{font-size:var(--fs-ui);color:var(--ink-mute);letter-spacing:.01em;}
-.apphead .headctl{display:flex;align-items:center;gap:6px;}
+  text-transform:uppercase;line-height:var(--lh-ui);}
+.tagline{font-size:var(--fs-ui);line-height:var(--lh-ui);color:var(--ink-mute);letter-spacing:.01em;}
+.apphead .headctl{display:flex;align-items:center;gap:var(--sp-2);}
 .apphead .headlink{appearance:none;border:1px solid transparent;background:none;cursor:pointer;
   font-family:var(--sans);font-size:var(--fs-ui);font-weight:500;color:var(--ink-dim);
-  text-decoration:none;padding:7px 12px;border-radius:4px;}
+  text-decoration:none;height:var(--ctl-lg);padding:0 var(--sp-3);border-radius:4px;line-height:var(--lh-ui);}
 .apphead .headlink:hover{color:var(--ink);border-color:var(--hair);}
 .apphead .headlink[aria-expanded="true"]{color:var(--accent);border-color:rgba(232,105,42,.4);}
 
-.booting{padding:70px 0;text-align:center;font-family:var(--mono);
+.booting{padding:var(--sp-8) 0;text-align:center;font-family:var(--mono);
   font-size:var(--fs-ui);letter-spacing:.12em;color:var(--ink-dim);}
 
 /* ---------- modals: float over the room on ambientcss's frosted glass ---------- */
@@ -120,14 +151,15 @@ h1{font-family:var(--mono);font-weight:600;font-size:var(--fs-title);letter-spac
 /* ambientcss glass is milky by design; over a dark room it reads as smoked
    glass. A graphite tint under it keeps light text at full contrast. */
 .modal.amb-mat-glass{background-color:rgba(30,28,25,.82);}
-.modal-close{position:absolute;top:10px;right:12px;border:none;background:none;z-index:2;
-  color:var(--ink-mute);font-size:22px;line-height:1;cursor:pointer;padding:6px 8px;border-radius:4px;}
+.modal-close{position:absolute;top:var(--sp-3);right:var(--sp-3);border:none;background:none;z-index:2;
+  width:var(--ctl-lg);height:var(--ctl-lg);display:grid;place-items:center;padding:0;
+  color:var(--ink-mute);font-size:22px;line-height:1;cursor:pointer;border-radius:4px;}
 .modal-close:hover{color:var(--ink);background:rgba(255,255,255,.06);}
 
-.modal h2{font-family:var(--mono);font-weight:600;font-size:var(--fs-sub);letter-spacing:.12em;
-  text-transform:uppercase;margin:0 0 16px;color:var(--ink);}
-.modal h3{font-size:var(--fs-text);font-weight:600;color:var(--ink);margin:0 0 6px;}
-.modal p{font-size:var(--fs-text);line-height:var(--lh-text);max-width:70ch;color:var(--ink-dim);margin:0 0 12px;}
+.modal h2{font-family:var(--mono);font-weight:600;font-size:var(--fs-sub);line-height:var(--lh-sub);letter-spacing:.12em;
+  text-transform:uppercase;margin:0 0 var(--sp-4);color:var(--ink);}
+.modal h3{font-size:var(--fs-text);line-height:var(--lh-text);font-weight:600;color:var(--ink);margin:0 0 var(--sp-1);}
+.modal p{font-size:var(--fs-text);line-height:var(--lh-text);max-width:70ch;color:var(--ink-dim);margin:0 0 var(--sp-3);}
 .modal p:last-child{margin-bottom:0;}
 .modal p b{color:var(--ink);font-weight:600;}
 .modal a{color:var(--steel);}

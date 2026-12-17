@@ -2001,7 +2001,7 @@ function podInspectorHtml(): string {
 		<div class="cartnote">
 			<span class="cnhd">how it is wired <span class="cnhint">· point at a line to see its cable</span></span>
 			<div class="deps">${deps}</div>
-			<span class="cnhd" style="margin-top:14px;">owner chain</span>
+			<span class="cnhd next">owner chain</span>
 			<div class="chain">${chain}</div>
 		</div>
 		<div class="cscreen">${startupHtml(pod)}${events ? `<div class="evhd ${sim.startups.has(podName) ? "" : "first"}">Events</div><ul class="evs">${events}</ul>` : ""}</div>
@@ -3451,7 +3451,8 @@ function syncModals(): void {
 			? { right: 0, bottom: 0 }
 			: narrow.matches
 				? { right: 0, bottom: panel.offsetHeight }
-				: { right: panel.offsetWidth + 24, bottom: 0 };
+				: // the panel, and the same inset again on its far side (both are --edge in the CSS)
+					{ right: panel.offsetWidth + 2 * (parseFloat(getComputedStyle(panel).right) || 0), bottom: 0 };
 		updateZoomLimits();
 	}
 	if (!podOpen) termPod = null;
