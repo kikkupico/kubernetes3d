@@ -2140,9 +2140,9 @@ function scenariosHtml(): string {
 	const note = incomplete
 		? `<p class="scnote">These scenarios need every part of the cluster running. <button class="wblink" type="button" data-act="complete">start what is missing</button></p>`
 		: mode === null
-			? `<p class="scnote">Start a cluster, or pick a scenario: it starts the playground first, then plays.</p>`
+			? `<p class="scnote">Pick where to start, or pick a scenario: it starts the playground first, then plays.</p>`
 			: "";
-	const lede = `<p class="sclede">Each one makes something happen on the live cluster, then says what to look at and which component did it. Stop one partway and its effects are undone.</p>`;
+	const lede = `<p class="sclede">Pick a cluster to start from, then play scenarios on it. Each scenario makes something happen on the live cluster, then says what to look at and which component did it. Stop one partway and its effects are undone.</p>`;
 	return `<h2>scenarios</h2>${lede}${note}<div class="scgroups">${items}</div>`;
 }
 
@@ -3346,21 +3346,37 @@ function syncModals(): void {
  */
 let lastBtnLabel = "";
 function scenariosBtnLabel(): void {
-	const playing = scenarios.find((x) => x.id === scenarioRunning);
-	const done = !playing ? scenarios.find((x) => x.id === scenarioDone) : undefined;
-	const sc = playing ?? done;
+	const ran = scenarios.find((x) => x.id === scenarioRunning);
+	const ended = !ran ? scenarios.find((x) => x.id === scenarioDone) : undefined;
+	// building by hand is a scenario too: it plays until the cluster is complete, then stays done
+	// while it is taken apart, until another scenario plays
+	const next = mode === "build" && !ran && !ended ? nextStep() : undefined;
+	const building = mode === "build" && !ran && !ended && booted;
+	const sc: { title: string } | undefined = ran ?? ended ?? (building ? { title: "build it by hand" } : undefined);
+	const playing = !!ran || (building && !!next);
+	const step = building && next ? `<span class="scstep">${stepNo(next)}</span>` : "";
+	// with nothing playing, the heading names the cluster: the playground and an empty
+	// cluster are where scenarios play, not scenarios themselves
+	const base = mode === "demo" ? "playground" : mode === "empty" ? "empty cluster" : undefined;
 	const html = !sc
-		? "scenarios"
-		: `<i class="scdot ${playing ? "run" : "done"}" aria-hidden="true">${playing ? "" : "✓"}</i><span class="sctitle">${esc(sc.title)}</span><span class="scword">scenarios</span>`;
+		? base
+			? `<span class="sctitle">${base}</span>`
+			: "scenarios"
+		: `<i class="scdot ${playing ? "run" : "done"}" aria-hidden="true">${playing ? "" : "✓"}</i><span class="sctitle">${esc(sc.title)}</span>${step}<span class="scword">scenarios</span>`;
 	if (html === lastBtnLabel) return;
 	lastBtnLabel = html;
 	const btn = $("scenariosbtn");
-	btn.innerHTML = html;
+	$("scenariosCap").innerHTML = html;
 	btn.classList.toggle("playing", !!sc);
+	// on a phone the wordmark steps aside so the title has the room
+	document.querySelector(".apphead")?.classList.toggle("scnamed", !!sc);
 	if (sc) {
 		const what = playing ? `playing: ${sc.title}` : `done: ${sc.title}`;
 		btn.title = `${what} · open scenarios`;
 		btn.setAttribute("aria-label", `scenarios, ${what}`);
+	} else if (base) {
+		btn.title = `the ${base} · open scenarios`;
+		btn.setAttribute("aria-label", `${base}: open scenarios`);
 	} else {
 		btn.removeAttribute("title");
 		btn.removeAttribute("aria-label");

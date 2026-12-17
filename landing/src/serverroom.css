@@ -204,16 +204,33 @@ body[data-theme="day"] .wallboard{
 /* ---------- scenarios: building it by hand, then scenarios grouped by what they show ----------
    Colours come from the ink and ground tokens, which already follow the light,
    so nothing here flips with the theme. */
-.apphead .headlink.scenariosbtn{color:var(--accent);}
+/* scenarios is the way in: its own column in the middle of the header */
+.apphead{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);}
+.apphead .brand{min-width:0;}
+.apphead .headmid{display:flex;justify-content:center;min-width:0;}
+.apphead .headctl{justify-self:end;}
+/* the way in, as a heading you can click: the masthead's own type, a caret
+   to say it opens, no fill or border, so it reads as neither a button nor a
+   pill of the jump strip below */
+.scenariosbtn{appearance:none;border:0;background:none;cursor:pointer;padding:6px 4px;
+  font-family:var(--mono);font-size:16px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--ink);max-width:min(36vw,380px);}
+.scenariosbtn .sclabel{display:inline-flex;align-items:center;gap:9px;max-width:100%;white-space:nowrap;
+  border-bottom:1px solid transparent;padding-bottom:2px;transition:border-color .15s, color .15s;}
+.scenariosbtn .sclabel::after{content:"";flex:none;width:0;height:0;margin-left:1px;
+  border-left:4.5px solid transparent;border-right:4.5px solid transparent;border-top:5.5px solid var(--accent);
+  transition:transform .2s;}
+.scenariosbtn:hover .sclabel{border-bottom-color:var(--accent);}
+.scenariosbtn[aria-expanded="true"] .sclabel::after{transform:rotate(180deg);}
+.scenariosbtn:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:2px;}
 /* while one plays, the button names it: a pulsing lamp and the title */
-.apphead .headlink.scenariosbtn.playing{display:inline-flex;align-items:center;gap:7px;max-width:min(34vw,320px);
-  border-color:rgba(232,105,42,.4);}
 .scenariosbtn .sctitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .scenariosbtn .scword{display:none;}
+.scenariosbtn .scstep{flex:none;font-size:.78em;letter-spacing:.06em;color:var(--ink-mute);}
 .scenariosbtn .scdot{flex:none;font-style:normal;}
 .scenariosbtn .scdot.run{width:7px;height:7px;border-radius:50%;background:var(--accent);
   box-shadow:0 0 6px var(--accent);animation:blink 1.15s steps(1,end) infinite;}
-.scenariosbtn .scdot.done{font-size:12px;line-height:1;color:var(--ok);}
+.scenariosbtn .scdot.done{font-size:13px;line-height:1;color:var(--ok);}
 /* the header has the title on a wide screen; the chip keeps it on a phone */
 .roomchip .sbscen:not(.done) .sbtitle{display:none;}
 @media (prefers-reduced-motion: reduce){.scenariosbtn .scdot.run{animation:none;}}
@@ -805,8 +822,10 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
   .apphead .headctl{gap:2px;flex:none;}
   .apphead .headlink{padding:7px 9px;font-size:13px;}
   .headlink .long{display:none;} .headlink .short{display:inline;}
-  .apphead .headlink.scenariosbtn.playing{max-width:none;}
-  .scenariosbtn .sctitle{display:none;} .scenariosbtn .scword{display:inline;}
+  .apphead{grid-template-columns:auto minmax(0,1fr) auto;}
+  .apphead.scnamed .brandtext{display:none;}
+  .scenariosbtn{padding:6px 2px;font-size:13px;letter-spacing:.08em;max-width:100%;}
+
   .roomchip .sbscen:not(.done) .sbtitle{display:inline;}
 
 

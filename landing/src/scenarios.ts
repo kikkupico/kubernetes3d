@@ -418,8 +418,8 @@ export interface ScenarioGroup {
 export const scenarioGroups: ScenarioGroup[] = [
 	{
 		id: "start",
-		title: "Start a cluster",
-		intro: "A cluster of your own to poke at: kubectl, every switch and every unit in the room are live.",
+		title: "Start from",
+		intro: "A cluster of your own to poke at: kubectl, every switch and every unit in the room are live. Building it by hand is a scenario of its own.",
 		scenarios: [],
 		start: true,
 	},
