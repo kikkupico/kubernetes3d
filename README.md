@@ -2,10 +2,10 @@
 
 **See how Kubernetes works: a live cluster, drawn as a server room.**
 
-<a href="https://kubernetes3d.com"><picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://media.kubernetes3d.com/tour-day.gif" />
-  <img src="https://media.kubernetes3d.com/tour-night.gif" alt="The whole server room, then a closer look at the control-plane rack (kube-apiserver, etcd, kube-scheduler, kube-controller-manager), then at node-1's rack with its kubelet, kube-proxy, containerd and pods." width="640" />
-</picture></a>
+<picture>
+<source media="(prefers-color-scheme: light)" srcset="https://media.kubernetes3d.com/tour-day.gif" />
+<img src="https://media.kubernetes3d.com/tour-night.gif" alt="The whole server room, then a closer look at the control-plane rack (kube-apiserver, etcd, kube-scheduler, kube-controller-manager), then at node-1's rack with its kubelet, kube-proxy, containerd and pods." width="640" />
+</picture>
 
 **[Try it live](https://kubernetes3d.com)**. It runs in your browser, with nothing to
 install and no account.
