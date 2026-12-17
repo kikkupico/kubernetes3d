@@ -8,8 +8,13 @@
    declared once as an albedo and every key, well and switch is lit from it
    rather than painted over.
 
-   Legibility floor: nothing a person needs to read is set below 10px, and
+   Type, in the shell (header, board, dialogs, the chips over the room): one
+   scale in rem, so a reader's own browser text size carries through. Running
+   text is 16px at about 1.55 line height and at most ~70 characters a line;
+   controls are 14px; nothing anyone needs to read is set below 12px, and
    small text never drops below the muted ink (about 5:1 on the ground).
+   The room itself is drawn in px (see .iso-stage in serverroom.css): it is
+   scaled by the camera, and its fine print is sized for the closest zoom.
    ========================================================================== */
 
 :root{
@@ -41,6 +46,16 @@
 
   --panel-s:#2b2926; --panel-sd:#211f1c; --panel-sl:#322f2b; --panel-groove:#1e1c19;
 
+  /* ---- the shell's type scale ---- */
+  --fs-meta:.75rem;      /* 12  the floor: caps labels, hints, timestamps */
+  --fs-data:.8125rem;    /* 13  monospace readouts, tables, small controls */
+  --fs-ui:.875rem;       /* 14  controls and secondary text */
+  --fs-note:.9375rem;    /* 15  running text in the narrow board */
+  --fs-text:1rem;        /* 16  running text */
+  --fs-sub:1.125rem;     /* 18  dialog titles, the board's name */
+  --fs-title:1.25rem;    /* 20  the masthead */
+  --lh-text:1.55; --lh-ui:1.4;
+
   --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
   --sans:"IBM Plex Sans","Helvetica Neue",Helvetica,Arial,sans-serif;
 }
@@ -69,7 +84,7 @@ body[data-theme="day"] .hbar .hseg{background:rgba(0,0,0,.14);}
 html{background:var(--ground);}
 body{
   background:radial-gradient(130% 90% at calc(50% + var(--amb-light-x) * 28%) -8%, var(--ground-hi) 0%, var(--ground) 64%);
-  color:var(--ink); font-family:var(--sans); font-size:13px; line-height:1.45;
+  color:var(--ink); font-family:var(--sans); font-size:var(--fs-ui); line-height:var(--lh-ui);
   -webkit-font-smoothing:antialiased;
   transition:color .45s ease;
 }
@@ -85,18 +100,18 @@ button{font-family:inherit;}
 /* the mark is drawn white for the night room; by day it would vanish */
 body[data-theme="day"] .apphead .mark{filter:invert(1);}
 .brandtext{display:flex;flex-direction:column;gap:3px;}
-h1{font-family:var(--mono);font-weight:600;font-size:18px;letter-spacing:.16em;
+h1{font-family:var(--mono);font-weight:600;font-size:var(--fs-title);letter-spacing:.16em;
   text-transform:uppercase;line-height:1;}
-.tagline{font-size:12px;color:var(--ink-mute);letter-spacing:.01em;}
+.tagline{font-size:var(--fs-ui);color:var(--ink-mute);letter-spacing:.01em;}
 .apphead .headctl{display:flex;align-items:center;gap:6px;}
 .apphead .headlink{appearance:none;border:1px solid transparent;background:none;cursor:pointer;
-  font-family:var(--sans);font-size:12.5px;font-weight:500;color:var(--ink-dim);
+  font-family:var(--sans);font-size:var(--fs-ui);font-weight:500;color:var(--ink-dim);
   text-decoration:none;padding:7px 12px;border-radius:4px;}
 .apphead .headlink:hover{color:var(--ink);border-color:var(--hair);}
 .apphead .headlink[aria-expanded="true"]{color:var(--accent);border-color:rgba(232,105,42,.4);}
 
 .booting{padding:70px 0;text-align:center;font-family:var(--mono);
-  font-size:13px;letter-spacing:.12em;color:var(--ink-dim);}
+  font-size:var(--fs-ui);letter-spacing:.12em;color:var(--ink-dim);}
 
 /* ---------- modals: float over the room on ambientcss's frosted glass ---------- */
 .modal-backdrop{position:fixed;inset:0;z-index:40;background:rgba(10,9,8,.45);}
@@ -109,10 +124,10 @@ h1{font-family:var(--mono);font-weight:600;font-size:18px;letter-spacing:.16em;
   color:var(--ink-mute);font-size:22px;line-height:1;cursor:pointer;padding:6px 8px;border-radius:4px;}
 .modal-close:hover{color:var(--ink);background:rgba(255,255,255,.06);}
 
-.modal h2{font-family:var(--mono);font-weight:600;font-size:15px;letter-spacing:.12em;
+.modal h2{font-family:var(--mono);font-weight:600;font-size:var(--fs-sub);letter-spacing:.12em;
   text-transform:uppercase;margin:0 0 16px;color:var(--ink);}
-.modal h3{font-size:13px;font-weight:600;color:var(--ink);margin:0 0 6px;}
-.modal p{font-size:13.5px;line-height:1.62;color:var(--ink-dim);margin:0 0 12px;}
+.modal h3{font-size:var(--fs-text);font-weight:600;color:var(--ink);margin:0 0 6px;}
+.modal p{font-size:var(--fs-text);line-height:var(--lh-text);max-width:70ch;color:var(--ink-dim);margin:0 0 12px;}
 .modal p:last-child{margin-bottom:0;}
 .modal p b{color:var(--ink);font-weight:600;}
 .modal a{color:var(--steel);}
@@ -120,7 +135,7 @@ h1{font-family:var(--mono);font-weight:600;font-size:18px;letter-spacing:.16em;
 
 /* ---------- labels ---------- */
 .cl{display:flex;flex-direction:column;align-items:center;gap:6px;}
-.lbl{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-mute);
+.lbl{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-mute);
   font-weight:600;line-height:1.3;text-align:center;}
 
 /* ---------- honest recessed readout (amber VFD) ---------- */

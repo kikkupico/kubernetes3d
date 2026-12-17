@@ -492,41 +492,37 @@ function slotOf(podName: string): { node: string; slot: number } | null {
 // the parts every rack is built from
 // ==========================================================================
 
-/** Share of a face the big name takes; the rest is small print and controls. */
-const BIG_SHARE = 0.42;
-/** One rack unit's height on screen, and the biggest a name is printed. */
-const U_H = 60;
-const BIG_MAX = 40;
+/**
+ * Every name in the room is printed at one size (--name in serverroom.css),
+ * big enough to read with the whole room in view. A line holds at most this
+ * many characters, which fits the narrowest face; a longer name breaks after
+ * a hyphen or at a space. A name of up to SIDE_CHARS on one line sits beside
+ * the unit's readout; a longer one takes the face's top row, the readout goes
+ * under it, and the unit is as tall as that needs.
+ */
+const LINE_CHARS = 11;
+const SIDE_CHARS = 7;
 
 /**
- * A face's big name: the left part of every unit and pod. `name` is the word,
- * optionally followed by markup for what kind of thing it is (a .dim span or a
- * pill), which is set small under it. The word is sized to fill its column:
- * by its longest line across, by the unit's height down. Long hyphenated or
- * two-word names break onto two lines.
+ * A face's big name. `name` is the word, optionally followed by markup for
+ * what kind of thing it is (a .dim span or a pill), set small under it.
+ * `two` says the name needs the face's whole width, and the readout goes under it.
  */
-function bigNameHtml(name: string, height: number): string {
+function bigName(name: string): { html: string; two: boolean } {
 	const cut = name.indexOf("<");
 	const word = (cut < 0 ? name : name.slice(0, cut)).trim();
 	const kind = cut < 0 ? "" : name.slice(cut).trim();
 	// where the word may break: after a hyphen, or at a space
 	const pieces = word.split(/(?<=-)|(?= )/).map((p) => p.trim()).filter(Boolean);
-	const room = height - 10 - (kind ? 16 : 0);
-	// a monospace glyph is ~0.6em wide; a face is ~340px across
-	const across = (n: number) => ((BIG_SHARE - 0.04) * 340) / (n * 0.6);
-	let best = { lines: [word], px: 0 };
-	// a short name stays whole; only a long one may break
-	const most = word.length > 10 ? Math.min(3, pieces.length) : 1;
-	for (let count = 1; count <= most; count++) {
-		const lines = splitEvenly(pieces, count);
-		const longest = Math.max(...lines.map((l) => l.length));
-		const px = Math.min(BIG_MAX, room / (count * 1.05), across(longest));
-		if (px > best.px + 0.5) best = { lines, px };
+	let lines = [word];
+	for (let count = 2; count <= pieces.length && Math.max(...lines.map((l) => l.length)) > LINE_CHARS; count++) {
+		lines = splitEvenly(pieces, count);
 	}
-	const longest = Math.max(...best.lines.map((l) => l.length));
-	const byHeight = Math.min(BIG_MAX, room / (best.lines.length * 1.05));
-	const byWidth = ((BIG_SHARE * 100 - 4) / (longest * 0.6)).toFixed(2);
-	return `<div class="sbig"><b style="font-size:min(${byHeight.toFixed(1)}px, ${byWidth}cqi)">${best.lines.map(esc).join("<br>")}</b>${kind ? `<span class="skind">${kind}</span>` : ""}</div>`;
+	const two = lines.length > 1 || word.length > SIDE_CHARS;
+	return {
+		html: `<div class="sbig"><b>${lines.map(esc).join("<br>")}</b>${kind ? `<span class="skind">${kind}</span>` : ""}</div>`,
+		two,
+	};
 }
 
 /** Join pieces into `count` lines of about equal length. */
@@ -563,16 +559,19 @@ function unitHtml(opts: {
 	/** Clicking the unit inspects this component. */
 	comp?: string;
 }): string {
+	const nm = bigName(opts.name);
 	return `
-	<div class="ru">
+	<div class="ru ${nm.two ? "two" : ""}">
 		<span class="ulab"></span>
-		<div class="srv appl ${opts.cls} ${opts.state} ${opts.comp && selComp === opts.comp ? "sel" : ""}" ${opts.comp ? `data-comp="${esc(opts.comp)}"` : ""} ${opts.title ? `title="${esc(opts.title)}"` : ""}>
+		<div class="srv appl ${nm.two ? "two" : ""} ${opts.cls} ${opts.state} ${opts.comp && selComp === opts.comp ? "sel" : ""}" ${opts.comp ? `data-comp="${esc(opts.comp)}"` : ""} ${opts.title ? `title="${esc(opts.title)}"` : ""}>
 			<i class="ear l"></i>
 			<div class="lamps"><i class="pwr amb-led"></i><i class="st amb-led" ${opts.lampId ? `id="${opts.lampId}"` : ""}></i></div>
-			${bigNameHtml(opts.name, U_H)}
-			<div class="srvface">
-				${opts.readout ? `<span class="disp">${opts.readout}</span>` : ""}
-				${opts.sub ? `<span class="simg">${opts.sub}</span>` : ""}
+			<div class="sbody">
+				${nm.html}
+				<div class="srvface">
+					${opts.readout ? `<span class="disp">${opts.readout}</span>` : ""}
+					${opts.sub ? `<span class="simg">${opts.sub}</span>` : ""}
+				</div>
 			</div>
 			${opts.power ?? ""}
 			<div class="ports3">${opts.ports ?? ""}</div>
@@ -594,16 +593,18 @@ function tallUnitHtml(
 	comp = "",
 ): string {
 	return `
-	<div class="ru tall" style="height:${height}px;">
+	<div class="ru tall two" style="min-height:${height}px;">
 		<span class="ulab"></span>
-		<div class="srv appl ${cls} ${state} ${comp && selComp === comp ? "sel" : ""}" ${comp ? `data-comp="${esc(comp)}"` : ""}>
+		<div class="srv appl two ${cls} ${state} ${comp && selComp === comp ? "sel" : ""}" ${comp ? `data-comp="${esc(comp)}"` : ""}>
 			<i class="ear l"></i>
 			<div class="lamps"><i class="pwr amb-led"></i><i class="st amb-led"></i></div>
-			${bigNameHtml(name, Math.min(height, 128))}
-			<div class="swface">
-				${readout ? `<span class="disp">${readout}</span>` : ""}
-				${body}
-				${sub ? `<span class="simg">${sub}</span>` : ""}
+			<div class="sbody">
+				${bigName(name).html}
+				<div class="swface">
+					${readout ? `<span class="disp">${readout}</span>` : ""}
+					${body}
+					${sub ? `<span class="simg">${sub}</span>` : ""}
+				</div>
 			</div>
 			${power}
 			<i class="ear r"></i>
@@ -843,14 +844,15 @@ function serviceHtml(svcName: string, kind: "web" | "api"): string {
 	const vip = svc.spec?.clusterIP ?? "—";
 	const p = svc.spec?.ports?.[0];
 	const type = svc.spec?.type ?? "ClusterIP";
-	const W = 200;
+	// six jacks, each wide enough for its pod's five-character suffix at 11px
+	const W = 240;
 	const H = 54;
 	const vx = 8;
 	const vy = 30;
 	const jacks = eps
 		.slice(0, 6)
 		.map((ep, i) => {
-			const x = 40 + i * 30;
+			const x = 40 + i * 36;
 			const jumper = ep.ready ? `<path class="jump ${kind}" d="M${vx + 6} ${vy} C ${vx + 20} ${vy}, ${x - 16} 26, ${x} 26"/>` : "";
 			return `${jumper}<circle class="epad ${ep.ready ? "on" : "down"}" id="vip-${esc(ep.podName)}" cx="${x}" cy="26" r="4.5"/>
 				<text class="eplab" x="${x}" y="46" text-anchor="middle">${esc(ep.podName ? (short(ep.podName).split("·")[1] ?? "") : "")}</text>`;
@@ -866,7 +868,7 @@ function serviceHtml(svcName: string, kind: "web" | "api"): string {
 			<svg class="vsvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
 				<text class="viplab" x="2" y="9">EndpointSlice <tspan class="dim">${ready}/${eps.length} ready</tspan></text>
 				<circle class="epad vip ${ready > 0 ? "on" : "down"}" cx="${vx}" cy="${vy}" r="4.5"/>
-				${jacks || `<text class="eplab" x="100" y="30" text-anchor="middle">no endpoints</text>`}
+				${jacks || `<text class="eplab" x="120" y="30" text-anchor="middle">no endpoints</text>`}
 			</svg>
 		</div>`,
 		portLine,
@@ -1030,17 +1032,20 @@ function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: bo
 	// the sandbox is known from the IP, or from the kubelet's events, which come before it posts the IP
 	const sandbox = !!ip || sim.startups.get(podName)?.at.sandbox !== undefined;
 	const step = state === "creating" && powered && ["Pending", "ContainerCreating"].includes(status) ? sim.startupStep(podName) : undefined;
+	const nm = bigName(`${pod.metadata?.labels?.app ?? podName.split("-")[0]} <span class="sname">${esc(podName)}</span>`);
 	return `
-	<div class="ru">
+	<div class="ru ${nm.two ? "two" : ""}">
 		<span class="ulab">${u}</span>
-		<div class="srv pod ${lamp} ${selPod === podName ? "sel" : ""} ${isMarked(podName) ? "just" : ""}" data-sel="${esc(podName)}"
+		<div class="srv pod ${nm.two ? "two" : ""} ${lamp} ${selPod === podName ? "sel" : ""} ${isMarked(podName) ? "just" : ""}" data-sel="${esc(podName)}"
 			title="pod/${esc(podName)} · ${esc(status)}${ip ? ` · ${esc(ip)}` : ""} · click to inspect">
 			<i class="ear l"></i>
 			<div class="lamps"><i class="pwr amb-led"></i><i class="st amb-led"></i></div>
-			${bigNameHtml(`${pod.metadata?.labels?.app ?? podName.split("-")[0]} <span class="sname">${esc(podName)}</span>`, U_H)}
+			<div class="sbody">
+			${nm.html}
 			<div class="srvface">
 				<span class="disp">${step ? startupStripHtml(podName, step) : `<span class="pst ${tone}">${esc(status)}</span>`}<br>${esc(image)}${restarts > 0 ? ` · <span class="${tone === "fault" ? "rst crit" : "rst"}">↻${restarts}</span>` : ""}</span>
 				<div class="pz ${sandbox && lamp !== "off" ? "lit" : ""}" title="${ip ? `pause container: it holds the pod's network namespace and its IP, ${esc(ip)}. The app container joins it, so a restart keeps the IP` : sandbox ? "the sandbox is up; the kubelet has not posted its IP to the API yet" : "no sandbox yet: the pause container, and with it the IP, comes before the app container"}"><i>pause</i><span class="disp">${ip ? esc(ip) : sandbox ? '<span class="dim">&lt;none&gt;</span>' : '<span class="dim">no sandbox</span>'}</span></div>
+			</div>
 			</div>
 			<div class="ports3"><i class="pt nic" id="nic-${esc(nodeName)}-${i}" title="veth · from the pause container's network namespace into cni0"></i></div>
 			<i class="ear r"></i>

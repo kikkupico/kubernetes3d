@@ -49,21 +49,20 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
 /* one "?" dialog, two tabs: how to read the room, and about */
 .helptabs{display:flex;gap:4px;margin:0 40px 18px 0;border-bottom:1px solid var(--hair);}
 .helptabs button{appearance:none;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer;
-  padding:6px 10px 8px;font-family:var(--mono);font-size:13px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-mute);}
+  padding:6px 10px 8px;font-family:var(--mono);font-size:var(--fs-ui);font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-mute);}
 .helptabs button:hover{color:var(--ink);}
 .helptabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent);}
-#helppane-about{max-width:640px;}
+#helppane-about{max-width:70ch;}
 .apphead .headlink.helpbtn{width:30px;height:30px;padding:0;display:inline-grid;place-items:center;border-radius:50%;
-  border-color:var(--hair);font-family:var(--mono);font-weight:600;font-size:14px;}
+  border-color:var(--hair);font-family:var(--mono);font-weight:600;font-size:var(--fs-text);}
 .infogrid{display:grid;grid-template-columns:1fr 1fr;gap:18px 26px;margin-bottom:22px;}
-.infogrid p{font-size:13px;}
 .keyhd{margin-top:4px;}
 
 .room{display:flex;gap:20px;flex:1 1 auto;min-height:320px;}
 .floor{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;}
 
 .booting{padding:70px 0;text-align:center;font-family:var(--mono);
-  font-size:12px;letter-spacing:.14em;color:var(--ink-dim);}
+  font-size:var(--fs-ui);letter-spacing:.14em;color:var(--ink-dim);}
 
 /* ==========================================================================
    the whiteboard — bolted to the wall on the left, and now stretched to use
@@ -93,7 +92,7 @@ body[data-theme="day"] .wallboard{
   --wb-card:rgba(255,255,255,.4); --wb-card-hover:rgba(255,255,255,.7);
   --wb-edge:inset 0 0 0 1px rgba(255,255,255,.55), inset 0 -3px 0 rgba(0,0,0,.07);
 }
-.wall{width:384px;flex:none;overflow-y:auto;scrollbar-width:thin;}
+.wall{width:412px;flex:none;overflow-y:auto;scrollbar-width:thin;}
 .wallboard{position:relative;min-height:100%;display:flex;flex-direction:column;gap:14px;
   padding:20px 18px 16px;border-radius:8px;color:var(--wb-ink2);
   background:linear-gradient(180deg,var(--wb-bg-a),var(--wb-bg-b));
@@ -105,55 +104,55 @@ body[data-theme="day"] .wallboard{
 .wallboard::before{left:9px;} .wallboard::after{right:9px;}
 
 .wbhead{flex:none;display:flex;flex-direction:column;gap:2px;padding:0 4px;}
-.wbname{font-family:var(--mono);font-size:17px;font-weight:600;color:var(--wb-ink);}
+.wbname{font-family:var(--mono);font-size:var(--fs-sub);font-weight:600;color:var(--wb-ink);}
 .wbtitle .seg3.inline{display:inline-flex;vertical-align:middle;margin-left:2px;}
-.wbtitle .seg3.inline .segb{padding:1px 8px;text-transform:none;letter-spacing:0;font-size:11.5px;}
-.wbsub{font-size:12px;color:var(--wb-mute);}
+.wbtitle .seg3.inline .segb{padding:1px 8px;text-transform:none;letter-spacing:0;font-size:var(--fs-data);}
+.wbsub{font-size:var(--fs-data);color:var(--wb-mute);}
 
 /* ---------- a section of the board ---------- */
 .wbsec{flex:none;display:flex;flex-direction:column;gap:8px;padding-bottom:14px;
   border-bottom:1.5px dashed var(--wb-line);}
-.wbtitle{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--wb-title);}
+.wbtitle{font-size:var(--fs-meta);font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--wb-title);}
 .wbtitle .dim{color:var(--wb-mute);font-weight:400;text-transform:none;letter-spacing:0;}
 .wblist{display:flex;flex-direction:column;gap:1px;}
 .wborder{display:flex;align-items:baseline;gap:8px;text-align:left;background:none;border:none;
-  padding:4px 6px;margin:0 -6px;cursor:pointer;font-size:13px;color:var(--wb-ink3);border-radius:4px;}
+  padding:4px 6px;margin:0 -6px;cursor:pointer;font-size:var(--fs-ui);color:var(--wb-ink3);border-radius:4px;}
 .wborder:hover{background:var(--wb-hover);}
 .wborder .wbmark{color:var(--wb-faint);flex:none;width:12px;}
 .wborder.active{color:var(--wb-ink);font-weight:600;}
 .wborder.active .wbmark{color:var(--accent);}
-.wborder .dim{color:var(--wb-mute);font-weight:400;font-family:var(--mono);font-size:11.5px;}
+.wborder .dim{color:var(--wb-mute);font-weight:400;font-family:var(--mono);font-size:var(--fs-meta);}
 .wbactions{display:flex;flex-wrap:wrap;gap:4px 18px;}
 .wbactions .wblink{white-space:nowrap;}
 .wbrow{display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
 /* a word underlined like a marker circled it — the whiteboard's plainest "button" */
 .wblink{background:none;border:none;padding:2px 0;margin:0;cursor:pointer;
-  font-family:var(--mono);font-size:12.5px;color:var(--wb-ink3);text-decoration:underline;
+  font-family:var(--mono);font-size:var(--fs-data);color:var(--wb-ink3);text-decoration:underline;
   text-underline-offset:3px;text-decoration-color:var(--wb-faint);text-decoration-thickness:1.5px;}
 .wblink:hover:not(:disabled){color:var(--wb-ink);text-decoration-color:var(--wb-ink);}
 .wblink.accent{color:var(--wb-accent);text-decoration-color:var(--wb-accent);font-weight:600;}
 .wblink:disabled{color:var(--wb-off);text-decoration-color:var(--wb-off-line);cursor:not-allowed;}
 
 /* a labelled row: key on the left, the control or value on the right */
-.wbfield{display:flex;align-items:center;gap:12px;min-height:28px;font-size:13px;color:var(--wb-ink3);flex-wrap:wrap;}
-.wbk{width:62px;flex:none;font-size:12px;color:var(--wb-mute);}
-.wbv{font-family:var(--mono);font-size:12px;color:var(--wb-ink2);}
+.wbfield{display:flex;align-items:center;gap:12px;min-height:28px;font-size:var(--fs-ui);color:var(--wb-ink3);flex-wrap:wrap;}
+.wbk{width:66px;flex:none;font-size:var(--fs-data);color:var(--wb-mute);}
+.wbv{font-family:var(--mono);font-size:var(--fs-data);color:var(--wb-ink2);}
 .wbv .dim{color:var(--wb-mute);} .wbv .err{color:var(--wb-err);font-weight:600;}
-.wbstatus{font-size:12.5px;color:var(--wb-ink3);padding:6px 9px;border-radius:4px;background:var(--wb-wash);}
+.wbstatus{font-size:var(--fs-data);color:var(--wb-ink3);padding:6px 9px;border-radius:4px;background:var(--wb-wash);}
 .okt{color:var(--wb-ok);font-weight:600;}
 .wbstatus .warnt{color:var(--wb-warn);font-weight:600;}
 
 /* a segmented choice drawn in marker: the chosen word is boxed */
 .seg3{display:inline-flex;gap:4px;flex-wrap:wrap;}
 .segb{appearance:none;border:1.5px solid var(--wb-line);background:none;border-radius:4px;cursor:pointer;
-  padding:3px 10px;font-family:var(--mono);font-size:12px;color:var(--wb-ink3);}
+  padding:3px 10px;font-family:var(--mono);font-size:var(--fs-data);color:var(--wb-ink3);}
 .segb:hover{border-color:var(--wb-mute);color:var(--wb-ink);}
 .segb.on{border-color:var(--wb-ink);color:var(--wb-ink);font-weight:600;background:var(--wb-raised);}
 .segb.risky{color:var(--wb-accent);}
 .segb.risky.on{border-color:var(--wb-accent);}
 
-.wbstepper{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:12px;color:var(--wb-ink3);}
-.wbstepper b{color:var(--wb-ink);font-size:14px;min-width:16px;text-align:center;}
+.wbstepper{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:var(--fs-data);color:var(--wb-ink3);}
+.wbstepper b{color:var(--wb-ink);font-size:var(--fs-ui);min-width:16px;text-align:center;}
 .wbstep{width:22px;height:22px;flex:none;line-height:19px;border-radius:50%;
   border:1.5px solid var(--wb-faint);background:none;color:var(--wb-ink3);cursor:pointer;font-size:14px;padding:0;}
 .wbstep:hover:not(:disabled){border-color:var(--wb-ink);color:var(--wb-ink);}
@@ -164,40 +163,40 @@ body[data-theme="day"] .wallboard{
 .rblist{display:grid;grid-template-columns:1fr 1fr;gap:4px;}
 .rbitem{display:flex;align-items:center;gap:7px;text-align:left;
   background:var(--wb-card);border:1.5px solid var(--wb-line);border-radius:5px;padding:6px 9px;cursor:pointer;}
-.rbitem::before{content:"▸";color:var(--wb-faint);font-size:11px;}
+.rbitem::before{content:"▸";color:var(--wb-faint);font-size:var(--fs-meta);}
 .rbitem:hover{border-color:var(--wb-mute);background:var(--wb-card-hover);}
 .rbitem.active{border-color:var(--accent);}
 .rbitem.active::before{color:var(--accent);}
-.rbitem .rbt{font-size:13px;font-weight:600;color:var(--wb-ink2);}
+.rbitem .rbt{font-size:var(--fs-ui);font-weight:600;color:var(--wb-ink2);}
 
 .rbitem.active .rbt{color:var(--wb-accent);}
 .rbnow{display:flex;flex-direction:column;gap:6px;padding:10px 11px;border-radius:5px;
   background:var(--screen-bg);color:#efebe3;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);
   /* a lit screen keeps its own light ink, whatever the room's lighting */
   --ink:#efebe3;--ink-dim:#bdb8ae;--ink-mute:#938e84;--ink-faint:#6f6a61;}
-.rbnowhd{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;}
+.rbnowhd{display:flex;align-items:center;gap:8px;font-size:var(--fs-ui);font-weight:600;}
 .rbnowhd .dim{color:var(--ink-mute);font-weight:400;}
 .rbnowhd .wblink{margin-left:auto;color:var(--ink-dim);text-decoration-color:var(--ink-faint);}
 .rbnowhd .wblink:hover{color:var(--ink);text-decoration-color:var(--ink);}
 .rbdot{width:8px;height:8px;border-radius:50%;background:var(--accent);animation:blink 1.15s steps(1,end) infinite;}
-.rbblurb{font-size:12px;line-height:1.4;color:var(--ink-dim);}
+.rbblurb{font-size:var(--fs-note);line-height:var(--lh-text);color:var(--ink-dim);}
 
 /* ---------- building by hand: what changed, what is next, and the list ---------- */
-.bghd{font-size:13px;font-weight:600;color:var(--wb-ink2);}
+.bghd{font-size:var(--fs-ui);font-weight:600;color:var(--wb-ink2);}
 .bghd .dim{color:var(--wb-mute);font-weight:400;}
-.bgtext{font-size:13px;line-height:1.45;color:var(--wb-ink3);}
+.bgtext{font-size:var(--fs-note);line-height:var(--lh-text);color:var(--wb-ink3);}
 .bgdo{appearance:none;cursor:pointer;align-self:stretch;margin-top:4px;padding:9px 12px;border:0;border-radius:4px;
-  background:var(--accent);color:#1a0f07;font-family:var(--mono);font-size:12.5px;font-weight:600;text-align:center;}
+  background:var(--accent);color:#1a0f07;font-family:var(--mono);font-size:var(--fs-ui);font-weight:600;text-align:center;}
 .bgdo:hover:not(:disabled){background:#f27a3d;}
 .bgdo:disabled{background:#3d3a34;color:#938e84;cursor:not-allowed;}
-.bglist{list-style:none;columns:2;column-gap:14px;font-size:12px;line-height:1.75;color:var(--wb-mute);}
+.bglist{list-style:none;columns:2;column-gap:14px;font-size:var(--fs-data);line-height:1.7;color:var(--wb-mute);}
 .bglist li{break-inside:avoid;padding-left:18px;position:relative;}
 .bglist li::before{content:"○";position:absolute;left:1px;color:var(--wb-faint);}
 .bglist li.done{color:var(--wb-ink3);}
 .bglist li.done::before{content:"●";color:var(--wb-ok);}
 .bglist li.on{color:var(--wb-ink);font-weight:600;}
 .bglist li.on::before{content:"▸";color:var(--accent);}
-.bgtry{list-style:none;display:flex;flex-direction:column;gap:7px;font-size:12px;line-height:1.4;color:var(--ink);}
+.bgtry{list-style:none;display:flex;flex-direction:column;gap:7px;font-size:var(--fs-ui);line-height:1.5;color:var(--ink);}
 
 /* ---------- the start screen: three ways to begin ---------- */
 
@@ -213,7 +212,7 @@ body[data-theme="day"] .wallboard{
    to say it opens, no fill or border, so it reads as neither a button nor a
    pill of the jump strip below */
 .scenariosbtn{appearance:none;border:0;background:none;cursor:pointer;padding:6px 4px;
-  font-family:var(--mono);font-size:16px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;
+  font-family:var(--mono);font-size:var(--fs-text);font-weight:600;letter-spacing:.14em;text-transform:uppercase;
   color:var(--ink);max-width:min(36vw,380px);}
 .scenariosbtn .sclabel{display:inline-flex;align-items:center;gap:9px;max-width:100%;white-space:nowrap;
   border-bottom:1px solid transparent;padding-bottom:2px;transition:border-color .15s, color .15s;}
@@ -226,26 +225,26 @@ body[data-theme="day"] .wallboard{
 /* while one plays, the button names it: a pulsing lamp and the title */
 .scenariosbtn .sctitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .scenariosbtn .scword{display:none;}
-.scenariosbtn .scstep{flex:none;font-size:.78em;letter-spacing:.06em;color:var(--ink-mute);}
+.scenariosbtn .scstep{flex:none;font-size:var(--fs-meta);letter-spacing:.06em;color:var(--ink-mute);}
 .scenariosbtn .scdot{flex:none;font-style:normal;}
 .scenariosbtn .scdot.run{width:7px;height:7px;border-radius:50%;background:var(--accent);
   box-shadow:0 0 6px var(--accent);animation:blink 1.15s steps(1,end) infinite;}
-.scenariosbtn .scdot.done{font-size:13px;line-height:1;color:var(--ok);}
+.scenariosbtn .scdot.done{font-size:var(--fs-data);line-height:1;color:var(--ok);}
 /* the header has the title on a wide screen; the chip keeps it on a phone */
 .roomchip .sbscen:not(.done) .sbtitle{display:none;}
 @media (prefers-reduced-motion: reduce){.scenariosbtn .scdot.run{animation:none;}}
 .modal.scenariosmodal{width:min(94vw,900px);padding:28px 30px 26px;}
-.scenariosmodal .sclede{font-size:13px;line-height:1.5;margin:-4px 0 12px;color:var(--ink-dim);max-width:64ch;}
-.scenariosmodal .scnote{font-size:13px;margin:-4px 0 14px;}
+.scenariosmodal .sclede{font-size:var(--fs-text);line-height:var(--lh-text);margin:-4px 0 12px;color:var(--ink-dim);max-width:64ch;}
+.scenariosmodal .scnote{font-size:var(--fs-ui);margin:-4px 0 14px;}
 .scgroups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 22px;}
 .scgroup{display:flex;flex-direction:column;gap:6px;min-width:0;}
-.scgroup h3{margin:0;font-size:14px;}
-.scgroup p{font-size:12.5px;line-height:1.5;margin:0 0 2px;color:var(--ink-mute);}
+.scgroup h3{margin:0;font-size:var(--fs-text);}
+.scgroup p{font-size:var(--fs-ui);line-height:1.5;margin:0 0 2px;color:var(--ink-mute);}
 .sclist{display:flex;flex-direction:column;gap:6px;}
 .scitem{appearance:none;cursor:pointer;display:flex;flex-direction:column;gap:2px;text-align:left;
   padding:9px 12px;border-radius:5px;border:1px solid var(--hair);
-  background:color-mix(in srgb, var(--ground) 55%, transparent);color:var(--ink-dim);font-size:12.5px;line-height:1.4;}
-.scitem b{font-size:13.5px;font-weight:600;color:var(--ink);}
+  background:color-mix(in srgb, var(--ground) 55%, transparent);color:var(--ink-dim);font-size:var(--fs-ui);line-height:1.45;}
+.scitem b{font-size:var(--fs-text);font-weight:600;color:var(--ink);}
 .scitem:hover:not(:disabled){border-color:var(--ink-faint);}
 .scitem.active{border-color:var(--accent);}
 .scitem:disabled{cursor:default;opacity:.45;}
@@ -253,17 +252,17 @@ body[data-theme="day"] .wallboard{
 /* starting a cluster: across the sheet, three choices side by side */
 .scgroup.startgrp{grid-column:1/-1;}
 .scgroup.startgrp .sclist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
-.scitem.start i{font-style:normal;margin-top:auto;padding-top:5px;font-family:var(--mono);font-size:11px;color:var(--ink-mute);}
+.scitem.start i{font-style:normal;margin-top:auto;padding-top:5px;font-family:var(--mono);font-size:var(--fs-meta);color:var(--ink-mute);}
 .scitem.start.active i{color:var(--accent);}
 
 /* ---------- the board's one screen: get pods / get events ---------- */
 .wbscreen{flex:1;min-height:180px;display:flex;flex-direction:column;}
 .wbtabs{display:flex;gap:2px;}
 .wbtab{appearance:none;border:none;cursor:pointer;padding:6px 12px 5px;border-radius:5px 5px 0 0;
-  font-family:var(--mono);font-size:12px;color:var(--wb-mute);background:var(--wb-hover);}
+  font-family:var(--mono);font-size:var(--fs-data);color:var(--wb-mute);background:var(--wb-hover);}
 .wbtab.on{background:var(--screen-bg);color:var(--screen-ink);}
-.wallboard .biglcd.wbtable{flex:1;min-height:140px;border-top-left-radius:0;}
-.podt{width:100%;border-collapse:collapse;font-size:10.5px;}
+.wallboard .biglcd.wbtable{flex:1;min-height:140px;border-top-left-radius:0;font-size:var(--fs-meta);}
+.podt{width:100%;border-collapse:collapse;font-size:var(--fs-meta);}
 .podt tbody tr{cursor:pointer;}
 .podt tbody tr:hover td{background:rgba(255,255,255,.04);}
 .podt th{text-align:left;font-weight:500;color:var(--screen-dim);padding:0 6px 4px 0;
@@ -272,7 +271,7 @@ body[data-theme="day"] .wallboard{
 .podt tr.err td{color:#f0907a;}
 .podt tr.warnt td{color:#f2c27a;}
 .podt tr.dim td{color:var(--screen-dim);}
-.evs{list-style:none;display:flex;flex-direction:column;gap:4px;font-size:11.5px;line-height:1.45;}
+.evs{list-style:none;display:flex;flex-direction:column;gap:4px;font-size:var(--fs-meta);line-height:1.5;}
 .evs li{display:flex;gap:8px;flex-wrap:wrap;}
 .evs .evr{color:var(--ok);flex:none;}
 .evs .evo{color:var(--screen-dim);flex:none;}
@@ -326,21 +325,21 @@ body[data-theme="day"] .wallboard{
 /* while something plays, the narration takes the hint's place */
 .iso-viewport:has(.roomchip .sbscen:not(.sbbuild)) .iso-hint{display:none;}
 .roomchip .sbscen{pointer-events:auto;display:flex;align-items:center;gap:10px;min-width:0;
-  padding:9px 14px;border-radius:6px;font-size:14px;color:var(--ink);
+  padding:9px 14px;border-radius:6px;font-size:var(--fs-ui);color:var(--ink);
   background:color-mix(in srgb, var(--panel, #1d1b18) 88%, transparent);backdrop-filter:blur(6px);
   box-shadow:inset 0 0 0 1px rgba(232,105,42,.45), 0 4px 14px rgba(0,0,0,.3);}
 .roomchip .sbscen .dim{color:var(--ink-mute);}
 /* narration: the command on top, what to watch for under it */
 .roomchip .sbscen:not(.sbbuild){flex-direction:column;align-items:stretch;gap:5px;}
 .roomchip .sbrow{display:flex;align-items:center;gap:10px;min-width:0;}
-.roomchip .sbwatch{font-size:13.5px;line-height:1.4;color:var(--ink-dim);padding-left:18px;text-wrap:pretty;}
+.roomchip .sbwatch{font-size:var(--fs-text);line-height:1.45;color:var(--ink-dim);padding-left:18px;text-wrap:pretty;}
 .roomchip .sbscen.done .sbwatch{color:var(--ink);}
 .roomchip .sbscen.done .rbdot{animation:none;background:var(--ok);}
-.roomchip .sbstep{flex:1;min-width:0;font-family:var(--mono);font-size:13px;color:var(--screen-ink);
+.roomchip .sbstep{flex:1;min-width:0;font-family:var(--mono);font-size:var(--fs-ui);color:var(--screen-ink);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.roomchip .sbok{flex:none;font-family:var(--mono);font-size:13px;color:var(--ok);}
+.roomchip .sbok{flex:none;font-family:var(--mono);font-size:var(--fs-ui);color:var(--ok);}
 .roomchip .sbok.crit{color:var(--crit);}
-.roomchip .wblink{color:var(--ink-dim);text-decoration-color:var(--ink-faint);font-size:14px;}
+.roomchip .wblink{color:var(--ink-dim);text-decoration-color:var(--ink-faint);font-size:var(--fs-ui);}
 body[data-theme="day"] .roomchip .sbscen{background:rgba(238,234,226,.92);box-shadow:inset 0 0 0 1px rgba(200,90,34,.45), 0 4px 14px rgba(30,26,20,.12);}
 body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .sbsw .lbl b.off{color:var(--warn);}
@@ -363,7 +362,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 
 /* what each cable colour means, because three colours need saying once */
 .cablekey{display:grid;grid-template-columns:1fr 1fr;gap:7px 22px;margin-top:8px;
-  font-size:12.5px;color:var(--ink-dim);}
+  font-size:var(--fs-ui);color:var(--ink-dim);}
 .cablekey span{display:flex;align-items:center;gap:7px;}
 .cablekey .k{width:20px;height:2px;flex:none;border-radius:2px;background:var(--ok);}
 .cablekey .k.fab{background:var(--ok);height:3px;}
@@ -422,7 +421,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
   flex:1 1 0;min-height:60px;max-height:84px;}
 .ru.tall{flex:none;max-height:none;}
 .ulab{width:18px;flex:none;display:grid;place-items:center;font-family:var(--mono);
-  font-size:10px;color:var(--ink-faint);}
+  font-size:11px;color:var(--ink-faint);}
 
 /* ---------- a 1U server: a pod, or an idle machine waiting to be one ---------- */
 /* there are no blanking panels: every U holds a machine, and the dark ones are
@@ -446,7 +445,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
   line-height:1.3;position:relative;z-index:1;}
 .srv .sname{font-family:var(--mono);font-size:12px;font-weight:500;color:var(--ink);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.srv .simg{font-family:var(--mono);font-size:10.5px;color:var(--ink-dim);
+.srv .simg{font-family:var(--mono);font-size:11px;color:var(--ink-dim);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .srv .simg .rst{color:var(--warn);}
 .srv .simg .rst.crit{color:var(--crit);font-weight:600;}
@@ -482,7 +481,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
    it, so a restart leaves this plate alone */
 .srv.pod .pz{display:flex;align-items:center;gap:5px;padding:1px 1px 1px 5px;border-radius:2px;
   background:#22201c;box-shadow:inset 0 0 0 1px #46423b, inset 0 1px 3px rgba(0,0,0,.55);}
-.srv.pod .pz i{flex:none;font-family:var(--mono);font-style:normal;font-size:10.5px;line-height:1;color:var(--ink-mute);}
+.srv.pod .pz i{flex:none;font-family:var(--mono);font-style:normal;font-size:11px;line-height:1;color:var(--ink-mute);}
 .srv.pod .srvface .pz .disp{flex:1;min-width:0;width:auto;padding:0 5px;line-height:1.35;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis;display:block;-webkit-line-clamp:unset;min-height:0;}
 .srv.pod .pz:not(.lit) .disp{color:var(--screen-dim);}
@@ -525,7 +524,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .npill.off{background:#24211d;color:var(--ink-mute);}
 
 /* ---------- status pills: the words kubectl prints, lit ---------- */
-.npill{display:inline-block;font-family:var(--mono);font-size:10.5px;font-weight:500;line-height:1.5;
+.npill{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:500;line-height:1.5;
   padding:0 7px;border-radius:9px;background:#2c3a30;color:#9fd3ad;letter-spacing:0;text-transform:none;vertical-align:1px;}
 .npill.warn{background:#3a3222;color:#f2c27a;}
 .npill.steel{background:#26313a;color:#a9c0d4;}
@@ -563,7 +562,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
    because it programs the thing that forwards; it does not forward. */
 .tor.bridge{height:44px;align-items:center;}
 .brname{display:flex;flex-direction:column;flex:none;line-height:1.25;}
-.brsub{font-family:var(--mono);font-size:10px;color:var(--ink-mute);white-space:nowrap;}
+.brsub{font-family:var(--mono);font-size:11px;color:var(--ink-mute);white-space:nowrap;}
 .progport{width:9px;height:9px;border-radius:50%;flex:none;background:#1d1b18;
   box-shadow:inset 0 0 0 1px #6f6b62;}
 .srv.appl.kp,.srv.appl.kl,.srv.appl.ctr,.srv.appl.cpc{background:linear-gradient(180deg,#302d29,#252320);}
@@ -582,7 +581,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
    get shrunk to make room for it */
 .tor,.rkpdu{display:flex;align-items:center;gap:9px;height:32px;flex:none;padding:0 8px;overflow:hidden;
   border-radius:1px;background:#211f1c;box-shadow:inset 0 1px 0 rgba(255,255,255,.06);}
-.torname,.pdunm{font-size:10px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;
+.torname,.pdunm{font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;
   color:var(--ink-dim);flex:none;}
 .ports,.outlets{display:flex;gap:3px;flex:1;}
 .ports i,.outlets i{width:9px;height:11px;border-radius:1px;background:#161412;
@@ -590,7 +589,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .ports i.on{background:var(--ok);box-shadow:none;}
 .ports i.amber{background:var(--warn);box-shadow:none;}
 .outlets i.on{background:#3a2f22;box-shadow:inset 0 0 0 1px var(--accent);}
-.pduval{font-family:var(--mono);font-size:10.5px;color:var(--ink-dim);flex:none;}
+.pduval{font-family:var(--mono);font-size:11px;color:var(--ink-dim);flex:none;}
 
 .rkfoot{display:flex;justify-content:space-between;gap:10px;padding:8px 2px 0;
   font-size:11.5px;color:var(--ink-mute);}
@@ -635,7 +634,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .swtop{display:flex;flex-direction:column;line-height:1.3;min-width:0;}
 .swface .sname{font-family:var(--mono);font-size:12px;font-weight:500;color:var(--ink);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.swface .simg{font-family:var(--mono);font-size:10.5px;color:var(--ink-dim);
+.swface .simg{font-family:var(--mono);font-size:11px;color:var(--ink-dim);
   white-space:normal;line-height:1.35;}
 .swports{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;}
 .swports i{width:11px;height:13px;border-radius:1px;background:#161412;
@@ -660,11 +659,11 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 
 /* ---------- a Service, as the patch panel it has always been ---------- */
 .vrow{display:flex;align-items:center;padding:0 2px;min-width:0;}
-.vsvg{width:100%;height:auto;max-width:220px;}
+.vsvg{width:100%;height:auto;max-width:264px;}
 .vsvg .vipad{fill:#211f1c;stroke:#3f3c37;stroke-width:1;}
-.vsvg .viplab{font-family:var(--mono);font-size:10px;fill:var(--ink-line);}
+.vsvg .viplab{font-family:var(--mono);font-size:11px;fill:var(--ink-line);}
 .vsvg .viplab.dim,.vsvg .dim{fill:var(--ink-mute);}
-.vsvg .eplab{font-family:var(--mono);font-size:9.5px;fill:var(--ink-dim);}
+.vsvg .eplab{font-family:var(--mono);font-size:11px;fill:var(--ink-dim);}
 .vsvg .epad{fill:#161412;stroke:#3f3c37;stroke-width:1;}
 .vsvg .epad.on{fill:var(--ok);stroke:none;}
 .vsvg .epad.down{fill:#161412;stroke:var(--ink-faint);}
@@ -679,7 +678,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
   box-shadow:inset 0 0 0 1px #3f3c37;}
 .disks i.on{background:#26313a;box-shadow:inset 0 0 0 1px var(--steel);}
 .exports{display:flex;flex-direction:column;gap:3px;min-width:0;}
-.exhd{font-size:10px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-mute);}
+.exhd{font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-mute);}
 .exrow{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11px;
   color:var(--ink-mute);white-space:nowrap;}
 .exrow.on{color:var(--ink);}
@@ -691,7 +690,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
      it fades there with the room's light rather than flipping at the midpoint */
   background:linear-gradient(180deg,color-mix(in oklab, #d9d3c6 calc(var(--day-t) * 100%), #161412),color-mix(in oklab, #e4dfd3 calc(var(--day-t) * 100%), #161412));
   box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 14px 26px rgba(0,0,0,.45);}
-.dmlab{font-size:10px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-mute);}
+.dmlab{font-size:11px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-mute);}
 .dmnote{font-size:12px;line-height:1.5;color:var(--ink-dim);}
 .dmnote.dim{color:var(--ink-mute);font-size:11.5px;}
 .dmnote.mono{font-family:var(--mono);font-size:11.5px;color:var(--ink-line);overflow-wrap:anywhere;}
@@ -703,11 +702,12 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
    the crash cart — the trolley wheeled to one machine, now shown in a modal
    ========================================================================== */
 .carthd{display:flex;align-items:baseline;gap:12px;padding-right:36px;}
-.carttag{font-family:var(--mono);font-size:17px;font-weight:600;color:var(--ink);}
-.cartsub{font-size:13px;color:var(--ink-mute);}
+.carttag{font-family:var(--mono);font-size:var(--fs-sub);font-weight:600;color:var(--ink);}
+.cartsub{font-size:var(--fs-ui);color:var(--ink-mute);}
 .cartbtns{margin-left:auto;display:flex;gap:8px;align-self:center;}
+.cartbtns .te-btn .amb-button-cap{font-size:var(--fs-data);}
 .cart{display:flex;gap:20px;align-items:stretch;}
-.cscreen{flex:1;min-width:0;font-family:var(--mono);font-size:12.5px;
+.cscreen{flex:1;min-width:0;font-family:var(--mono);font-size:var(--fs-data);
   line-height:1.6;color:var(--screen-ink);background:var(--screen-bg);border-radius:4px;
   padding:12px 14px;box-shadow:inset 0 1px 3px rgba(0,0,0,.6);}
 .cscreen .dim{color:var(--screen-dim);}
@@ -731,10 +731,10 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .cscreen .evs li{display:block;}
 .cscreen .evs .evr{margin-right:8px;}
 .cartnote{width:330px;flex:none;display:flex;flex-direction:column;}
-.cnhd{font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;
+.cnhd{font-size:var(--fs-meta);font-weight:600;letter-spacing:.1em;text-transform:uppercase;
   color:var(--ink-mute);margin-bottom:9px;}
 .deps{display:flex;flex-direction:column;gap:8px;}
-.dep{display:flex;align-items:center;gap:9px;font-size:12.5px;color:var(--ink-dim);}
+.dep{display:flex;align-items:center;gap:9px;font-size:var(--fs-ui);color:var(--ink-dim);}
 .dep i{width:16px;height:2px;border-radius:2px;flex:none;background:var(--ok);}
 .dep.pw i{background:#6a6359;}
 .dep.mg i{background:var(--accent);}
@@ -742,7 +742,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .dep.prog i{background:none;border-top:1.5px dashed #8a857b;height:0;}
 .dep.ew i{background:var(--ok);} /* the cables it rides: veths and the pod network */
 .dep.svc i{background:#9fd3ad;}
-.chain{font-family:var(--mono);font-size:12px;line-height:1.7;color:var(--ink-line);}
+.chain{font-family:var(--mono);font-size:var(--fs-data);line-height:1.7;color:var(--ink-line);}
 .cscreen .err{color:#f0907a;}
 .dep.off{color:var(--ink-faint);}
 .dep.off i{background:#3a3631;}
@@ -754,13 +754,13 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .termhd .cnhd{margin:0;}
 .termquick{display:flex;gap:6px;flex-wrap:wrap;}
 .chip{appearance:none;cursor:pointer;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.03);
-  color:var(--ink-dim);border-radius:4px;padding:4px 9px;font-family:var(--mono);font-size:11.5px;}
+  color:var(--ink-dim);border-radius:4px;padding:4px 9px;font-family:var(--mono);font-size:var(--fs-data);}
 .chip:hover:not(:disabled){color:var(--ink);border-color:rgba(255,255,255,.3);}
 .chip.warn{color:var(--warn);border-color:rgba(224,164,70,.4);}
 .chip.warn:hover:not(:disabled){color:#ffd08a;border-color:var(--warn);}
 .chip:disabled{opacity:.4;cursor:not-allowed;}
 .termout{height:150px;overflow:auto;margin:0;padding:10px 12px;border-radius:4px 4px 0 0;
-  background:#0f0e0c;color:#d8d3c8;font-family:var(--mono);font-size:12px;line-height:1.55;
+  background:#0f0e0c;color:#d8d3c8;font-family:var(--mono);font-size:var(--fs-data);line-height:1.55;
   white-space:pre-wrap;box-shadow:inset 0 1px 3px rgba(0,0,0,.6);}
 .termout .dim{color:var(--ink-faint);}
 .termout .cmd{color:var(--screen-ink);}
@@ -768,9 +768,9 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .termout .note{color:var(--steel);}
 .termin{display:flex;align-items:center;gap:8px;margin-top:-8px;padding:7px 12px;
   border-radius:0 0 4px 4px;background:#0f0e0c;border-top:1px solid rgba(255,255,255,.06);}
-.termin .prompt{font-family:var(--mono);font-size:12px;color:var(--ok);flex:none;}
+.termin .prompt{font-family:var(--mono);font-size:var(--fs-data);color:var(--ok);flex:none;}
 .termin input{flex:1;min-width:0;border:none;outline:none;background:none;color:var(--ink);
-  font-family:var(--mono);font-size:12.5px;}
+  font-family:var(--mono);font-size:var(--fs-data);}
 .termin input::placeholder{color:var(--ink-faint);}
 .termin input:disabled{cursor:not-allowed;}
 .termin:focus-within{box-shadow:inset 0 0 0 1px rgba(232,105,42,.45);}
@@ -789,7 +789,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .jump::-webkit-scrollbar{display:none;}
 .jb{appearance:none;flex:none;display:flex;align-items:center;gap:6px;cursor:pointer;
   border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.025);color:var(--ink-dim);
-  border-radius:14px;padding:4px 12px;font-family:var(--mono);font-size:12px;}
+  border-radius:14px;padding:4px 12px;font-family:var(--mono);font-size:var(--fs-data);}
 .jb:hover{color:var(--ink);border-color:rgba(255,255,255,.25);}
 .jb.on{color:var(--ink);border-color:var(--accent);background:rgba(232,105,42,.1);}
 
@@ -815,22 +815,22 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
   h1{font-size:15px;letter-spacing:.12em;}
   .tagline{display:none;}
   .apphead .headctl{gap:2px;flex:none;}
-  .apphead .headlink{padding:7px 9px;font-size:13px;}
+  .apphead .headlink{padding:7px 9px;font-size:var(--fs-ui);}
   .headlink .long{display:none;} .headlink .short{display:inline;}
   .apphead{grid-template-columns:auto minmax(0,1fr) auto;}
   .apphead.scnamed .brandtext{display:none;}
-  .scenariosbtn{padding:6px 2px;font-size:13px;letter-spacing:.08em;max-width:100%;}
+  .scenariosbtn{padding:6px 2px;font-size:var(--fs-data);letter-spacing:.08em;max-width:100%;}
 
   .roomchip .sbscen:not(.done) .sbtitle{display:inline;}
 
 
   /* two views behind a tab bar */
   .roomchip{left:8px;right:8px;top:8px;bottom:auto;}
-  .roomchip .sbscen{max-width:none;padding:7px 10px;font-size:12.5px;gap:8px;}
+  .roomchip .sbscen{max-width:none;padding:7px 10px;font-size:var(--fs-ui);gap:8px;}
   .roomchip .sbscen.sbbuild{display:flex;}
-  .roomchip .sbstep,.roomchip .sbok{font-size:11.5px;}
-  .roomchip .sbwatch{font-size:12px;padding-left:0;}
-  .roomchip .wblink{font-size:12.5px;}
+  .roomchip .sbstep,.roomchip .sbok{font-size:var(--fs-data);}
+  .roomchip .sbwatch{font-size:var(--fs-ui);padding-left:0;}
+  .roomchip .wblink{font-size:var(--fs-ui);}
   body[data-view="board"] .roomchip{display:none;}
   .room{gap:0;min-height:0;}
   body[data-view="room"] .wall{display:none;}
@@ -845,7 +845,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
     padding:8px 12px;padding-bottom:max(8px,env(safe-area-inset-bottom));
     background:#1b1916;border-top:1px solid rgba(255,255,255,.07);}
   .mobtab{flex:1;appearance:none;border:1px solid transparent;border-radius:6px;cursor:pointer;
-    padding:10px 8px;background:none;color:var(--ink-mute);font-size:14px;font-weight:600;}
+    padding:10px 8px;background:none;color:var(--ink-mute);font-size:var(--fs-ui);font-weight:600;}
   .mobtab[aria-pressed="true"]{color:var(--ink);background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.08);}
 
   /* modals become sheets */
@@ -864,8 +864,8 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
   .cartnote{width:auto;}
   .carthd{flex-wrap:wrap;row-gap:6px;}
   .cartbtns{margin-left:0;width:100%;}
-  .kv{grid-template-columns:auto 1fr;gap:2px 12px;font-size:12px;}
-  .termout{height:130px;font-size:11.5px;}
+  .kv{grid-template-columns:auto 1fr;gap:2px 12px;}
+  .termout{height:130px;}
   .termin input{font-size:16px;} /* below 16px iOS zooms the page on focus */
 }
 
@@ -875,7 +875,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
   body.hall .apphead{margin-bottom:4px;}
   .jump{display:none;}
   .mobtabs{padding-top:4px;padding-bottom:max(4px,env(safe-area-inset-bottom));}
-  .mobtab{padding:6px 8px;font-size:13px;}
+  .mobtab{padding:6px 8px;}
 }
 
 /* ==========================================================================
@@ -889,7 +889,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .disp{display:block;width:fit-content;max-width:100%;margin-top:2px;
   padding:1px 6px 1px;border-radius:2px;
   background:var(--screen-bg);color:var(--screen-ink);
-  font-family:var(--mono);font-size:10.5px;line-height:1.4;font-weight:400;
+  font-family:var(--mono);font-size:11px;line-height:1.4;font-weight:400;
   font-variant-numeric:tabular-nums;letter-spacing:0;text-transform:none;
   white-space:normal;overflow-wrap:anywhere;
   box-shadow:inset 0 1px 2px rgba(0,0,0,.75), inset 0 0 0 1px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.05);}
@@ -906,7 +906,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .srv .srvface .disp{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .srv.appl.kp .srvface .disp,.srv.appl.ctr .srvface .disp,.srv.appl.dns .srvface .disp{white-space:normal;}
 .swtop .disp{margin-top:4px;}
-.tor.bridge .brname .disp{margin-top:1px;font-size:10px;padding:0 5px;}
+.tor.bridge .brname .disp{margin-top:1px;font-size:11px;padding:0 5px;}
 
 /* rack footers: printed legend left as plain text, live values lit */
 .rkfoot{align-items:center;}
@@ -914,12 +914,12 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 
 /* the plates outside the cluster */
 .dmbody .disp{font-size:11px;}
-.exrow .exsz.disp{margin:0 0 0 auto;padding:0 5px;font-size:10px;}
+.exrow .exsz.disp{margin:0 0 0 auto;padding:0 5px;font-size:11px;}
 
 /* the board: marker for the words, a small screen wherever the cluster writes back */
-.wallboard .disp{font-size:11.5px;margin:0;}
-.wallboard .disp.wide{width:auto;padding:6px 9px;font-size:12px;line-height:1.45;}
-.wallboard .disp.num{min-width:26px;text-align:center;font-size:13px;font-weight:600;padding:2px 6px;}
+.wallboard .disp{font-size:var(--fs-data);margin:0;}
+.wallboard .disp.wide{width:auto;padding:6px 9px;font-size:var(--fs-data);line-height:1.45;}
+.wallboard .disp.num{min-width:26px;text-align:center;font-size:var(--fs-ui);font-weight:600;padding:2px 6px;}
 
 /* the Service panel's EndpointSlice tally is live too */
 .vsvg .vipad{fill:var(--screen-bg);stroke:rgba(0,0,0,.6);}
@@ -951,7 +951,11 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .iso-viewport.panning *{pointer-events:none !important;}
 /* a compositor layer only while it moves: a still room is painted at the
    scale it is shown at, so text stays sharp at every zoom */
-.iso-stage{position:absolute;left:0;top:0;transform-origin:0 0;}
+/* the room is drawn in px, apart from the shell's rem scale: the camera scales
+   it, and its layout (60px units, faces sized to their names) assumes px */
+/* --name: every name in the room, cabinet or unit, is printed at this one
+   size: 36px is 12px on screen with the whole room in view on a desk */
+.iso-stage{position:absolute;left:0;top:0;transform-origin:0 0;font-size:13px;line-height:1.45;--name:36px;}
 /* always a layer: pans slide it, they do not repaint it (see Camera in iso.ts) */
 .iso-stage,.iso-stage .rowpulse{will-change:transform;}
 /* every cabinet face is its own layer too. The face is then painted square,
@@ -969,12 +973,12 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
   box-shadow:inset 0 0 0 1px var(--hair), 0 6px 18px color-mix(in srgb, rgba(30,26,20,.14) calc(var(--day-t) * 100%), rgba(0,0,0,.5));}
 .iso-hud-grp{display:flex;align-items:center;border-radius:4px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--hair);}
 .iso-btn{appearance:none;border:none;background:none;cursor:pointer;padding:5px 10px;
-  font-family:var(--mono);font-size:12px;font-weight:500;color:var(--ink-dim);line-height:1.2;}
+  font-family:var(--mono);font-size:var(--fs-data);font-weight:500;color:var(--ink-dim);line-height:1.2;}
 .iso-btn:hover{background:color-mix(in srgb, rgba(0,0,0,.06) calc(var(--day-t) * 100%), rgba(255,255,255,.07));color:var(--ink);}
 .iso-zoom-val{min-width:52px;text-align:center;font-variant-numeric:tabular-nums;
   box-shadow:inset 1px 0 0 var(--hair), inset -1px 0 0 var(--hair);}
 .iso-hint{position:absolute;left:12px;bottom:14px;z-index:55;pointer-events:none;
-  font-family:var(--mono);font-size:11px;color:var(--ink-mute);
+  font-family:var(--mono);font-size:var(--fs-meta);color:var(--ink-mute);
   padding:4px 9px;border-radius:4px;
   background:color-mix(in oklab, rgba(240,236,228,.85) calc(var(--day-t) * 100%), rgba(19,18,16,.75));
   box-shadow:inset 0 0 0 1px var(--hair);}
@@ -1041,9 +1045,9 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.08), inset 0 -2px 0 rgba(0,0,0,.3);}
 .rktop:hover,.dmtop:hover{--amb-shade:1.2;}
 .rack.dark .rktop{--amb-shade:.92;}
-/* the name on the cabinet is the one thing to read from across the room */
-.rkfront .rknm{font-size:19px;letter-spacing:-.005em;}
-.dmfront .rknm{font-size:17px;}
+/* the name on the cabinet is read from across the room, at the size every name in it is */
+.rkfront .rknm{font-size:var(--name);letter-spacing:-.01em;line-height:1.1;}
+.dmfront .rknm{font-size:var(--name);}
 .rkfans{display:flex;gap:10px;flex:none;}
 .rkfans .fan{display:block;width:44px;height:44px;border-radius:50%;
   background:radial-gradient(circle, rgba(0,0,0,.55) 20%, transparent 22%),
@@ -1302,15 +1306,16 @@ body[data-theme="day"] .srv.pod.just,body[data-theme="day"] .srv.appl.acted{box-
 /* it lives inside the room's viewport, so the room stays visible and its
    cables can be followed while the pod is described */
 .iso-viewport .modal.cartmodal{position:absolute;z-index:60;left:auto;right:12px;top:12px;bottom:12px;
-  transform:none;width:440px;max-width:calc(100% - 24px);max-height:none;padding:18px 18px 16px;gap:14px;}
+  transform:none;width:460px;max-width:calc(100% - 24px);max-height:none;padding:18px 18px 16px;gap:14px;}
 .iso-viewport .cartmodal .carthd{flex-wrap:wrap;row-gap:6px;}
-.iso-viewport .cartmodal .carttag{font-size:15px;overflow-wrap:anywhere;}
+.iso-viewport .cartmodal .carttag{font-size:var(--fs-sub);overflow-wrap:anywhere;}
 .iso-viewport .cartmodal .cartbtns{margin-left:0;width:100%;}
 .iso-viewport .cartmodal .cart{flex-direction:column;gap:16px;}
 .iso-viewport .cartmodal .cartnote{width:auto;}
 .iso-viewport .cartmodal .termout{height:130px;}
-.iso-viewport.docked .roomchip{right:464px;}
-.iso-viewport.docked .iso-hud{right:464px;}
+.iso-viewport.docked .roomchip{right:484px;}
+/* the narration has the floor beside the inspector, so the camera buttons go up top */
+.iso-viewport.docked .iso-hud{right:484px;top:12px;bottom:auto;}
 .iso-viewport.docked .iso-hint{display:none;}
 /* a wiring line points at its cables */
 .cnhint{text-transform:none;letter-spacing:0;font-weight:400;color:var(--ink-faint);}
@@ -1345,7 +1350,7 @@ body[data-theme="day"] .dep.hi{background:rgba(0,0,0,.06);}
 .srv.sel .sbig b,.tor.sel .torname{text-decoration:underline;text-decoration-color:var(--accent);
   text-decoration-thickness:max(2.5px,.1em);text-underline-offset:.14em;}
 .rkhead.sel .rknm,.wpfront.sel .rknm{text-decoration:underline 2px;text-decoration-color:var(--accent);text-underline-offset:4px;}
-.cwhat{margin:0;font-size:13.5px;line-height:1.55;color:var(--ink-dim);text-wrap:pretty;}
+.cwhat{margin:0;font-size:var(--fs-text);line-height:var(--lh-text);color:var(--ink-dim);text-wrap:pretty;}
 .dep.fab i{background:var(--ok);height:3px;}
 .dep.ext i{background:#d6d1c7;}
 .dep.etcd i{background:var(--steel);}
@@ -1362,29 +1367,28 @@ body[data-theme="day"] .dep.ext i{background:#3a3732;}
 /* ---------- first-visit tips ---------- */
 .roomchip .sbscen.tip{box-shadow:inset 0 0 0 1px rgba(112,137,160,.6), 0 4px 14px rgba(0,0,0,.3);}
 .roomchip .sbscen.tip .sbwatch{color:var(--ink);padding-left:0;}
-.roomchip .sbscen.tip b{color:var(--steel);text-transform:uppercase;letter-spacing:.08em;font-size:12px;}
+.roomchip .sbscen.tip b{color:var(--steel);text-transform:uppercase;letter-spacing:.08em;font-size:var(--fs-meta);}
 
 
 /* ---------- what a face says: a big name, then small print ---------- */
 /* the room reads the same at every zoom. Every face, pod or component, is
-   split: its name big in the left part (sized to fill it, see bigNameHtml),
-   and the details and controls in the rest, in print small enough to read
-   as surface detail from afar and as information up close. */
-.srv.appl,.srv.pod{container-type:inline-size;gap:5px;}
+   split: its name big, at the one size every name in the room is printed
+   (--name, see bigName), and the details and controls beside it or, when the
+   name needs the width, under it, in print small enough to read as surface
+   detail from afar and as information up close. */
+.srv.appl,.srv.pod{gap:5px;}
 .srv.appl .unitsw{zoom:.85;}
 /* ports stack down the right edge, leaving the width to the reading */
 .srv.appl .ports3.wide{flex-direction:column;gap:2px;}
-.srv .sbig{flex:0 0 42%;min-width:0;align-self:stretch;position:relative;z-index:1;
+.srv .sbig{flex:none;min-width:0;max-width:100%;position:relative;z-index:1;
   display:flex;flex-direction:column;justify-content:center;gap:2px;overflow:hidden;}
-.ru.tall .srv .sbig{justify-content:flex-start;padding-top:8px;}
-.srv .sbig b{font-family:var(--mono);font-weight:600;line-height:1.05;letter-spacing:-.02em;
+.srv .sbig b{font-family:var(--mono);font-size:var(--name);font-weight:600;line-height:1.05;letter-spacing:-.02em;
   color:var(--ink);white-space:nowrap;}
 .srv .sbig .skind{font-family:var(--mono);font-size:11.5px;line-height:1.2;color:var(--ink-mute);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .srv .sbig .skind .dim{color:inherit;font-weight:400;}
 .srv .sbig .skind .npill{font-size:11px;}
 /* names are always plain ink: how a thing is doing is the LEDs' job */
-.srv.pod .sbig{flex-basis:34%;}
 /* LEDs big enough to read from the whole-room view */
 .srv.appl .lamps,.srv.pod .lamps{gap:5px;}
 .srv.appl .lamps i,.srv.pod .lamps i{width:13px;height:13px;
@@ -1425,7 +1429,7 @@ body[data-theme="day"] .dep.ext i{background:#3a3732;}
 .wdstrip .sbsw > :first-child{zoom:1.15;}
 
 .dmfront.wpfront{width:390px;padding:14px 16px 12px;gap:10px;}
-.wpfront .rknm{font-size:28px;}
+.wpfront .rknm{font-size:var(--name);line-height:1.1;}
 .wpfront .dmlab{font-size:15px;}
 .wpfront .dmbody{gap:8px;padding:12px 14px;}
 .wpfront .exports{gap:5px;}
@@ -1510,7 +1514,17 @@ body[data-theme="day"] .dep.ext i{background:#3a3732;}
 .srv.appl,.srv.pod{gap:5px;padding:0 5px;}
 /* the face is a plain bezel: no pattern behind the name */
 .srv.appl::before,.srv.pod::before{display:none;}
-.srv .sbig,.srv.pod .sbig{flex-basis:42%;}
+/* the name and the small print: side by side for a short name */
+.srv .sbody{flex:1;min-width:0;align-self:stretch;display:flex;align-items:center;gap:7px;}
+/* a long name takes the face's top row and the small print goes under it;
+   the unit is as tall as both, and leaves the rack's slack to the others */
+.srv.two .sbody{flex-direction:column;align-items:stretch;justify-content:flex-start;gap:6px;padding:9px 0 8px;}
+.srv.two .srvface{flex:none;align-self:stretch;}
+.srv.two .swface{flex:1 1 auto;padding:0;}
+.ru.two{height:auto;max-height:none;flex:none;}
+.srv.two .lamps{align-self:flex-start;margin-top:14px;}
+/* under a name the readout is as wide as what it says: a screen across the whole face would be mostly dark */
+.srv.two .srvface .disp,.srv.two .swface .disp{width:fit-content;max-width:100%;}
 .srv.appl .lamps,.srv.pod .lamps{flex:none;align-self:center;}
 .ru.tall .srv .lamps{align-self:flex-start;margin-top:12px;}
 .srv .sbig .skind{font-size:11px;margin-top:1px;}
@@ -1520,9 +1534,9 @@ body[data-theme="day"] .dep.ext i{background:#3a3732;}
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;
   min-height:calc(2 * 1.35em + 6px);}
 .srv.pod .srvface .disp{-webkit-line-clamp:2;min-height:0;}
-.srv .srvface .simg,.srv .swface .simg{display:block;font-size:10.5px;line-height:1.3;color:var(--ink-mute);
+.srv .srvface .simg,.srv .swface .simg{display:block;font-size:11px;line-height:1.3;color:var(--ink-mute);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;-webkit-line-clamp:unset;}
-.srv.pod .sbig .skind .sname{font-size:10.5px;font-weight:400;color:inherit;letter-spacing:-.01em;}
+.srv.pod .sbig .skind .sname{font-size:11px;font-weight:400;color:inherit;letter-spacing:-.01em;}
 .srv.pod.halt .sbig .sname{text-decoration:line-through;text-decoration-color:var(--warn);}
 /* ports in one narrow column at the right edge, the same on every face */
 .srv .ports3,.srv.appl .ports3.wide{width:14px;flex:none;flex-direction:column;align-items:center;gap:3px;}
@@ -1777,7 +1791,7 @@ body[data-theme="day"] .rack .tor.bridge .uplinkport,body[data-theme="day"] .rac
 .rack .tor.nfrules{position:relative;height:34px;gap:9px;padding:0 14px;border-radius:2px;cursor:pointer;
   background:var(--amb-lit, #211f1c);box-shadow:inset 0 1px 0 rgba(255,255,255,.06), inset 0 -1px 0 rgba(0,0,0,.35);}
 .rack .tor.nfrules .brname{flex:1;min-width:0;}
-.rack .tor.nfrules .disp{font-size:10px;padding:0 5px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.rack .tor.nfrules .disp{font-size:11px;padding:0 5px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .rack .tor.nfrules .pt.wan{width:13px;height:11px;}
 .nflamp{width:7px;height:7px;border-radius:50%;flex:none;background:#3a3731;transition:background .08s, box-shadow .08s;}
 .rack:not(.dark) .nflamp{background:#4a4f3f;}
@@ -1798,7 +1812,7 @@ body:has(#modalBackdrop:not([hidden])) :is(.iso-hud,.iso-hint){visibility:hidden
 
 /* after "playing scenarios", the two ways in: the scenarios, or the playground as it is */
 .helpacts{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0 22px;padding-bottom:18px;border-bottom:1px solid var(--hair);}
-.helpacts button{appearance:none;cursor:pointer;font:inherit;font-size:13px;font-weight:600;border-radius:4px;padding:8px 14px;}
+.helpacts button{appearance:none;cursor:pointer;font:inherit;font-size:var(--fs-ui);font-weight:600;border-radius:4px;padding:8px 14px;}
 .helpgo{border:0;background:var(--accent);color:var(--accent-ink);}
 .helpgo:hover{filter:brightness(1.08);}
 .helpstay{border:1px solid var(--hair);background:none;color:var(--ink-dim);}
