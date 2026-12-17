@@ -8,7 +8,8 @@
     "deploy": "pnpm build && wrangler pages deploy landing/dist",
     "test": "pnpm --filter kubernetes3d-landing test",
     "test:coverage": "pnpm --filter kubernetes3d-landing test:coverage",
-    "test:e2e": "pnpm --filter kubernetes3d-landing test:e2e"
+    "test:e2e": "pnpm --filter kubernetes3d-landing test:e2e",
+    "prepare": "git config core.hooksPath .githooks"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
