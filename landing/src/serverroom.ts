@@ -806,8 +806,9 @@ function controlPlaneHtml(): string {
 		cls: `cprack ${live ? "" : "dark"}`,
 		attrs: `data-jump-key="cp"`,
 		head: `${mdot(up("apiserver") ? "var(--accent)" : "off")}control plane`,
-		zone: `kube-system`,
-		ctl: `<div class="lcd" style="flex:1;">${status}</div>`,
+		zone: "",
+		// printed: what the rack is; lit: what kube-apiserver is doing (the node strip's podCIDR sits where its window does)
+		ctl: `<span class="ctlk">namespace</span><span class="ctlv">kube-system</span><span class="disp end" ${!reach && api && live ? `title="watches open on kube-apiserver"` : ""}>${status}</span>`,
 		// three blanks at least; the rack's spare U go to them. Not four: kube-controller-manager's
 		// heartbeat countdown takes a second line during a node failure, and that U must not grow the room
 		stack: apiserver + etcd + scheduler + cm + blankHtml() + blankHtml() + blankHtml(),
@@ -918,8 +919,9 @@ function clusterNetworkHtml(): string {
 		cls: "netrack",
 		attrs: `data-jump-key="net"`,
 		head: `${mdot("var(--steel)")}cluster network`,
-		zone: `Services ${esc(cidr)}`,
-		ctl: `<div class="lcd" style="flex:1;">NodePort range ${range ? `${range.from}–${range.to}` : "30000–32767"}</div>`,
+		zone: "",
+		// the cluster's two ranges are its configuration: they never change, so they are printed, not lit
+		ctl: `<span class="ctlk">NodePort</span><span class="ctlv">${range ? `${range.from}–${range.to}` : "30000–32767"}</span><span class="ctlk end">Services</span><span class="ctlv">${esc(cidr)}</span>`,
 		// blanking panels fill the rest of the rack, about one unit each: each Service takes about two units' space
 		stack:
 			podNetworkHtml() +

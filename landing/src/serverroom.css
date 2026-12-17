@@ -1952,3 +1952,24 @@ body:has(#modalBackdrop:not([hidden])) :is(.iso-hud,.iso-hint){visibility:hidden
    instead of growing every rack in the room. (The control plane's long readouts, such as the
    node heartbeat countdown, go into that rack's spare U.) */
 .srv.appl.kp.two .srvface{min-height:calc(2 * 1.35 * 11px + 6px);justify-content:flex-start;}
+
+/* ---------- every cabinet head: a name plate over one control strip ----------
+   The control plane and cluster network strips are set like a node's: printed
+   legends (what never changes) on the left, a compact lit window (what the
+   cluster is doing) at the right end, where the node's podCIDR is. */
+.rack .rkctl .ctlk{font-family:var(--mono);font-size:11.5px;letter-spacing:.04em;color:var(--ink-mute);white-space:nowrap;}
+.rack .rkctl .ctlv{font-family:var(--mono);font-size:11.5px;color:var(--ink-dim);white-space:nowrap;margin-right:10px;}
+.rack .rkctl .ctlk.end{margin-left:auto;}
+.rack .rkctl .ctlv:last-child{margin-right:0;}
+.rack .rkctl .disp.end{margin-left:auto;padding:4px 8px;font-size:11.5px;line-height:1.35;
+  max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+
+/* ---------- a pod's face: the container's window, and the sandbox's under it ----------
+   The pause container holds the pod's network namespace and its IP: its own
+   window, under the app container's and sharing its right edge, with "pause"
+   printed beside it on the bezel. No plate around it: two windows, one legend. */
+.srv.pod .srvface{gap:4px;}
+.srv.pod .pz{background:none;box-shadow:none;padding:0;border-radius:0;gap:6px;justify-content:flex-end;}
+.srv.pod .pz i{font-size:11px;letter-spacing:.04em;color:var(--ink-mute);}
+.srv.pod .srvface .pz .disp{flex:1;padding:1px 6px;}
+.srv.pod .pz:not(.lit) i{color:var(--ink-faint);}
