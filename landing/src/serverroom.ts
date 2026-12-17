@@ -2656,9 +2656,10 @@ function localPos(el: HTMLElement, front: HTMLElement): Pt | null {
 /** The floor plan: an L of raised floor under the two rows and their aisles. */
 function floorPlan(g: RoomGeom): { wallX: number; wallZ: number; zFront: number; xIn: number; zIn: number; xFar: number } {
 	return {
-		// the raised floor as far back as the camera frames it; the cabinets run on past its edge
-		wallX: -HANG,
-		wallZ: g.zb + HANG,
+		// the raised floor runs back under the whole of every cabinet. Only the scene is cut at
+		// what the camera frames (see layoutRoom): the floor paints past it, as the cabinets do
+		wallX: -RACK_D - 34,
+		wallZ: g.zb + RACK_D + 34,
 		zFront: g.zStart - 70,
 		xIn: AISLE,
 		zIn: g.zb - AISLE,
@@ -2773,7 +2774,7 @@ function layoutRoom(): void {
 	// real depth a scene holding all of it is ~1.7x the area: on a Retina screen that outgrows the
 	// GPU's tile budget, and the day/night crossfade shows the tiles it dropped as dark holes.
 	// So the scene is the room as the camera frames it (cabinets FRAME_D deep, walls just behind
-	// them); the floor and walls are cut at its edge, and the cabinets run on past it.
+	// them); the floor and the cabinets run on past its edge.
 	const raw = rectOf([...framed, ...trayPts, ...plateCorners, ...dispCorners, ...ctlCorners].map(P));
 	const wallTop = g.wallTop;
 	const sceneRaw = union(
@@ -2875,8 +2876,7 @@ function layoutRoom(): void {
 			mgrU: 0,
 		});
 	});
-	// shadows as deep as the floor runs: the rest of each cabinet stands past its edge
-	drawFloor(g, placed.map((p) => cabinetFaces(p.row, p.at, p.w, p.h, Math.min(p.d, FRAME_D), zb).foot), placed);
+	drawFloor(g, placed.map((p) => cabinetFaces(p.row, p.at, p.w, p.h, p.d, zb).foot), placed);
 }
 
 /** The raised floor, the two walls the rows stand against, and the line around the cluster. */
