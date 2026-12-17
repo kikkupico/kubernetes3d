@@ -1307,7 +1307,7 @@ body[data-theme="day"] .mobtab[aria-pressed="true"]{background:rgba(255,255,255,
 .srv.appl.acted .disp{color:var(--accent);}
 /* a pod on its way out reads as such, not just dimmer */
 .srv.pod.halt .sname{text-decoration:line-through;text-decoration-color:var(--warn);}
-body[data-theme="day"] .srv.pod.just,body[data-theme="day"] .srv.appl.acted{box-shadow:inset 0 0 0 2px var(--accent), 0 0 10px rgba(200,90,34,.4);}
+
 
 /* ---------- the pod inspector, docked beside the room ---------- */
 /* it lives inside the room's viewport, so the room stays visible and its
@@ -1970,3 +1970,17 @@ body:has(#modalBackdrop:not([hidden])) :is(.iso-hud,.iso-hint){visibility:hidden
 /* the status monitor and the simulation card hang above the roofs, which at a
    cabinet's real depth run on under them: they paint over the cabinets, under the cables */
 .iso-stage > .walldisp{z-index:20;}
+
+/* ---------- what just acted, by day ----------
+   At night the ring glows; on the stone-grey day panels a glow is lost and a
+   2px line is thin. So with the light the ring grows to 3px and darkens to a
+   burnt orange, and a wash of the accent fills the unit: mixed on --day-t,
+   not flipped. The selector outranks the day bezel's
+   body[data-theme="day"] .srv.appl.cpc (0,4,1), which would otherwise win. */
+body .srv.pod.just.just,body .srv.appl.acted.acted{
+  --ring:color-mix(in oklab, #b8430e calc(var(--day-t) * 100%), var(--accent));
+  box-shadow:
+    inset 0 0 0 calc(2px + var(--day-t) * 1px) var(--ring),
+    inset 0 0 0 999px rgba(232,105,42,calc(var(--day-t) * .16)),
+    0 0 12px rgba(232,105,42,calc(.55 - var(--day-t) * .55));}
+.srv.appl.acted .disp{color:color-mix(in oklab, #b8430e calc(var(--day-t) * 100%), var(--accent));}
