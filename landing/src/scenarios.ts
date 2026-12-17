@@ -411,17 +411,17 @@ export interface ScenarioGroup {
 	intro: string;
 	/** Scenario ids, in the order to play them. */
 	scenarios: string[];
-	/** The first group: the cluster is put together by hand, which starts a new, empty one. */
-	build?: boolean;
+	/** The first group: a cluster to start from (the sandbox, an empty one, or built by hand). */
+	start?: boolean;
 }
 
 export const scenarioGroups: ScenarioGroup[] = [
 	{
-		id: "build",
-		title: "Build a cluster",
-		intro: "Put a cluster together one part at a time, starting with empty racks, and see what doesn't work until each part is there.",
+		id: "start",
+		title: "Start a cluster",
+		intro: "A cluster of your own to poke at: kubectl, every switch and every unit in the room are live.",
 		scenarios: [],
-		build: true,
+		start: true,
 	},
 	{
 		id: "pods",

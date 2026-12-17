@@ -77,12 +77,19 @@ export function btn(inner: string, opts: BtnOpts = {}): string {
  *  Built on the `AmbientLatch` mechanism: the root carries `--ambx-percent`
  *  and the track/pill parts sit in `[data-frame]` wrappers the mechanism
  *  positions — there is no more `.amb-switch-on` state class. */
-export function rocker(on: boolean, act: string, labelOn: string, labelOff: string, ariaLabel: string): string {
-	const cls = ["ambx-control", "ambx-latch", "ambx-latch-sm", "amb-switch", "te-rocker"].filter(Boolean).join(" ");
+export function rocker(
+	on: boolean,
+	act: string,
+	labelOn: string,
+	labelOff: string,
+	ariaLabel: string,
+	opts: { size?: "sm" | "md"; thumb?: string; cls?: string; title?: string } = {},
+): string {
+	const cls = ["ambx-control", "ambx-latch", `ambx-latch-${opts.size ?? "sm"}`, "amb-switch", "te-rocker", opts.cls].filter(Boolean).join(" ");
 	return `
-	<button class="${cls}" type="button" role="switch" aria-checked="${on}" data-animate="ease" style="--ambx-percent:${on ? 1 : 0}" aria-label="${esc(ariaLabel)}" data-act="${esc(act)}">
+	<button class="${cls}" type="button" role="switch" aria-checked="${on}" data-animate="ease" style="--ambx-percent:${on ? 1 : 0}" aria-label="${esc(ariaLabel)}" ${opts.title ? `title="${esc(opts.title)}"` : ""} data-act="${esc(act)}">
 		<div class="ambx-frame ambx-frame-panel" data-frame="panel"><span class="amb-switch-track amb-groove"></span></div>
-		<div class="ambx-frame ambx-frame-actuator" data-frame="actuator"><span class="amb-switch-pill ambient amb-fillet amb-surface-convex"></span></div>
+		<div class="ambx-frame ambx-frame-actuator" data-frame="actuator"><span class="amb-switch-pill ambient amb-fillet amb-surface-convex">${opts.thumb ?? ""}</span></div>
 		<span class="io">${on ? labelOn : labelOff}</span>
 	</button>`;
 }

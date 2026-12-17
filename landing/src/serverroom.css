@@ -25,7 +25,7 @@
    walk into rather than a page you scroll through. The header and the boot
    strip are fixed chrome; the room fills the rest. The lede text and the
    cable key that used to sit below it now live behind the '?' button, in
-   .infomodal further down.
+   .helpmodal further down.
    ========================================================================== */
 body.hall{height:100vh;overflow:hidden;display:flex;flex-direction:column;}
 /* width:100% keeps #app pinned to the viewport instead of the auto-margin
@@ -45,7 +45,16 @@ body.hall .apphead{flex:none;margin-bottom:12px;}
    in style.css; only this room's own cart/info skins stay here.
    ========================================================================== */
 .modal.cartmodal{width:min(94vw,980px);padding:20px 22px 18px;display:flex;flex-direction:column;gap:14px;}
-.modal.infomodal{width:min(94vw,860px);padding:28px 30px 24px;}
+.modal.helpmodal{width:min(94vw,860px);padding:24px 30px 24px;}
+/* one "?" dialog, two tabs: how to read the room, and about */
+.helptabs{display:flex;gap:4px;margin:0 40px 18px 0;border-bottom:1px solid var(--hair);}
+.helptabs button{appearance:none;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer;
+  padding:6px 10px 8px;font-family:var(--mono);font-size:13px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-mute);}
+.helptabs button:hover{color:var(--ink);}
+.helptabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent);}
+#helppane-about{max-width:640px;}
+.apphead .headlink.helpbtn{width:30px;height:30px;padding:0;display:inline-grid;place-items:center;border-radius:50%;
+  border-color:var(--hair);font-family:var(--mono);font-weight:600;font-size:14px;}
 .infogrid{display:grid;grid-template-columns:1fr 1fr;gap:18px 26px;margin-bottom:22px;}
 .infogrid p{font-size:13px;}
 .keyhd{margin-top:4px;}
@@ -191,22 +200,23 @@ body[data-theme="day"] .wallboard{
 .bgtry{list-style:none;display:flex;flex-direction:column;gap:7px;font-size:12px;line-height:1.4;color:var(--ink);}
 
 /* ---------- the start screen: three ways to begin ---------- */
-.modal.startmodal{width:min(94vw,860px);padding:28px 30px 30px;}
-.starts{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:14px;}
-.startopt{appearance:none;cursor:pointer;display:flex;flex-direction:column;gap:9px;text-align:left;
-  padding:18px 18px 15px;border-radius:5px;border:1px solid rgba(255,255,255,.12);background:rgba(19,18,16,.55);
-  color:var(--ink-dim);font-size:13px;line-height:1.5;}
-.startopt b{font-size:16px;font-weight:600;color:var(--ink);}
-.startopt i{font-style:normal;margin-top:auto;padding-top:6px;font-family:var(--mono);font-size:11.5px;color:var(--ink-mute);}
-.startopt:hover{border-color:rgba(255,255,255,.35);background:rgba(19,18,16,.8);}
-.startopt.first{border-color:rgba(232,105,42,.6);}
-.startopt.first:hover{border-color:var(--accent);}
-.startopt.first i{color:#f0a37c;}
 
 /* ---------- scenarios: building it by hand, then scenarios grouped by what they show ----------
    Colours come from the ink and ground tokens, which already follow the light,
    so nothing here flips with the theme. */
 .apphead .headlink.scenariosbtn{color:var(--accent);}
+/* while one plays, the button names it: a pulsing lamp and the title */
+.apphead .headlink.scenariosbtn.playing{display:inline-flex;align-items:center;gap:7px;max-width:min(34vw,320px);
+  border-color:rgba(232,105,42,.4);}
+.scenariosbtn .sctitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.scenariosbtn .scword{display:none;}
+.scenariosbtn .scdot{flex:none;font-style:normal;}
+.scenariosbtn .scdot.run{width:7px;height:7px;border-radius:50%;background:var(--accent);
+  box-shadow:0 0 6px var(--accent);animation:blink 1.15s steps(1,end) infinite;}
+.scenariosbtn .scdot.done{font-size:12px;line-height:1;color:var(--ok);}
+/* the header has the title on a wide screen; the chip keeps it on a phone */
+.roomchip .sbscen:not(.done) .sbtitle{display:none;}
+@media (prefers-reduced-motion: reduce){.scenariosbtn .scdot.run{animation:none;}}
 .modal.scenariosmodal{width:min(94vw,900px);padding:28px 30px 26px;}
 .scenariosmodal .sclede{font-size:13px;line-height:1.5;margin:-4px 0 12px;color:var(--ink-dim);max-width:64ch;}
 .scenariosmodal .scnote{font-size:13px;margin:-4px 0 14px;}
@@ -223,6 +233,11 @@ body[data-theme="day"] .wallboard{
 .scitem.active{border-color:var(--accent);}
 .scitem:disabled{cursor:default;opacity:.45;}
 .scgroup:first-child .scitem{border-color:color-mix(in srgb, var(--accent) 60%, transparent);}
+/* starting a cluster: across the sheet, three choices side by side */
+.scgroup.startgrp{grid-column:1/-1;}
+.scgroup.startgrp .sclist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
+.scitem.start i{font-style:normal;margin-top:auto;padding-top:5px;font-family:var(--mono);font-size:11px;color:var(--ink-mute);}
+.scitem.start.active i{color:var(--accent);}
 
 /* ---------- the board's one screen: get pods / get events ---------- */
 .wbscreen{flex:1;min-height:180px;display:flex;flex-direction:column;}
@@ -790,6 +805,9 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
   .apphead .headctl{gap:2px;flex:none;}
   .apphead .headlink{padding:7px 9px;font-size:13px;}
   .headlink .long{display:none;} .headlink .short{display:inline;}
+  .apphead .headlink.scenariosbtn.playing{max-width:none;}
+  .scenariosbtn .sctitle{display:none;} .scenariosbtn .scword{display:inline;}
+  .roomchip .sbscen:not(.done) .sbtitle{display:inline;}
 
 
   /* two views behind a tab bar */
@@ -820,14 +838,12 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
   .modal{left:0;right:0;top:auto;bottom:0;transform:none;width:100% !important;max-width:100%;
     max-height:92dvh;border-radius:14px 14px 0 0;
     padding-bottom:max(18px,env(safe-area-inset-bottom)) !important;}
-  .modal.infomodal,.modal.aboutmodal{padding:22px 18px;}
+  .modal.helpmodal{padding:18px 18px 22px;}
+  .scgroup.startgrp .sclist{grid-template-columns:1fr;}
   .modal.cartmodal{padding:16px 14px;gap:12px;}
   .infogrid{grid-template-columns:1fr;gap:14px;margin-bottom:16px;}
   .modal.scenariosmodal{padding:22px 16px;}
   .scgroups{grid-template-columns:1fr;gap:16px;}
-  .modal.startmodal{padding:22px 16px;}
-  .starts{grid-template-columns:1fr;gap:10px;}
-  .startopt{padding:14px 14px 12px;gap:6px;font-size:13.5px;}
   .bgdo{padding:12px;}
   .cablekey{grid-template-columns:1fr;}
   .cart{flex-direction:column;gap:14px;}
@@ -1045,8 +1061,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 @media (max-width:900px){
   .iso-hud{right:8px;bottom:8px;}
   .iso-btn{padding:5px 8px;}
-  .themesw{padding:2px 6px;gap:5px;margin-right:2px;}
-  .themesw-lbl{display:none;}
+  .themesw{margin-right:2px;}
 }
 
 /* ---------- server blades, bridges, posts & cable managers lit natively by ambientcss ---------- */
@@ -1252,10 +1267,6 @@ body[data-theme="day"] .rowcab .lead.etcd{stroke:#3d6282;}
 body[data-theme="day"] .rowpulse .pulsedot{filter:none;stroke:rgba(0,0,0,.45);}
 
 /* modals & mobile bar in daylight */
-body[data-theme="day"] .startopt{background:rgba(255,255,255,.55);border-color:rgba(0,0,0,.14);}
-body[data-theme="day"] .startopt:hover{background:rgba(255,255,255,.82);border-color:rgba(0,0,0,.3);}
-body[data-theme="day"] .startopt.first{border-color:rgba(217,90,28,.65);}
-body[data-theme="day"] .startopt.first i{color:#b54712;}
 body[data-theme="day"] .chip{border-color:rgba(0,0,0,.18);background:rgba(255,255,255,.5);color:var(--ink-dim);}
 body[data-theme="day"] .chip:hover:not(:disabled){border-color:rgba(0,0,0,.38);color:var(--ink);}
 body[data-theme="day"] .mobtabs{background:#dad5cc;border-top-color:rgba(0,0,0,.1);}
@@ -1766,3 +1777,8 @@ body[data-theme="day"] .rowcab .lead.prog{stroke:#9a6a12;}
 body[data-theme="day"] .dep.prog i,body[data-theme="day"] .cablekey .k.prog{background:repeating-linear-gradient(90deg,#9a6a12 0 3px,transparent 3px 6px);}
 body[data-theme="day"] .rack .tor.nfrules.fresh{box-shadow:inset 0 0 0 1.5px #9a6a12;}
 body[data-theme="day"] .nflamp.hot{background:#fff !important;box-shadow:0 0 7px #e0a020;}
+
+/* the camera buttons float over the room, not over a dialog */
+body:has(#modalBackdrop:not([hidden])) :is(.iso-hud,.iso-hint){visibility:hidden;}
+/* the header stays usable over a dialog's backdrop: "?" and scenarios switch between them */
+.apphead{position:relative;z-index:42;}

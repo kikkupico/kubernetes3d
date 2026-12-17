@@ -75,13 +75,13 @@ let selPod: string | null = null;
 /** The component being inspected instead of a pod: see compInspectorHtml for its ids. */
 let selComp: string | null = null;
 const inspecting = (): boolean => selPod !== null || selComp !== null;
-let infoOpen = false;
-let aboutOpen = false;
-/** The scenarios sheet: building a cluster by hand, then scenarios grouped by what they show. */
+/** The "?" dialog: how to read the room, and about. */
+let helpOpen = false;
+let helpTab: "read" | "about" = "read";
+/** The scenarios sheet: starting a cluster, then scenarios grouped by what they show. */
 let scenariosOpen = false;
-/** How this cluster began. Null until the start screen has been answered. */
+/** How this cluster began. Null until a start has been chosen in the scenarios sheet. */
 let mode: StartMode | null = null;
-let startOpen = false;
 /** Build steps that have been done, in the order they were. A step stays done if its part is stopped later. */
 const built = new Set<string>();
 /** Whether requests are drawn riding the cables — off by default, a busy cluster is a lot of dots. */
@@ -180,7 +180,15 @@ function renderThemeToggle(): void {
 	const el = document.getElementById("themeToggle");
 	if (!el) return;
 	const isDay = themeMode === "day";
-	el.innerHTML = `<span class="themesw-lbl ${!isDay ? "on" : ""}">night</span>${rocker(isDay, "theme", "day", "night", "Switch between night and day room lighting")}<span class="themesw-lbl ${isDay ? "on" : ""}">day</span>`;
+	// both icons ride the pill and crossfade with the switch's own travel: moon at night, sun by day
+	const moon = `<svg class="thm moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 10.3A5.6 5.6 0 0 1 5.7 2.8a5.6 5.6 0 1 0 7.5 7.5z"/></svg>`;
+	const sun = `<svg class="thm sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.9"/><path d="M8 1.2v1.9M8 12.9v1.9M1.2 8h1.9M12.9 8h1.9M3.2 3.2l1.35 1.35M11.45 11.45l1.35 1.35M3.2 12.8l1.35-1.35M11.45 4.55l1.35-1.35"/></svg>`;
+	el.innerHTML = rocker(isDay, "theme", "day", "night", "Switch between night and day room lighting", {
+		size: "md",
+		cls: "themerocker",
+		thumb: moon + sun,
+		title: isDay ? "day lighting · switch to night" : "night lighting · switch to day",
+	});
 }
 
 function setTheme(next: ThemeMode, persist = true, animate = true): void {
@@ -1317,7 +1325,7 @@ function roomChipHtml(): string {
 	const rate = sim.successRate();
 	const ok = rate === undefined ? "" : `<span class="sbok ${rate < 0.95 ? "crit" : ""}">${Math.floor(rate * 100)}% 2xx</span>`;
 	const watch = scenarioStepWatch ? `<div class="sbwatch">${esc(scenarioStepWatch)}</div>` : "";
-	return `<div class="sbscen" title="${esc(playing.blurb)}"><div class="sbrow"><span class="rbdot"></span><b>${esc(playing.title)}</b><span class="dim">${scenarioStepIdx + 1}/${playing.steps.length}</span><span class="sbstep">${esc(scenarioStepLabel)}</span>${ok}<button class="wblink" type="button" data-act="scenario-stop">stop</button></div>${watch}</div>`;
+	return `<div class="sbscen" title="${esc(playing.blurb)}"><div class="sbrow"><span class="rbdot"></span><b class="sbtitle">${esc(playing.title)}</b><span class="dim">step ${scenarioStepIdx + 1}/${playing.steps.length}</span><span class="sbstep">${esc(scenarioStepLabel)}</span>${ok}<button class="wblink" type="button" data-act="scenario-stop">stop</button></div>${watch}</div>`;
 }
 
 // ==========================================================================
@@ -1355,7 +1363,7 @@ function tipStep(a: string): void {
 }
 
 function tipHtml(): string {
-	if (tipIdx < 0 || mode !== "demo" || !booted || startOpen) return "";
+	if (tipIdx < 0 || mode !== "demo" || !booted || scenariosOpen) return "";
 	const list = tips();
 	const last = tipIdx === list.length - 1;
 	return `<div class="sbscen tip"><div class="sbrow"><b>try this</b><span class="dim">${tipIdx + 1}/${list.length}</span><span class="sbstep"></span>${last ? "" : `<button class="wblink" type="button" data-act="tip|next">next</button>`}<button class="wblink" type="button" data-act="tip|done">${last ? "got it" : "skip"}</button></div><div class="sbwatch">${esc(list[tipIdx])}</div></div>`;
@@ -2109,7 +2117,7 @@ function foldable(id: string): { open: string; btn: string } {
 }
 
 /**
- * The scenarios sheet: the first group builds a cluster by hand, the rest are
+ * The scenarios sheet: the first group starts a cluster, the rest are
  * scenarios grouped by what they show. A scenario needs a working cluster,
  * so before there is one it starts the demo first.
  */
@@ -2117,8 +2125,7 @@ function scenariosHtml(): string {
 	const incomplete = mode !== null && booted && !sim.isComplete() && !scenarioRunning;
 	const items = scenarioGroups
 		.map((g) => {
-			const list = g.build
-				? `<button class="scitem" type="button" data-act="begin|build"><b>${mode === "build" ? "start over" : "build it by hand"}</b><span>etcd, kube-apiserver, the controllers, a node and the rest, one at a time · starts a new, empty cluster</span></button>`
+			const list = g.start ? startItemsHtml()
 				: g.scenarios
 						.map((id) => scenarios.find((x) => x.id === id))
 						.filter((sc): sc is Scenario => !!sc)
@@ -2127,16 +2134,32 @@ function scenariosHtml(): string {
 								`<button class="scitem ${sc.id === scenarioRunning ? "active" : ""}" type="button" data-act="scenario|${sc.id}" ${incomplete ? "disabled" : ""}><b>${esc(sc.title)}</b><span>${esc(sc.blurb)}</span></button>`,
 						)
 						.join("");
-			return `<section class="scgroup"><h3>${esc(g.title)}</h3><p>${esc(g.intro)}</p><div class="sclist">${list}</div></section>`;
+			return `<section class="scgroup ${g.start ? "startgrp" : ""}"><h3>${esc(g.title)}</h3><p>${esc(g.intro)}</p><div class="sclist">${list}</div></section>`;
 		})
 		.join("");
 	const note = incomplete
 		? `<p class="scnote">These scenarios need every part of the cluster running. <button class="wblink" type="button" data-act="complete">start what is missing</button></p>`
 		: mode === null
-			? `<p class="scnote">A scenario starts the demo cluster first, then plays.</p>`
+			? `<p class="scnote">Start a cluster, or pick a scenario: it starts the playground first, then plays.</p>`
 			: "";
 	const lede = `<p class="sclede">Each one makes something happen on the live cluster, then says what to look at and which component did it. Stop one partway and its effects are undone.</p>`;
 	return `<h2>scenarios</h2>${lede}${note}<div class="scgroups">${items}</div>`;
+}
+
+/** The first group of the sheet: a cluster to start from. Choosing one replaces the cluster there is. */
+function startItemsHtml(): string {
+	const starts: Array<{ mode: StartMode; title: string; blurb: string; tag: string }> = [
+		{ mode: "demo", title: "playground", blurb: "Two apps already running and taking requests. Change anything, break anything.", tag: "5 pods · 2 Services" },
+		{ mode: "empty", title: "empty cluster", blurb: "Three Ready nodes and a full control plane, with nothing deployed. Apply the manifests yourself.", tag: "0 pods" },
+		{ mode: "build", title: "build it by hand", blurb: "etcd, kube-apiserver, the controllers, a node and the rest, one at a time, and see what doesn't work until each part is there.", tag: "empty racks" },
+	];
+	return starts
+		.map((st) => {
+			const here = mode === st.mode;
+			const tag = here ? "running now · start over" : mode !== null ? `${st.tag} · replaces this cluster` : st.tag;
+			return `<button class="scitem start ${here ? "active" : ""}" type="button" data-act="begin|${st.mode}"><b>${st.title}</b><span>${st.blurb}</span><i>${tag}</i></button>`;
+		})
+		.join("");
 }
 
 /** Play a scenario: on a phone, go and watch it happen. Before any cluster, start the demo with it. */
@@ -3107,7 +3130,7 @@ function jumpHtml(): string {
 				const node = sim.nodes.has(t.key);
 				const tone = node ? (!sim.isPowered(t.key) ? "dark" : sim.isCordoned(t.key) ? "cord" : "") : "";
 				const faults = node ? sim.podsOnNode(t.key).filter((p) => sim.podUiState(p) === "crashloop").length : 0;
-				return `<button class="jb ${tone} ${t.key === jumpActive && !startOpen ? "on" : ""}" type="button" data-act="jump|${esc(t.key)}" data-jump="${esc(t.key)}">${esc(t.label)}${faults > 0 ? `<i class="jf">${faults}</i>` : ""}</button>`;
+				return `<button class="jb ${tone} ${t.key === jumpActive && mode !== null ? "on" : ""}" type="button" data-act="jump|${esc(t.key)}" data-jump="${esc(t.key)}">${esc(t.label)}${faults > 0 ? `<i class="jf">${faults}</i>` : ""}</button>`;
 			})
 			.join("")
 	);
@@ -3191,7 +3214,7 @@ function updateJumpActive(): void {
 	if (best === jumpActive) return;
 	jumpActive = best;
 	// behind the start question there is no "here" yet
-	document.querySelectorAll<HTMLElement>(".jb").forEach((b) => b.classList.toggle("on", b.dataset.jump === best && !startOpen));
+	document.querySelectorAll<HTMLElement>(".jb").forEach((b) => b.classList.toggle("on", b.dataset.jump === best && mode !== null));
 }
 
 const narrow = window.matchMedia("(max-width: 900px)");
@@ -3289,14 +3312,16 @@ function patchRoom(next: string[]): boolean {
 function syncModals(): void {
 	const podOpen = inspecting();
 	$("cartModal").hidden = !podOpen;
-	$("infoModal").hidden = !infoOpen;
-	$("aboutModal").hidden = !aboutOpen;
-	$("startModal").hidden = !startOpen;
+	$("helpModal").hidden = !helpOpen;
+	for (const t of ["read", "about"] as const) {
+		$(`helppane-${t}`).hidden = helpTab !== t;
+		$(`helptab-${t}`).setAttribute("aria-selected", String(helpTab === t));
+	}
 	$("scenariosModal").hidden = !scenariosOpen;
-	// the first time, the question has to be answered: there is no cluster behind it
-	$("startClose").hidden = mode === null;
+	// the first time, a start has to be chosen: there is no cluster behind the sheet
+	($("scenariosModal").querySelector(".modal-close") as HTMLElement).hidden = mode === null;
 	// the inspector is docked beside the room, not over it: no backdrop
-	$("modalBackdrop").hidden = !(infoOpen || aboutOpen || startOpen || scenariosOpen);
+	$("modalBackdrop").hidden = !(helpOpen || scenariosOpen);
 	$("isoViewport").classList.toggle("docked", podOpen);
 	// every framing (whole room, a cabinet, a scenario following a node) keeps clear of it
 	if (camera) {
@@ -3309,10 +3334,37 @@ function syncModals(): void {
 		updateZoomLimits();
 	}
 	if (!podOpen) termPod = null;
-	$("infobtn").setAttribute("aria-expanded", String(infoOpen));
-	$("aboutbtn").setAttribute("aria-expanded", String(aboutOpen));
-	$("startbtn").setAttribute("aria-expanded", String(startOpen));
+	$("helpbtn").setAttribute("aria-expanded", String(helpOpen));
 	$("scenariosbtn").setAttribute("aria-expanded", String(scenariosOpen));
+	scenariosBtnLabel();
+}
+
+/**
+ * The header's scenarios button says what is playing: the one place that
+ * answers "what's running?" wherever the camera is. Back to "scenarios" once
+ * the takeaway is dismissed.
+ */
+let lastBtnLabel = "";
+function scenariosBtnLabel(): void {
+	const playing = scenarios.find((x) => x.id === scenarioRunning);
+	const done = !playing ? scenarios.find((x) => x.id === scenarioDone) : undefined;
+	const sc = playing ?? done;
+	const html = !sc
+		? "scenarios"
+		: `<i class="scdot ${playing ? "run" : "done"}" aria-hidden="true">${playing ? "" : "✓"}</i><span class="sctitle">${esc(sc.title)}</span><span class="scword">scenarios</span>`;
+	if (html === lastBtnLabel) return;
+	lastBtnLabel = html;
+	const btn = $("scenariosbtn");
+	btn.innerHTML = html;
+	btn.classList.toggle("playing", !!sc);
+	if (sc) {
+		const what = playing ? `playing: ${sc.title}` : `done: ${sc.title}`;
+		btn.title = `${what} · open scenarios`;
+		btn.setAttribute("aria-label", `scenarios, ${what}`);
+	} else {
+		btn.removeAttribute("title");
+		btn.removeAttribute("aria-label");
+	}
 }
 
 function scheduleRender(): void {
@@ -3520,7 +3572,11 @@ function handleAction(act: string): void {
 		case "scenario-stop": stopScenario(); break;
 		case "scenarios":
 			scenariosOpen = true;
-			startOpen = false;
+			helpOpen = false;
+			render();
+			break;
+		case "help":
+			helpTab = a === "about" ? "about" : "read";
 			render();
 			break;
 		case "scenario-dismiss": dismissScenarioDone(); break;
@@ -3564,11 +3620,9 @@ function handleAction(act: string): void {
 			selPod = null;
 			selComp = null;
 			depHover = null;
-			infoOpen = false;
-			aboutOpen = false;
-			scenariosOpen = false;
-			// before there is a cluster, closing anything comes back to the start question
-			startOpen = mode === null;
+			helpOpen = false;
+			// before there is a cluster, closing anything comes back to choosing a start
+			scenariosOpen = mode === null;
 			render();
 			break;
 		case "pulses": pulsesEnabled = !pulsesEnabled; scheduleRender(); break;
@@ -3633,8 +3687,7 @@ function initRoom(simulator: Sim): void {
 				selComp = selComp === comp!.dataset.comp ? null : comp!.dataset.comp!;
 				selPod = null;
 			}
-			infoOpen = false;
-			aboutOpen = false;
+			helpOpen = false;
 			depHover = null;
 			// the inspector lives in the room: from the phone's kubectl tab, go there
 			if (inspecting() && view === "board") setView("room");
@@ -3675,45 +3728,26 @@ function initRoom(simulator: Sim): void {
 		void runInTerminal(line);
 	});
 	$("scenariosbtn").addEventListener("click", () => {
-		scenariosOpen = !scenariosOpen;
-		infoOpen = false;
-		aboutOpen = false;
-		if (mode !== null) startOpen = false;
+		// before there is a cluster the sheet stays: a start has to be chosen
+		scenariosOpen = mode === null || !scenariosOpen;
+		helpOpen = false;
 		selPod = null;
 		selComp = null;
 		render();
 	});
-	$("infobtn").addEventListener("click", () => {
-		infoOpen = !infoOpen;
-		aboutOpen = false;
-		scenariosOpen = false;
-		selPod = null;
-		selComp = null;
-		render();
-	});
-	$("startbtn").addEventListener("click", () => {
-		startOpen = true;
-		infoOpen = false;
-		aboutOpen = false;
-		scenariosOpen = false;
-		selPod = null;
-		selComp = null;
-		render();
-	});
-	$("aboutbtn").addEventListener("click", () => {
-		aboutOpen = !aboutOpen;
-		infoOpen = false;
-		scenariosOpen = false;
+	$("helpbtn").addEventListener("click", () => {
+		helpOpen = !helpOpen;
+		scenariosOpen = !helpOpen && mode === null;
 		selPod = null;
 		selComp = null;
 		render();
 	});
 	document.addEventListener("keydown", (e) => {
-		if (e.key === "Escape" && (inspecting() || infoOpen || aboutOpen || startOpen || scenariosOpen)) {
+		if (e.key === "Escape" && (inspecting() || helpOpen || scenariosOpen)) {
 			handleAction("close-modals");
 			return;
 		}
-		if (infoOpen || aboutOpen || startOpen || scenariosOpen) return;
+		if (helpOpen || scenariosOpen) return;
 		const tag = (e.target as HTMLElement | null)?.tagName;
 		if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
 		if (e.key === "+" || e.key === "=") camera?.zoomBy(1.2);
@@ -3765,7 +3799,6 @@ function begin(next: StartMode, scenario?: string): void {
 	}
 	history.replaceState(null, "", url);
 	mode = next;
-	startOpen = false;
 	scenariosOpen = false;
 	// by hand, seeing where a request goes is the point; a full demo is a lot of dots
 	pulsesEnabled = next === "build";
@@ -3810,7 +3843,7 @@ const params = new URLSearchParams(location.search);
 const asked = params.get("start");
 if (isMode(asked)) begin(asked, params.get("scenario") ?? undefined);
 else {
-	startOpen = true;
+	scenariosOpen = true;
 	render();
 }
 

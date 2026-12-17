@@ -27,14 +27,15 @@ pnpm deploy
 ```
 
 ## Starting a cluster
-Choose how to begin, or link straight to it:
+The first visit opens the **scenarios** sheet, whose first group starts a cluster.
+The header has only that and a **?** button (how to read it, and about). Link straight to one:
 
-- `/?start=build`: **build it by hand** (the first group of scenarios). Start from empty racks and add etcd,
+- `/?start=demo`: **the playground**, two apps running and taking requests.
+- `/?start=empty`: **an empty cluster**, 3 Ready nodes with nothing deployed.
+- `/?start=build`: **build it by hand**. Start from empty racks and add etcd,
   kube-apiserver, the controllers, a node, a CNI plugin and the rest, seeing what does not
   work until each one is there.
-- `/?start=demo&scenario=<id>`: the demo, then a scenario plays, e.g. `scenario=dns`.
-- `/?start=empty`: **an empty cluster**, 3 Ready nodes with nothing deployed.
-- `/?start=demo`: **the demo**, two apps running and taking requests.
+- `/?start=demo&scenario=<id>`: the playground, then a scenario plays, e.g. `scenario=dns`.
 
 ## The Server Room
 `/` (`landing/index.html`, `landing/src/serverroom.ts`) is the only page. It is accurate
