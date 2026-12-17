@@ -125,6 +125,8 @@ const pathByKey = new Map<string, SVGPathElement>();
 
 type ThemeMode = "night" | "day";
 let themeMode: ThemeMode = "night";
+/** True once ?theme= or the switch has picked the lighting; until then it follows the system. */
+let themeChosen = false;
 /** Continuous lighting progress: 0 = night, 1 = day. Drives ambientcss lighting smoothly. */
 let lightT = 0;
 let lightRaf = 0;
@@ -3851,7 +3853,7 @@ function handleAction(act: string): void {
 			else if (a === "fit") fitRoom(true);
 			else if (a === "reset") camera?.zoomBy(1 / (camera?.zoom ?? 1));
 			break;
-		case "theme": setTheme(themeMode === "day" ? "night" : "day"); break;
+		case "theme": themeChosen = true; setTheme(themeMode === "day" ? "night" : "day"); break;
 	}
 }
 
@@ -3978,15 +3980,24 @@ function initRoom(simulator: Sim): void {
 			updateJumpActive();
 		}),
 	);
+	// ?theme= first, then what the user last chose on the switch, else the system's scheme.
+	const isTheme = (v: string | null): v is ThemeMode => v === "day" || v === "night";
 	const askedTheme = new URLSearchParams(location.search).get("theme");
-	const savedTheme = (() => {
+	const savedTheme = () => {
 		try {
 			return localStorage.getItem("k3d-theme");
 		} catch {
 			return null;
 		}
-	})();
-	setTheme(askedTheme === "day" || (!askedTheme && savedTheme === "day") ? "day" : "night", false, false);
+	};
+	const systemLight = window.matchMedia("(prefers-color-scheme: light)");
+	const saved = savedTheme();
+	setTheme(isTheme(askedTheme) ? askedTheme : isTheme(saved) ? saved : systemLight.matches ? "day" : "night", false, false);
+	// Until the switch is touched, the room follows the system as it changes.
+	themeChosen = isTheme(askedTheme) || isTheme(saved);
+	systemLight.addEventListener("change", (e) => {
+		if (!themeChosen) setTheme(e.matches ? "day" : "night", false);
+	});
 	initIsoCamera();
 	setView(view);
 	if (document.fonts)

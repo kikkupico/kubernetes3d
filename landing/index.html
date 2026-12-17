@@ -31,7 +31,9 @@
     </style>
     <script>
       try {
-        var t = new URLSearchParams(location.search).get("theme") || localStorage.getItem("k3d-theme");
+        var t = new URLSearchParams(location.search).get("theme");
+        if (t !== "day" && t !== "night") try { t = localStorage.getItem("k3d-theme"); } catch (e) {}
+        if (t !== "day" && t !== "night") t = matchMedia("(prefers-color-scheme: light)").matches ? "day" : "night";
         if (t === "day") document.documentElement.classList.add("day");
       } catch (e) {}
     </script>
