@@ -2,9 +2,12 @@
 
 **See how Kubernetes works: a live cluster, drawn as a server room.**
 
-<a href="https://kubernetes3d.pages.dev/scenarios/node-failure"><img src="docs/node-failure.gif" alt="A node in the server room loses power and goes dark; a little later its api and web pods reappear on the other two nodes." width="640" /></a>
+<a href="https://kubernetes3d.com"><picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/tour-day.gif" />
+  <img src="docs/tour-night.gif" alt="The whole server room, then a closer look at the control-plane rack (kube-apiserver, etcd, kube-scheduler, kube-controller-manager), then at node-1's rack with its kubelet, kube-proxy, containerd and pods." width="640" />
+</picture></a>
 
-**[Try it live](https://kubernetes3d.pages.dev)**. It runs in your browser, with nothing to
+**[Try it live](https://kubernetes3d.com)**. It runs in your browser, with nothing to
 install and no account.
 
 Every box, label and cable here is a real Kubernetes object or component, named the way
@@ -19,13 +22,13 @@ which component notices, what it does, and in what order.
 It's for understanding Kubernetes, not for learning to drive it.
 
 ## Things to try
-- **[Switch off a node](https://kubernetes3d.pages.dev/scenarios/node-failure)** and watch
+- **[Switch off a node](https://kubernetes3d.com/scenarios/node-failure)** and watch
   kube-controller-manager count down to NotReady. Then watch it evict the pods and the
   scheduler place their replacements.
-- **[Kill a container from the inside](https://kubernetes3d.pages.dev/scenarios/liveness-probe-failure)**:
+- **[Kill a container from the inside](https://kubernetes3d.com/scenarios/liveness-probe-failure)**:
   run `rm /tmp/healthy` in a pod's `kubectl exec` terminal and watch the liveness probe fail
   and the kubelet restart it.
-- **[Build a cluster by hand](https://kubernetes3d.pages.dev/build-by-hand)**. Start from
+- **[Build a cluster by hand](https://kubernetes3d.com/build-by-hand)**. Start from
   empty racks and add etcd, kube-apiserver, the controllers, a node and a CNI plugin one at a
   time, seeing what doesn't work until each one is there.
 - **Roll out**:
@@ -37,8 +40,6 @@ It's for understanding Kubernetes, not for learning to drive it.
 
 There are a dozen scenarios in all, in the menu at the top. Each makes one thing happen and
 says what to watch.
-
-<a href="https://kubernetes3d.pages.dev"><img src="docs/server-room.jpg" alt="The whole server room: a kubectl panel on the left; the control-plane, cluster-network and three node racks on the right, with cables between them." /></a>
 
 ## How it works
 The cluster is [**webernetes**](https://github.com/ngrok/webernetes), ngrok's simulator that
