@@ -1578,15 +1578,16 @@ function compInspectorHtml(id: string): string {
 		}
 		case "controlplane": {
 			const parts: Array<[ComponentId, string, string]> = [
-				["apiserver", "kube-apiserver", "the API: everything goes through it"],
-				["etcd", "etcd", "stores every object"],
-				["scheduler", "kube-scheduler", "picks a node for each new pod"],
-				["controllers", "kube-controller-manager", "the control loops"],
+				["apiserver", "kube-apiserver", "the API"],
+				["etcd", "etcd", "storage"],
+				["scheduler", "kube-scheduler", "places pods"],
+				["controllers", "kube-controller-manager", "control loops"],
 			];
 			title = "control plane";
 			sub = "kube-system";
 			what = "The components that decide what should run where. Nothing here starts a container: they read and write cluster state, and the kubelets on the nodes act on it. Everything talks to kube-apiserver, and only kube-apiserver talks to etcd. In a real cluster these usually run on one or more control-plane nodes, often as static pods; here they get a rack of their own.";
-			rows = parts.map(([c, name, does]) => row(name, `${state(c)} ${dim(`· ${does}`)}`));
+			// state, then what it does under it: the same on a phone, where the value column is narrow
+			rows = parts.map(([c, name, does]) => row(name, `${state(c)}<br>${dim(does)}`));
 			rows.push(row("Objects", esc(objects)));
 			if (!sim.apiOk) notes = ["without kube-apiserver and etcd nothing can change: what is running keeps running, and the rest of the cluster waits"];
 			break;
