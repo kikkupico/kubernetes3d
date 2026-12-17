@@ -383,7 +383,7 @@ export const scenarios: Scenario[] = [
 			{ label: "checking the stack is up", run: ensureStack, holdMs: 1200 },
 			{
 				label: "client → 8 req/s",
-				watch: "8 requests a second, spread over web's ready endpoints: watch req/s, latency and 2xx on the wall display",
+				watch: "8 requests a second, spread over web's ready endpoints: watch req/s, latency and 2xx on the status display",
 				run: (sim) => sim.setRps(8),
 				holdMs: 1600,
 			},
@@ -432,7 +432,7 @@ export const scenarioGroups: ScenarioGroup[] = [
 	{
 		id: "owners",
 		title: "Who owns a pod",
-		intro: "A Deployment owns ReplicaSets, a ReplicaSet owns pods, and labels tie each pod to its owner. Open get rs on the board to follow along.",
+		intro: "A Deployment owns ReplicaSets, a ReplicaSet owns pods, and labels tie each pod to its owner. Open get rs in the kubectl panel to follow along.",
 		scenarios: ["rskeeps", "rsowner"],
 	},
 	{

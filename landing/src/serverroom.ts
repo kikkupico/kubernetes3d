@@ -77,13 +77,13 @@ let selComp: string | null = null;
 const inspecting = (): boolean => selPod !== null || selComp !== null;
 /** A scenario the address asked for: it plays once the playground is up. */
 let linkedScenario: Scenario | null = null;
-/** The "?" dialog: how to read the room, and about. */
+/** The "?" dialog: about (what this is, and how to play scenarios), and how to read the room. */
 let helpOpen = false;
-let helpTab: "read" | "about" = "read";
+let helpTab: "read" | "about" = "about";
 /** The scenarios sheet: starting a cluster, then scenarios grouped by what they show. */
 let scenariosOpen = false;
-/** How this cluster began. Null until a start has been chosen in the scenarios sheet. */
-let mode: StartMode | null = null;
+/** How this cluster began: read from the address at load, and fixed for the page's life. */
+let mode: StartMode = "demo";
 /** Build steps that have been done, in the order they were. A step stays done if its part is stopped later. */
 const built = new Set<string>();
 /** Whether requests are drawn riding the cables — off by default, a busy cluster is a lot of dots. */
@@ -1346,7 +1346,7 @@ let tipIdx = (() => {
 function tips(): string[] {
 	return [
 		"Click anything in the room (a pod, kube-proxy, a node's name) to see what it does and how it is wired.",
-		"Open scenarios and play one, then watch the cluster react. Whatever just acted is ringed for a moment.",
+		"Click the heading at the top (playground ▾) to open the scenarios, play one and watch the cluster react. Whatever just acted is ringed for a moment.",
 		"Flip a node's power switch off: its pods keep getting requests until the cluster notices it is gone.",
 	];
 }
@@ -1365,7 +1365,7 @@ function tipStep(a: string): void {
 }
 
 function tipHtml(): string {
-	if (tipIdx < 0 || mode !== "demo" || !booted || scenariosOpen) return "";
+	if (tipIdx < 0 || mode !== "demo" || !booted || scenariosOpen || helpOpen) return "";
 	const list = tips();
 	const last = tipIdx === list.length - 1;
 	return `<div class="sbscen tip"><div class="sbrow"><b>try this</b><span class="dim">${tipIdx + 1}/${list.length}</span><span class="sbstep"></span>${last ? "" : `<button class="wblink" type="button" data-act="tip|next">next</button>`}<button class="wblink" type="button" data-act="tip|done">${last ? "got it" : "skip"}</button></div><div class="sbwatch">${esc(list[tipIdx])}</div></div>`;
@@ -2124,7 +2124,7 @@ function foldable(id: string): { open: string; btn: string } {
  * so before there is one it starts the demo first.
  */
 function scenariosHtml(): string {
-	const incomplete = mode !== null && booted && !sim.isComplete() && !scenarioRunning;
+	const incomplete = booted && !sim.isComplete() && !scenarioRunning;
 	const items = scenarioGroups
 		.map((g) => {
 			const list = g.start ? startItemsHtml()
@@ -2141,10 +2141,8 @@ function scenariosHtml(): string {
 		.join("");
 	const note = incomplete
 		? `<p class="scnote">These scenarios need every part of the cluster running. <button class="wblink" type="button" data-act="complete">start what is missing</button></p>`
-		: mode === null
-			? `<p class="scnote">Pick where to start, or pick a scenario: it starts the playground first, then plays.</p>`
-			: "";
-	const lede = `<p class="sclede">Pick a cluster to start from, then play scenarios on it. Each scenario makes something happen on the live cluster, then says what to look at and which component did it. Stop one partway and its effects are undone.</p>`;
+		: "";
+	const lede = `<p class="sclede">Each scenario makes something happen on the cluster in front of you, then says what to look at and which component did it. Stop one partway and its effects are undone. The first group starts a different cluster to play them on.</p>`;
 	return `<h2>scenarios</h2>${lede}${note}<div class="scgroups">${items}</div>`;
 }
 
@@ -2158,20 +2156,16 @@ function startItemsHtml(): string {
 	return starts
 		.map((st) => {
 			const here = mode === st.mode;
-			const tag = here ? "running now · start over" : mode !== null ? `${st.tag} · replaces this cluster` : st.tag;
+			const tag = here ? "running now · start over" : `${st.tag} · replaces this cluster`;
 			return `<button class="scitem start ${here ? "active" : ""}" type="button" data-act="begin|${st.mode}"><b>${st.title}</b><span>${st.blurb}</span><i>${tag}</i></button>`;
 		})
 		.join("");
 }
 
-/** Play a scenario: on a phone, go and watch it happen. Before any cluster, start the demo with it. */
+/** Play a scenario on the cluster there is: on a phone, go and watch it happen. */
 function playScenario(id: string): void {
 	const sc = scenarios.find((x) => x.id === id);
 	if (!sc) return;
-	if (mode === null) {
-		begin("demo", id);
-		return;
-	}
 	scenariosOpen = false;
 	void runScenario(sc);
 	if (narrow.matches) setView("room");
@@ -3132,7 +3126,7 @@ function jumpHtml(): string {
 				const node = sim.nodes.has(t.key);
 				const tone = node ? (!sim.isPowered(t.key) ? "dark" : sim.isCordoned(t.key) ? "cord" : "") : "";
 				const faults = node ? sim.podsOnNode(t.key).filter((p) => sim.podUiState(p) === "crashloop").length : 0;
-				return `<button class="jb ${tone} ${t.key === jumpActive && mode !== null ? "on" : ""}" type="button" data-act="jump|${esc(t.key)}" data-jump="${esc(t.key)}">${esc(t.label)}${faults > 0 ? `<i class="jf">${faults}</i>` : ""}</button>`;
+				return `<button class="jb ${tone} ${t.key === jumpActive ? "on" : ""}" type="button" data-act="jump|${esc(t.key)}" data-jump="${esc(t.key)}">${esc(t.label)}${faults > 0 ? `<i class="jf">${faults}</i>` : ""}</button>`;
 			})
 			.join("")
 	);
@@ -3216,7 +3210,7 @@ function updateJumpActive(): void {
 	if (best === jumpActive) return;
 	jumpActive = best;
 	// behind the start question there is no "here" yet
-	document.querySelectorAll<HTMLElement>(".jb").forEach((b) => b.classList.toggle("on", b.dataset.jump === best && mode !== null));
+	document.querySelectorAll<HTMLElement>(".jb").forEach((b) => b.classList.toggle("on", b.dataset.jump === best));
 }
 
 const narrow = window.matchMedia("(max-width: 900px)");
@@ -3315,13 +3309,11 @@ function syncModals(): void {
 	const podOpen = inspecting();
 	$("cartModal").hidden = !podOpen;
 	$("helpModal").hidden = !helpOpen;
-	for (const t of ["read", "about"] as const) {
+	for (const t of ["about", "read"] as const) {
 		$(`helppane-${t}`).hidden = helpTab !== t;
 		$(`helptab-${t}`).setAttribute("aria-selected", String(helpTab === t));
 	}
 	$("scenariosModal").hidden = !scenariosOpen;
-	// the first time, a start has to be chosen: there is no cluster behind the sheet
-	($("scenariosModal").querySelector(".modal-close") as HTMLElement).hidden = mode === null;
 	// the inspector is docked beside the room, not over it: no backdrop
 	$("modalBackdrop").hidden = !(helpOpen || scenariosOpen);
 	$("isoViewport").classList.toggle("docked", podOpen);
@@ -3597,7 +3589,7 @@ function handleAction(act: string): void {
 			render();
 			break;
 		case "help":
-			helpTab = a === "about" ? "about" : "read";
+			helpTab = a === "read" ? "read" : "about";
 			render();
 			break;
 		case "scenario-dismiss": dismissScenarioDone(); break;
@@ -3620,7 +3612,7 @@ function handleAction(act: string): void {
 			attempt(Promise.resolve(step.run(sim)).then(() => window.setTimeout(() => scrollToRack(step.where), 200)));
 			break;
 		}
-		case "begin": begin(a as StartMode); break;
+		case "begin": startOver(a as StartMode); break;
 		case "cordon": attempt(sim.setCordon(a, !sim.isCordoned(a))); break;
 		case "drain":
 			// kubectl drain's evictions are the person's, not a controller's
@@ -3642,8 +3634,7 @@ function handleAction(act: string): void {
 			selComp = null;
 			depHover = null;
 			helpOpen = false;
-			// before there is a cluster, closing anything comes back to choosing a start
-			scenariosOpen = mode === null;
+			scenariosOpen = false;
 			render();
 			break;
 		case "pulses": pulsesEnabled = !pulsesEnabled; scheduleRender(); break;
@@ -3749,8 +3740,7 @@ function initRoom(simulator: Sim): void {
 		void runInTerminal(line);
 	});
 	$("scenariosbtn").addEventListener("click", () => {
-		// before there is a cluster the sheet stays: a start has to be chosen
-		scenariosOpen = mode === null || !scenariosOpen;
+		scenariosOpen = !scenariosOpen;
 		helpOpen = false;
 		selPod = null;
 		selComp = null;
@@ -3758,7 +3748,7 @@ function initRoom(simulator: Sim): void {
 	});
 	$("helpbtn").addEventListener("click", () => {
 		helpOpen = !helpOpen;
-		scenariosOpen = !helpOpen && mode === null;
+		scenariosOpen = false;
 		selPod = null;
 		selComp = null;
 		render();
@@ -3817,9 +3807,8 @@ const MODE_ROUTE: Record<StartMode, string> = { demo: "/", empty: "/empty-cluste
 const slugOf = (sc: Scenario): string =>
 	sc.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-function routeOf(m: StartMode | null, sc?: Scenario): string {
-	if (sc) return `/scenarios/${slugOf(sc)}`;
-	return m ? MODE_ROUTE[m] : "/";
+function routeOf(m: StartMode, sc?: Scenario): string {
+	return sc ? `/scenarios/${slugOf(sc)}` : MODE_ROUTE[m];
 }
 
 function parseRoute(path: string): { mode: StartMode; scenario?: Scenario } | null {
@@ -3839,18 +3828,20 @@ function syncRoute(sc?: Scenario): void {
 }
 
 /**
- * Start a cluster the chosen way. The choice goes in the address, so a reload
- * or a shared link starts the same way, and starting over is a fresh page:
- * nothing of the old cluster can linger in the new one.
+ * Start another cluster: a fresh page at its address, so nothing of the old
+ * cluster can linger in the new one, and a reload starts the same way.
  */
-function begin(next: StartMode, scenario?: string): void {
-	const sc = scenarios.find((x) => x.id === scenario);
-	if (mode !== null) {
-		location.assign(routeOf(next, sc) + location.search);
-		return;
-	}
+function startOver(next: StartMode): void {
+	location.assign(routeOf(next) + location.search);
+}
+
+/** Start the cluster the address names, once, at load; a scenario's address plays it once it is up. */
+function begin(next: StartMode, sc?: Scenario): void {
 	linkedScenario = sc ?? null;
 	history.replaceState(null, "", routeOf(next, sc) + location.search);
+	// a launch opens on what this is; a link to a scenario goes straight to it
+	helpOpen = !sc;
+	helpTab = "about";
 	mode = next;
 	scenariosOpen = false;
 	// by hand, seeing where a request goes is the point; a full demo is a lot of dots
@@ -3892,7 +3883,7 @@ async function boot(next: StartMode): Promise<void> {
 initRoom(new Sim());
 // the playground is the default: an address that names nothing opens it, with the sheet closed
 const route = parseRoute(location.pathname) ?? { mode: "demo" as StartMode };
-begin(route.mode, route.scenario?.id);
+begin(route.mode, route.scenario);
 
 /**
  * Lift the loader once the page is styled, its fonts are in (or have had a

@@ -52,7 +52,7 @@
         </div>
         <div class="headctl">
           <span class="themesw" id="themeToggle"></span>
-          <button class="headlink helpbtn" id="helpbtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="helpModal" aria-label="how to read it, and about" title="how to read it · about">?</button>
+          <button class="headlink helpbtn" id="helpbtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="helpModal" aria-label="about, and how to read it" title="about · how to read it">?</button>
         </div>
       </header>
 
@@ -120,64 +120,38 @@
       <div id="scenarios"></div>
     </div>
 
-    <div class="modal helpmodal ambient amb-mat-glass amb-elevation-3" id="helpModal" role="dialog" aria-label="how to read it, and about" hidden>
+    <div class="modal helpmodal ambient amb-mat-glass amb-elevation-3" id="helpModal" role="dialog" aria-label="about kubernetes3d, and how to read it" hidden>
       <button class="modal-close" type="button" data-act="close-modals" aria-label="close">×</button>
       <div class="helptabs" role="tablist">
-        <button type="button" role="tab" id="helptab-read" data-act="help|read" aria-selected="true">how to read it</button>
-        <button type="button" role="tab" id="helptab-about" data-act="help|about" aria-selected="false">about</button>
+        <button type="button" role="tab" id="helptab-about" data-act="help|about" aria-selected="true">about</button>
+        <button type="button" role="tab" id="helptab-read" data-act="help|read" aria-selected="false">how to read it</button>
       </div>
-      <div class="helppane" id="helppane-read" role="tabpanel" aria-labelledby="helptab-read">
-      <div class="infogrid">
-        <section>
-          <h3>every label is real Kubernetes</h3>
-          <p>The racks, bezels, lamps and cables are only a drawing style. Every box is a real
-          object or component: <b>Nodes</b>, <b>Pods</b>, <b>Services</b> and their
-          <b>EndpointSlices</b>, kubelet, kube-proxy, containerd, kube-apiserver, etcd,
-          kube-scheduler and kube-controller-manager. Statuses are what <code>kubectl</code> prints.</p>
-        </section>
-        <section>
-          <h3>a node, drawn as a rack</h3>
-          <p>Each node rack holds its network interface and <b>iptables</b> rules, its <b>cni0</b>
-          bridge, kubelet, kube-proxy and containerd,
-          then its pods as units. Empty space is blanking panel. A pod no node has been chosen
-          for is <b>Pending</b> and shows in the status bar until kube-scheduler binds it.</p>
-        </section>
-        <section>
-          <h3>traffic is drawn where it goes</h3>
-          <p>Turn <b>requests</b> on to watch them. White requests come from the client to the
-          NodePort on a node's eth0, and the iptables rules there send each to a ready endpoint.
-          kube-proxy wrote those rules but is not in the path: it lights up when it rewrites them,
-          not when a request passes. Amber requests are web
-          pods calling api-svc. A request crosses the pod network only when the pod that answers
-          is on another node.</p>
-        </section>
-        <section>
-          <h3>things to try</h3>
-          <p>Open <b>scenarios</b>: start the playground, build a cluster by hand, or play one that
-          makes something happen and says what to watch. Click any pod to inspect it and <code>kubectl exec</code> into it. Switch off a
-          node's power, or stop a component and see what it was doing: without
-          <b>kube-scheduler</b>, you bind Pending pods yourself.</p>
-        </section>
-      </div>
-      <h3 class="keyhd">cable key</h3>
-      <div class="cablekey">
-        <span><i class="k ext"></i>client → NodePort on a node's eth0</span>
-        <span><i class="k svc"></i>iptables rules → cni0, Service traffic to an endpoint</span>
-        <span><i class="k prog"></i>kube-proxy writes its node's iptables rules</span>
-        <span><i class="k net"></i>pod veth → cni0, the node's bridge</span>
-        <span><i class="k fab"></i>cni0 → pod network, one route per node podCIDR</span>
-        <span><i class="k watch"></i>watch · kubelet, kube-proxy, scheduler, controllers ↔ kube-apiserver</span>
-        <span><i class="k pull"></i>containerd ← container registry, image pulls · etcd ↔ kube-apiserver</span>
-        <span class="pk"><i class="dot ns"></i>request from the client<i class="dot ew"></i>pod to pod<i class="dot rd"></i>image pull</span>
-      </div>
-      </div>
-      <div class="helppane" id="helppane-about" role="tabpanel" aria-labelledby="helptab-about" hidden>
+      <div class="helppane" id="helppane-about" role="tabpanel" aria-labelledby="helptab-about">
       <p>
         kubernetes3d is for seeing how Kubernetes works, not for learning to drive it. Make
         something happen (a pod starting, a rollout, a node losing power) and watch which
         component notices, what it does about it, and in what order. Or take a component away
         and see what stops working.
       </p>
+      <h3>playing scenarios</h3>
+      <p>
+        The heading at the top of the page says what you are looking at: <b>playground</b>, the
+        scenario that is playing, or <b>build it by hand</b>. Click it to open the scenarios. Each
+        one makes one thing happen on the cluster in front of you, says what to watch and which
+        component did it, and can be stopped partway, which undoes what it did. They are grouped by
+        what they show: pods coming alive, who owns a pod, keeping pods healthy, how requests find
+        a pod, shipping changes, and what happens when things break.
+      </p>
+      <p>
+        You start in the playground: two apps already running and taking requests. The first group
+        of the scenarios starts a different cluster instead: an empty one with nothing deployed, or
+        one you build by hand, a part at a time. Every scenario has its own address, such as
+        <code>/scenarios/liveness-probe-failure</code>, so you can send someone straight to it.
+      </p>
+      <div class="helpacts">
+        <button class="helpgo" type="button" data-act="scenarios">open the scenarios</button>
+        <button class="helpstay" type="button" data-act="close-modals">look around the playground</button>
+      </div>
       <h3>why a server room</h3>
       <p>
         Kubernetes is hard to picture because so much of it happens out of sight: you declare
@@ -214,6 +188,52 @@
         a lighting and surface library grounded on rendered reference scenes rather than
         hand-tuned gradients. It supplies the material; the room layout is this project's own.
       </p>
+      </div>
+      <div class="helppane" id="helppane-read" role="tabpanel" aria-labelledby="helptab-read" hidden>
+      <div class="infogrid">
+        <section>
+          <h3>every label is real Kubernetes</h3>
+          <p>The racks, bezels, lamps and cables are only a drawing style. Every box is a real
+          object or component: <b>Nodes</b>, <b>Pods</b>, <b>Services</b> and their
+          <b>EndpointSlices</b>, kubelet, kube-proxy, containerd, kube-apiserver, etcd,
+          kube-scheduler and kube-controller-manager. Statuses are what <code>kubectl</code> prints.</p>
+        </section>
+        <section>
+          <h3>a node, drawn as a rack</h3>
+          <p>Each node rack holds its network interface and <b>iptables</b> rules, its <b>cni0</b>
+          bridge, kubelet, kube-proxy and containerd,
+          then its pods as units. Empty space is blanking panel. A pod no node has been chosen
+          for is <b>Pending</b> and shows on the status display until kube-scheduler binds it.</p>
+        </section>
+        <section>
+          <h3>traffic is drawn where it goes</h3>
+          <p>Turn <b>requests</b> on to watch them. White requests come from the client to the
+          NodePort on a node's eth0, and the iptables rules there send each to a ready endpoint.
+          kube-proxy wrote those rules but is not in the path: it lights up when it rewrites them,
+          not when a request passes. Amber requests are web
+          pods calling api-svc. A request crosses the pod network only when the pod that answers
+          is on another node.</p>
+        </section>
+        <section>
+          <h3>things to try</h3>
+          <p>Click the heading at the top of the page to open the <b>scenarios</b>: play one that
+          makes something happen and says what to watch, or start an empty cluster or one you
+          build by hand. Click any pod to inspect it and <code>kubectl exec</code> into it. Switch off a
+          node's power, or stop a component and see what it was doing: without
+          <b>kube-scheduler</b>, you bind Pending pods yourself.</p>
+        </section>
+      </div>
+      <h3 class="keyhd">cable key</h3>
+      <div class="cablekey">
+        <span><i class="k ext"></i>client → NodePort on a node's eth0</span>
+        <span><i class="k svc"></i>iptables rules → cni0, Service traffic to an endpoint</span>
+        <span><i class="k prog"></i>kube-proxy writes its node's iptables rules</span>
+        <span><i class="k net"></i>pod veth → cni0, the node's bridge</span>
+        <span><i class="k fab"></i>cni0 → pod network, one route per node podCIDR</span>
+        <span><i class="k watch"></i>watch · kubelet, kube-proxy, scheduler, controllers ↔ kube-apiserver</span>
+        <span><i class="k pull"></i>containerd ← container registry, image pulls · etcd ↔ kube-apiserver</span>
+        <span class="pk"><i class="dot ns"></i>request from the client<i class="dot ew"></i>pod to pod<i class="dot rd"></i>image pull</span>
+      </div>
       </div>
     </div>
     <script type="module" src="/src/serverroom.ts"></script>

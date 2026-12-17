@@ -27,10 +27,12 @@ pnpm deploy
 ```
 
 ## Starting a cluster
-The site opens on **the playground**: two apps running and taking requests. The header's
-**scenarios** heading opens the sheet of scenarios, whose first group starts a different
-cluster; the **?** button is how to read it, and about. The address always names what is on
-screen, so any of these can be linked to:
+The site opens on **the playground** (two apps running and taking requests) with the
+**about** dialog over it: what this is, and how to play scenarios. The heading in the middle
+of the header names what is on screen (playground, the scenario playing, build it by hand)
+and opens the scenarios, whose first group starts a different cluster. The **?** button
+brings back about, and how to read the room. A link to a scenario skips about and plays it.
+The address always names what is on screen, so any of these can be linked to:
 
 - `/`: **the playground** (`/playground` works too, and becomes `/`).
 - `/empty-cluster`: **an empty cluster**, 3 Ready nodes with nothing deployed.

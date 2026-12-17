@@ -1801,3 +1801,11 @@ body[data-theme="day"] .nflamp.hot{background:#fff !important;box-shadow:0 0 7px
 body:has(#modalBackdrop:not([hidden])) :is(.iso-hud,.iso-hint){visibility:hidden;}
 /* the header stays usable over a dialog's backdrop: "?" and scenarios switch between them */
 .apphead{position:relative;z-index:42;}
+
+/* after "playing scenarios", the two ways in: the scenarios, or the playground as it is */
+.helpacts{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0 22px;padding-bottom:18px;border-bottom:1px solid var(--hair);}
+.helpacts button{appearance:none;cursor:pointer;font:inherit;font-size:13px;font-weight:600;border-radius:4px;padding:8px 14px;}
+.helpgo{border:0;background:var(--accent);color:var(--accent-ink);}
+.helpgo:hover{filter:brightness(1.08);}
+.helpstay{border:1px solid var(--hair);background:none;color:var(--ink-dim);}
+.helpstay:hover{color:var(--ink);border-color:var(--ink-faint);}
