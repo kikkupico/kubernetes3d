@@ -917,7 +917,12 @@ function clusterNetworkHtml(): string {
 		head: `${mdot("var(--steel)")}cluster network`,
 		zone: `Services ${esc(cidr)}`,
 		ctl: `<div class="lcd" style="flex:1;">NodePort range ${range ? `${range.from}–${range.to}` : "30000–32767"}</div>`,
-		stack: podNetworkHtml() + (svcs || blankHtml("", `<span class="blanknote">no Services</span>`)) + dns + blankHtml() + blankHtml(),
+		// blanking panels fill the rest of the rack, about one unit each: each Service takes about two units' space
+		stack:
+			podNetworkHtml() +
+			(svcs || blankHtml("", `<span class="blanknote">no Services</span>`)) +
+			dns +
+			Array.from({ length: 7 - ["web-svc", "api-svc"].filter((n) => sim.services.has(n)).length }, () => blankHtml()).join(""),
 		foot: [`${sim.services.size} Services`, `${[...sim.services.keys()].reduce((n, s) => n + sim.endpointsOf(s).filter((e) => e.ready).length, 0)} ready endpoints`],
 		roofLabel: "cluster network",
 		jumpKey: "net",
