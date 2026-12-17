@@ -1,0 +1,270 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { V1Pod } from "@ngrok/webernetes";
+import { LIVENESS_FILE, Sim, WEB_VERSIONS } from "./sim";
+
+async function waitUntil(pred: () => boolean, timeoutMs = 15_000): Promise<void> {
+	const t0 = Date.now();
+	while (Date.now() - t0 < timeoutMs) {
+		if (pred()) return;
+		await new Promise((r) => setTimeout(r, 50));
+	}
+	throw new Error("waitUntil timed out");
+}
+
+async function retryConflict<T>(fn: () => Promise<T>): Promise<T> {
+	for (let i = 0; ; i++) {
+		try {
+			return await fn();
+		} catch (err) {
+			if (i >= 5 || !String(err).includes("409")) throw err;
+			await new Promise((r) => setTimeout(r, 50));
+		}
+	}
+}
+
+describe("Sim unit helpers", () => {
+	it("computes podUiState, restartsOf, lastTermination, and livenessFailing", () => {
+		const sim = new Sim();
+
+		const creatingPod = { metadata: { name: "p1" }, status: {} } as V1Pod;
+		expect(sim.podUiState(creatingPod)).toBe("creating");
+
+		const readyPod = {
+			metadata: { name: "p2" },
+			status: { conditions: [{ type: "Ready", status: "True" }] },
+		} as V1Pod;
+		expect(sim.podUiState(readyPod)).toBe("ready");
+
+		const terminatingPod = {
+			metadata: { name: "p3", deletionTimestamp: new Date() },
+			status: { conditions: [{ type: "Ready", status: "True" }] },
+		} as V1Pod;
+		expect(sim.podUiState(terminatingPod)).toBe("terminating");
+
+		const crashWaitingPod = {
+			metadata: { name: "p4" },
+			status: {
+				containerStatuses: [{ name: "web", restartCount: 2, state: { waiting: { reason: "CrashLoopBackOff" } } }],
+			},
+		} as V1Pod;
+		expect(sim.podUiState(crashWaitingPod)).toBe("crashloop");
+		expect(sim.restartsOf(crashWaitingPod)).toBe(2);
+
+		const restartedNotRunningPod = {
+			metadata: { name: "p5" },
+			status: {
+				containerStatuses: [
+					{
+						name: "web",
+						restartCount: 1,
+						state: {},
+						lastState: { terminated: { reason: "Error", exitCode: 1 } },
+					},
+				],
+			},
+		} as V1Pod;
+		expect(sim.podUiState(restartedNotRunningPod)).toBe("crashloop");
+		expect(sim.lastTermination(restartedNotRunningPod)).toBe("Error (exit 1)");
+		expect(sim.lastTermination(undefined)).toBeUndefined();
+		expect(sim.restartsOf(undefined)).toBe(0);
+
+		// livenessFailing checks recent Unhealthy Liveness event without subsequent Started
+		expect(sim.livenessFailing("api-1")).toBe(false);
+		sim.events.unshift({
+			reason: "Unhealthy",
+			message: "Liveness probe failed: cat /tmp/healthy",
+			type: "Warning",
+			at: Date.now(),
+			object: "api-1",
+		});
+		expect(sim.livenessFailing("api-1")).toBe(true);
+		sim.events.unshift({
+			reason: "Started",
+			message: "Started container api",
+			type: "Normal",
+			at: Date.now(),
+			object: "api-1",
+		});
+		expect(sim.livenessFailing("api-1")).toBe(false);
+	});
+
+	it("reports initial build-mode states, blockedBy, defaults, and metrics", async () => {
+		const sim = new Sim();
+		await sim.boot("build");
+
+		expect(sim.isComplete()).toBe(false);
+		expect(sim.apiOk).toBe(false);
+		expect(sim.stateOf("etcd")).toBe("absent");
+		expect(sim.stateOf("apiserver")).toBe("absent");
+		expect(sim.stateOf("cni")).toBe("absent");
+		expect(sim.stateOf("scheduler")).toBe("absent");
+		expect(sim.blockedBy("etcd")).toBeUndefined();
+		expect(sim.blockedBy("apiserver")).toBe("needs etcd");
+		expect(sim.blockedBy("controllers")).toBe("needs kube-apiserver");
+		expect(sim.nextNode()).toBe("node-1");
+
+		expect(sim.webImage()).toBe(WEB_VERSIONS[0]);
+		expect(sim.strategyOf("web")).toBe("RollingUpdate");
+		expect(sim.rolloutOf("web")).toBeUndefined();
+		expect(sim.avgLatency()).toBe(0);
+		expect(sim.successRate()).toBeUndefined();
+		expect(sim.qps()).toBe(0);
+		expect(sim.cachedImages("node-1")).toEqual([]);
+		expect(sim.pendingPodCount()).toBe(0);
+		expect(sim.pendingPods()).toEqual([]);
+		expect(sim.ingressNode()).toBeUndefined();
+		expect(sim.isLost("node-1")).toBe(false);
+		expect(sim.isPowered("node-1")).toBe(true);
+
+		const onChange = vi.fn();
+		sim.onChange(onChange);
+		sim.selectPreset("p2");
+		expect(sim.activePreset).toBe("p2");
+		expect(onChange).toHaveBeenCalledTimes(1);
+
+		sim.latencies.push(10, 20, 30);
+		expect(sim.avgLatency()).toBe(20);
+		sim.requestTimes.push(Date.now(), Date.now());
+		expect(sim.qps()).toBe(0.4);
+	});
+});
+
+describe("Sim integration with webernetes", () => {
+	let sim: Sim | undefined;
+
+	afterEach(() => {
+		if (sim) {
+			sim.setRps(0);
+			if (sim.cluster) sim.cluster.pause();
+			sim = undefined;
+		}
+	});
+
+	it("boots a complete cluster, applies presets, serves traffic, runs exec/nslookup, scales, cordons, and stops/starts components", async () => {
+		sim = new Sim();
+		const pulses: unknown[] = [];
+		sim.onPulse((p) => pulses.push(p));
+
+		await sim.boot("empty");
+		expect(sim.isComplete()).toBe(true);
+		expect(sim.apiOk).toBe(true);
+		expect(sim.nodes.size).toBe(3);
+		expect(sim.nextNode()).toBeUndefined();
+		expect(sim.ingressNode()).toBe("node-1");
+
+		// Apply full stack (web + api)
+		await sim.applyPreset("p3");
+		await Promise.all([sim.waitForEndpoints("web-svc"), sim.waitForEndpoints("api-svc")]);
+
+		expect(sim.deployments.has("web")).toBe(true);
+		expect(sim.deployments.has("api")).toBe(true);
+		expect(sim.services.has("web-svc")).toBe(true);
+		expect(sim.services.has("api-svc")).toBe(true);
+
+		const webEndpoints = sim.endpointsOf("web-svc");
+		expect(webEndpoints.some((e) => e.ready)).toBe(true);
+
+		// Verify startup tracking & resolvConf on a ready web pod
+		const readyWebPod = [...sim.pods.values()].find(
+			(p) => p.metadata?.labels?.app === "web" && sim!.podUiState(p) === "ready",
+		)!;
+		expect(readyWebPod).toBeDefined();
+		const podName = readyWebPod.metadata!.name!;
+		expect(sim.startupStep(podName)).toBeUndefined();
+		const resolv = sim.resolvConfOf(readyWebPod);
+		expect(resolv?.nameservers).toContain("10.96.0.10");
+
+		// kubectl exec: cat /tmp/healthy and nslookup api-svc
+		const catRes = await sim.exec(podName, ["cat", LIVENESS_FILE]);
+		expect(catRes.exitCode).toBe(0);
+		expect(catRes.stdout).toContain("ok");
+
+		const dnsRes = await sim.exec(podName, ["nslookup", "api-svc"]);
+		expect(dnsRes.exitCode).toBe(0);
+		expect(dnsRes.stdout).toContain("api-svc.default.svc.cluster.local");
+		expect(sim.dnsLookups.some((l) => l.name === "api-svc" && l.from === podName)).toBe(true);
+
+		// exec on missing pod returns exitCode 126
+		const errRes = await sim.exec("does-not-exist", ["true"]);
+		expect(errRes.exitCode).toBe(126);
+
+		// Send traffic via setRps and verify 200 responses
+		sim.setRps(5);
+		await waitUntil(() => sim!.stats.ok > 0 && sim!.lastBody.includes("web 1.27 ok"), 10_000);
+		expect(sim.successRate()).toBeGreaterThan(0);
+		expect(pulses.length).toBeGreaterThan(0);
+		sim.setRps(0);
+
+		// Scale web replicas, change strategy & image
+		await retryConflict(() => sim!.setReplicas("web", 4));
+		await waitUntil(() => sim!.deployments.get("web")?.spec?.replicas === 4, 5_000);
+		await retryConflict(() => sim!.setStrategy("web", "Recreate"));
+		await waitUntil(() => sim!.strategyOf("web") === "Recreate", 5_000);
+		await retryConflict(() => sim!.setStrategy("web", "RollingUpdate"));
+		await waitUntil(() => sim!.strategyOf("web") === "RollingUpdate", 5_000);
+		await retryConflict(() => sim!.setWebImage("web:1.29"));
+		await waitUntil(() => sim!.webImage() === "web:1.29", 5_000);
+		await retryConflict(() => sim!.rolloutRestart("web"));
+		expect(sim.rolloutOf("web")?.desired).toBe(4);
+
+		// Cordon and uncordon node-1
+		await sim.setCordon("node-1", true);
+		expect(sim.isCordoned("node-1")).toBe(true);
+		await sim.setCordon("node-1", false);
+		expect(sim.isCordoned("node-1")).toBe(false);
+
+		// Freeze & unfreeze
+		sim.toggleFreeze();
+		expect(sim.frozen).toBe(true);
+		sim.toggleFreeze();
+		expect(sim.frozen).toBe(false);
+
+		// Stop and restart scheduler
+		await sim.stop("scheduler");
+		expect(sim.stateOf("scheduler")).toBe("off");
+		await sim.start("scheduler");
+		await waitUntil(() => sim!.stateOf("scheduler") === "up", 10_000);
+
+		// Stop and restart apiserver
+		await sim.stop("apiserver");
+		expect(sim.apiOk).toBe(false);
+		expect(sim.stateOf("apiserver")).toBe("off");
+		await sim.start("apiserver");
+		expect(sim.apiOk).toBe(true);
+
+		// Delete preset
+		await sim.deletePreset("p3");
+		await waitUntil(() => !sim!.deployments.has("web") && !sim!.services.has("web-svc"), 10_000);
+	}, 25_000);
+
+	it("supports manual build order and manual pod binding when scheduler is absent", async () => {
+		sim = new Sim();
+		await sim.boot("build");
+
+		await sim.start("etcd");
+		expect(sim.stateOf("etcd")).toBe("up");
+		expect(sim.blockedBy("apiserver")).toBeUndefined();
+
+		await sim.start("apiserver");
+		expect(sim.apiOk).toBe(true);
+		expect(sim.stateOf("apiserver")).toBe("up");
+		expect(sim.blockedBy("dns")).toBe("its pods need a Ready node");
+
+		await sim.start("controllers");
+		await waitUntil(() => sim!.stateOf("controllers") === "up", 10_000);
+
+		await sim.joinNode();
+		expect(sim.nodes.has("node-1")).toBe(true);
+		await sim.start("cni");
+		expect(sim.stateOf("cni")).toBe("up");
+
+		// Apply web deployment with no scheduler running -> pods stay Pending
+		await sim.applyPreset("web-deploy");
+		await waitUntil(() => sim!.pendingPodCount() > 0, 10_000);
+
+		const pending = sim.pendingPods()[0];
+		expect(pending).toBeDefined();
+		await sim.bindPod(pending.metadata!.name!, "node-1");
+		await waitUntil(() => sim!.podsOnNode("node-1").some((p) => p.metadata?.name === pending.metadata!.name), 10_000);
+	}, 20_000);
+});

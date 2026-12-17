@@ -5,7 +5,10 @@
     "dev": "pnpm --filter kubernetes3d-landing dev",
     "build": "pnpm --filter kubernetes3d-landing build",
     "preview": "pnpm --filter kubernetes3d-landing preview",
-    "deploy": "pnpm build && wrangler pages deploy landing/dist"
+    "deploy": "pnpm build && wrangler pages deploy landing/dist",
+    "test": "pnpm --filter kubernetes3d-landing test",
+    "test:coverage": "pnpm --filter kubernetes3d-landing test:coverage",
+    "test:e2e": "pnpm --filter kubernetes3d-landing test:e2e"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

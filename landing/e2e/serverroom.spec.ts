@@ -1,0 +1,172 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function skipWelcomeModal(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		localStorage.setItem("k3d-about", "seen");
+	});
+}
+
+test.describe("kubernetes3d server room", () => {
+	test("boots playground with running pods, zero console errors, and interactive kubectl panel", async ({ page }) => {
+		await skipWelcomeModal(page);
+		const pageErrors: string[] = [];
+		page.on("pageerror", (err) => pageErrors.push(err.message));
+
+		await page.goto("/");
+
+		// Loader fades out and page marks itself ready
+		await expect(page.locator("html")).toHaveClass(/\bready\b/, { timeout: 15_000 });
+		await expect(page.getByRole("heading", { name: "kubernetes3d" })).toBeVisible();
+		await expect(page.locator("#scenariosCap")).toContainText("playground");
+
+		// Wait for web and api pods to appear in the server room
+		const webPod = page.locator('[data-sel^="web-"]').first();
+		const apiPod = page.locator('[data-sel^="api-"]').first();
+		await expect(webPod).toBeVisible({ timeout: 15_000 });
+		await expect(apiPod).toBeVisible({ timeout: 15_000 });
+
+		// Switch kubectl readout tabs: get pods -> get rs -> get events
+		await page.locator('[data-act="readout|rs"]').click();
+		await expect(page.locator('[data-act="readout|rs"]')).toHaveAttribute("aria-selected", "true");
+		await page.locator('[data-act="readout|events"]').click();
+		await expect(page.locator('[data-act="readout|events"]')).toHaveAttribute("aria-selected", "true");
+		await page.locator('[data-act="readout|pods"]').click();
+		await expect(page.locator('[data-act="readout|pods"]')).toHaveAttribute("aria-selected", "true");
+
+		expect(pageErrors).toEqual([]);
+	});
+
+	test("toggles theme between night and day and respects ?theme=day", async ({ page }) => {
+		await skipWelcomeModal(page);
+		await page.goto("/?theme=day");
+		await expect(page.locator("html")).toHaveClass(/\bready\b/, { timeout: 15_000 });
+		await expect(page.locator("body")).toHaveAttribute("data-theme", "day");
+
+		const themeSwitch = page.locator("#themeToggle button");
+		await expect(themeSwitch).toBeVisible();
+		await themeSwitch.click();
+		await expect(page.locator("body")).toHaveAttribute("data-theme", "night");
+		expect(await page.evaluate(() => localStorage.getItem("k3d-theme"))).toBe("night");
+	});
+
+	test("shows welcome help dialog on first visit, navigates tabs, closes, and reopens via ?", async ({ page }) => {
+		await page.goto("/");
+		await expect(page.locator("html")).toHaveClass(/\bready\b/, { timeout: 15_000 });
+
+		// First visit opens the about dialog automatically
+		const helpModal = page.locator("#helpModal");
+		await expect(helpModal).toBeVisible();
+		await expect(page.locator("#helppane-about")).toBeVisible();
+		await expect(page.locator("#helppane-read")).toBeHidden();
+
+		await page.locator("#helptab-read").click();
+		await expect(page.locator("#helppane-read")).toBeVisible();
+		await expect(page.locator("#helppane-about")).toBeHidden();
+
+		await helpModal.locator(".modal-close").click();
+		await expect(helpModal).toBeHidden();
+		expect(await page.evaluate(() => localStorage.getItem("k3d-about"))).toBe("seen");
+
+		// Reopen via "?" button
+		await page.locator("#helpbtn").click();
+		await expect(helpModal).toBeVisible();
+	});
+
+	test("inspects a pod and runs kubectl exec commands", async ({ page }) => {
+		await skipWelcomeModal(page);
+		await page.goto("/");
+		await expect(page.locator("html")).toHaveClass(/\bready\b/, { timeout: 15_000 });
+
+		// Wait for a ready web pod (class "up" = ready)
+		const readyWebPod = page.locator('[data-sel^="web-"].up').first();
+		await expect(readyWebPod).toBeVisible({ timeout: 15_000 });
+
+		// Click to open pod inspector
+		await readyWebPod.click({ force: true });
+		const cartModal = page.locator("#cartModal");
+		await expect(cartModal).toBeVisible();
+
+		// Run quick exec: cat /tmp/healthy
+		await page.locator('[data-act="exec-run|cat /tmp/healthy"]').click();
+		await expect(page.locator("#termout")).toContainText("ok", { timeout: 10_000 });
+
+		// Run custom command via form input
+		await page.locator("#termcmd").fill("cat /etc/resolv.conf");
+		await page.locator("#termcmd").press("Enter");
+		await expect(page.locator("#termout")).toContainText("nameserver 10.96.0.10", { timeout: 10_000 });
+
+		// Close inspector
+		await cartModal.locator(".modal-close").click();
+		await expect(cartModal).toBeHidden();
+	});
+
+	test("controls camera zoom via HUD buttons", async ({ page }) => {
+		await skipWelcomeModal(page);
+		await page.goto("/");
+		await expect(page.locator("html")).toHaveClass(/\bready\b/, { timeout: 15_000 });
+
+		const zoomLabel = page.locator("#isoZoomLabel");
+		const initial = await zoomLabel.textContent();
+
+		await page.locator('[data-act="cam|in"]').click();
+		await expect(zoomLabel).not.toHaveText(initial ?? "");
+
+		await page.locator('[data-act="cam|reset"]').click();
+		await expect(zoomLabel).toHaveText("100%");
+
+		await page.locator('[data-act="cam|out"]').click();
+		const afterOut = parseInt((await zoomLabel.textContent()) ?? "100", 10);
+		expect(afterOut).toBeLessThan(100);
+	});
+
+	test("opens scenarios modal and starts and stops a scenario", async ({ page }) => {
+		await skipWelcomeModal(page);
+		await page.goto("/");
+		await expect(page.locator("html")).toHaveClass(/\bready\b/, { timeout: 15_000 });
+
+		await page.locator("#scenariosbtn").click();
+		const scenariosModal = page.locator("#scenariosModal");
+		await expect(scenariosModal).toBeVisible();
+
+		// Start the "load spike" scenario
+		await page.locator('[data-act="scenario|trafficburst"]').click();
+		await expect(scenariosModal).toBeHidden();
+		await expect(page).toHaveURL(/\/scenarios\/load-spike/);
+		await expect(page.locator("#scenariosCap")).toContainText("load spike");
+
+		// Stop the scenario partway
+		const stopBtn = page.locator('[data-act="scenario-stop"]');
+		await expect(stopBtn).toBeVisible({ timeout: 5_000 });
+		await stopBtn.click();
+		await expect(page.locator("#scenariosCap")).toContainText("playground", { timeout: 10_000 });
+	});
+
+	test("supports build-by-hand mode step by step", async ({ page }) => {
+		await skipWelcomeModal(page);
+		await page.goto("/build-by-hand");
+		await expect(page.locator("html")).toHaveClass(/\bready\b/, { timeout: 15_000 });
+		await expect(page.locator("#scenariosCap")).toContainText("build it by hand");
+
+		// Step 1: start etcd
+		const etcdBtn = page.locator('[data-act="build|etcd"]').first();
+		await expect(etcdBtn).toBeVisible();
+		await etcdBtn.click();
+
+		// Step 2: start kube-apiserver becomes next
+		const apiBtn = page.locator('[data-act="build|apiserver"]').first();
+		await expect(apiBtn).toBeVisible({ timeout: 10_000 });
+		await apiBtn.click();
+
+		// Step 3: apply web deployment becomes next
+		const webBtn = page.locator('[data-act="build|web"]').first();
+		await expect(webBtn).toBeVisible({ timeout: 10_000 });
+	});
+
+	test("supports empty-cluster mode", async ({ page }) => {
+		await skipWelcomeModal(page);
+		await page.goto("/empty-cluster");
+		await expect(page.locator("html")).toHaveClass(/\bready\b/, { timeout: 15_000 });
+		await expect(page.locator("#scenariosCap")).toContainText("empty cluster");
+		await expect(page.locator('[data-sel^="web-"]')).toHaveCount(0);
+	});
+});
