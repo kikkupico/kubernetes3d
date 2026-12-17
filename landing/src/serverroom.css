@@ -1735,6 +1735,10 @@ body[data-theme="day"] .rack .tor.bridge .uplinkport,body[data-theme="day"] .rac
     0 46px 40px -30px color-mix(in srgb, rgba(40,32,22,.25) calc(var(--day-t) * 100%), rgba(0,0,0,.55));}
 .iso-stage.repaint .wcface{will-change:auto;}
 .wcface .wdname{margin:0;font-size:15px;color:color-mix(in srgb, var(--halo) 80%, var(--ink-mute));text-shadow:none;}
+/* the card is set like the client and registry halos beside it: its name at
+   the size of every name in the room, labels in their small caps, values in their row size */
+.wcface .wdname.wcname{font-size:var(--name);font-weight:600;line-height:1.1;letter-spacing:-.01em;
+  text-transform:none;color:var(--ink);text-shadow:0 0 6.2px color-mix(in srgb, var(--halo) 55%, transparent);}
 .wcface .sbsw{gap:14px;}
 /* the holographic switch: a track drawn in light, a dot that glows when on */
 .holosw{appearance:none;flex:none;position:relative;width:58px;height:28px;padding:0;border:none;cursor:pointer;
@@ -1755,9 +1759,9 @@ body[data-theme="day"] .rack .tor.bridge .uplinkport,body[data-theme="day"] .rac
 .holosw:hover .hstrack{border-color:var(--halo);}
 .holosw:focus-visible{outline:2px solid var(--halo);outline-offset:3px;}
 @media (prefers-reduced-motion:reduce){.holosw .hsdot,.holosw .hstrack{transition:none;}}
-.wcface .sbsw .lbl{display:flex;flex-direction:column;line-height:1.2;font-size:15px;
+.wcface .sbsw .lbl{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px;line-height:1.2;font-size:15px;
   color:color-mix(in srgb, var(--halo) 70%, var(--ink-mute));text-transform:uppercase;letter-spacing:.1em;}
-.wcface .sbsw .lbl b{font-size:19px;letter-spacing:.02em;text-transform:none;}
+.wcface .sbsw .lbl b{font-size:18px;letter-spacing:.02em;text-transform:none;}
 
 /* ==========================================================================
    the client and the registry are not in this room: they float as halos at

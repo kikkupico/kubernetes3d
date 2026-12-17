@@ -1313,7 +1313,7 @@ function wallControlsHtml(): string {
 	const sw = (on: boolean, act: string, a: string, b: string, label: string, aria: string, warnOff = false) =>
 		`<div class="sbsw">${holoSwitch(on, act, aria)}<span class="lbl">${label}<b class="${!on && warnOff ? "off" : ""}">${on ? a : b}</b></span></div>`;
 	return `
-		<span class="wdname">simulation</span>
+		<span class="wdname wcname">simulation</span>
 		${sw(pulsesEnabled, "pulses", "shown", "hidden", "requests", "draw requests riding the cables")}
 		${sw(!sim.frozen, "freeze", "run", "stop", "cluster clock", "simulation clock: stop pauses the whole cluster", true)}`;
 }
