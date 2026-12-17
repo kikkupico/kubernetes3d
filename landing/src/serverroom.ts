@@ -2654,8 +2654,9 @@ function localPos(el: HTMLElement, front: HTMLElement): Pt | null {
 /** The floor plan: an L of raised floor under the two rows and their aisles. */
 function floorPlan(g: RoomGeom): { wallX: number; wallZ: number; zFront: number; xIn: number; zIn: number; xFar: number } {
 	return {
-		wallX: -RACK_D - 34,
-		wallZ: g.zb + RACK_D + 34,
+		// the raised floor as far back as the camera frames it; the cabinets run on past its edge
+		wallX: -HANG,
+		wallZ: g.zb + HANG,
 		zFront: g.zStart - 70,
 		xIn: AISLE,
 		zIn: g.zb - AISLE,
@@ -2761,25 +2762,28 @@ function layoutRoom(): void {
 	const plateCorners = plates.flatMap((pl, k) => [onFace(plateFaces[k], 0, 0), onFace(plateFaces[k], pl.w, 0), onFace(plateFaces[k], 0, pl.h), onFace(plateFaces[k], pl.w, pl.h)]);
 	const trayPts = [v3(RAIL_OUT, g.tray + 8, g.zStart), v3(RAIL_OUT, g.tray, g.zb), v3(g.xEnd + 20, g.tray, g.zb - RAIL_OUT)];
 	setOrigin(0, 0);
-	// the whole cabinets, for the stage; and as deep as the camera frames them, for "fit"
-	const corners: V3[] = [];
+	// the cabinets as deep as the camera frames them: for "fit", and for the scene
 	const framed: V3[] = [];
 	for (const p of placed) {
-		for (const c of cabinetFaces(p.row, p.at, p.w, p.h, p.d, zb).foot) corners.push(c, v3(c.x, p.h, c.z));
 		for (const c of cabinetFaces(p.row, p.at, p.w, p.h, Math.min(p.d, FRAME_D), zb).foot) framed.push(c, v3(c.x, p.h, c.z));
 	}
-	const raw = rectOf([...corners, ...trayPts, ...plateCorners, ...dispCorners, ...ctlCorners].map(P));
+	// The stage, the floor and the cable layer are each as big as the scene, and at a cabinet's
+	// real depth a scene holding all of it is ~1.7x the area: on a Retina screen that outgrows the
+	// GPU's tile budget, and the day/night crossfade shows the tiles it dropped as dark holes.
+	// So the scene is the room as the camera frames it (cabinets FRAME_D deep, walls just behind
+	// them); the floor and walls are cut at its edge, and the cabinets run on past it.
+	const raw = rectOf([...framed, ...trayPts, ...plateCorners, ...dispCorners, ...ctlCorners].map(P));
 	const wallTop = g.wallTop;
 	const sceneRaw = union(
 		raw,
 		rectOf(
 			[
-				v3(fp.wallX, wallTop, fp.zFront),
-				v3(fp.wallX, wallTop, fp.wallZ),
-				v3(fp.xFar, wallTop, fp.wallZ),
+				v3(-HANG, wallTop, fp.zFront),
+				v3(-HANG, wallTop, hangZ),
+				v3(fp.xFar, wallTop, hangZ),
 				v3(fp.xFar, -FLOOR_LIP, fp.zIn),
 				v3(fp.xIn, -FLOOR_LIP, fp.zFront),
-				v3(fp.wallX, -FLOOR_LIP, fp.zFront),
+				v3(-HANG, -FLOOR_LIP, fp.zFront),
 			].map(P),
 		),
 	);
@@ -2869,7 +2873,8 @@ function layoutRoom(): void {
 			mgrU: 0,
 		});
 	});
-	drawFloor(g, placed.map((p) => cabinetFaces(p.row, p.at, p.w, p.h, p.d, zb).foot), placed);
+	// shadows as deep as the floor runs: the rest of each cabinet stands past its edge
+	drawFloor(g, placed.map((p) => cabinetFaces(p.row, p.at, p.w, p.h, Math.min(p.d, FRAME_D), zb).foot), placed);
 }
 
 /** The raised floor, the two walls the rows stand against, and the line around the cluster. */
@@ -2896,9 +2901,6 @@ function drawFloor(g: RoomGeom, feet: V3[][], racks: Array<{ row: Row; at: numbe
 	for (let x = Math.ceil(fp.wallX / T) * T; x <= fp.xFar; x += T) grid.push(`M${poly([fl(x, fp.zFront), fl(x, fp.wallZ)]).replace(" ", " L")}`);
 	for (let z = Math.ceil(fp.zFront / T) * T; z <= fp.wallZ; z += T) grid.push(`M${poly([fl(fp.wallX, z), fl(fp.xFar, z)]).replace(" ", " L")}`);
 
-	const top = g.wallTop;
-	const leftWall = [fl(fp.wallX, fp.zFront), fl(fp.wallX, fp.wallZ), fl(fp.wallX, fp.wallZ, top), fl(fp.wallX, fp.zFront, top)];
-	const backWall = [fl(fp.wallX, fp.wallZ), fl(fp.xFar, fp.wallZ), fl(fp.xFar, fp.wallZ, top), fl(fp.wallX, fp.wallZ, top)];
 
 	// the cluster: everything but the client and the registry
 	const i = 22;
@@ -2927,8 +2929,6 @@ function drawFloor(g: RoomGeom, feet: V3[][], racks: Array<{ row: Row; at: numbe
 	// Laid flat on a plane: a floor or wall face, drawn in its own coordinates
 	const onPlane = (face: Face, body: string) => `<g transform="${faceMatrix(face)}">${body}</g>`;
 	const floorFace: Face = { o: v3(0, 0, 0), u: v3(1, 0, 0), v: v3(0, 0, -1) };
-	const backFace: Face = { o: v3(0, 0, fp.wallZ), u: v3(1, 0, 0), v: v3(0, -1, 0) };
-	const leftFace: Face = { o: v3(fp.wallX, 0, 0), u: v3(0, 0, 1), v: v3(0, -1, 0) };
 	const r = (x: number, y: number, w: number, h: number, cls: string, extra = "") =>
 		`<rect class="${cls}" x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}"${extra}/>`;
 
@@ -2937,25 +2937,12 @@ function drawFloor(g: RoomGeom, feet: V3[][], racks: Array<{ row: Row; at: numbe
 		.map((k) => (k.row === "B" ? r(k.at, -g.zb, k.w, T, "iso-perf") : r(0, -(k.at + k.w), T, k.w, "iso-perf")))
 		.join("");
 
-	const seams = (from: number, to: number) => {
-		const out: string[] = [];
-		for (let a = Math.ceil(from / 300) * 300; a < to; a += 300) out.push(`<path class="iso-seam" d="M${f(a)} ${f(-top)} V0"/>`);
-		return out.join("");
-	};
-	const backDress = onPlane(backFace, seams(fp.wallX, fp.xFar));
-	const leftDress = onPlane(leftFace, seams(fp.zFront, fp.wallZ));
 
 	const html = `
 		<defs>
 			<pattern id="isoPerfHoles" width="7.5" height="7.5" patternUnits="userSpaceOnUse"><circle class="iso-perf-hole" cx="3.75" cy="3.75" r="1.9"/></pattern>
 			<clipPath id="isoFloorClip"><polygon points="${poly(L)}"/></clipPath>
-			<linearGradient id="isoWallFade" x1="0" y1="1" x2="0" y2="0">
-				<stop offset="0" class="wall-stop-a"/><stop offset="1" class="wall-stop-b"/>
-			</linearGradient>
 		</defs>
-		<polygon class="iso-wall l" points="${poly(leftWall)}"/>
-		<polygon class="iso-wall b" points="${poly(backWall)}"/>
-		${leftDress}${backDress}
 		${edges.map(([a, b, c]) => `<polygon class="iso-lip ${c}" points="${lip(a, b)}"/>`).join("")}
 		<polygon class="iso-slab" points="${poly(L)}"/>
 		${onPlane(floorFace, perf)}

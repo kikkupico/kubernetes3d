@@ -1008,10 +1008,6 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .rowpulse{position:absolute;left:0;top:0;pointer-events:none;z-index:501;overflow:visible;}
 
 /* ---------- the floor, the walls, the cluster line ---------- */
-.wall-stop-a{stop-color:color-mix(in oklab, #c4bdb0 calc(var(--day-t) * 100%), #2a2722);stop-opacity:1;}
-.wall-stop-b{stop-color:color-mix(in oklab, #e4dfd6 calc(var(--day-t) * 100%), #161412);stop-opacity:0;}
-.iso-wall{fill:url(#isoWallFade);}
-.iso-wall.l{opacity:.8;}
 .iso-slab{--amb-shade:.74;fill:var(--amb-lit);}
 .iso-lip.fz{--amb-shade:.52;fill:var(--amb-lit);}
 .iso-lip.fx{--amb-shade:.42;fill:var(--amb-lit);}
@@ -1461,9 +1457,6 @@ body[data-theme="day"] .dep.ext i{background:#3a3732;}
 .iso-perf{fill:url(#isoPerfHoles);
   stroke:color-mix(in srgb, rgba(40,34,26,.3) calc(var(--day-t) * 100%), rgba(255,255,255,.12));stroke-width:1.5;}
 .iso-perf-hole{fill:color-mix(in srgb, rgba(40,32,22,.42) calc(var(--day-t) * 100%), rgba(0,0,0,.75));}
-/* --- walls --- */
-.iso-seam{fill:none;stroke-width:1.2;
-  stroke:color-mix(in srgb, rgba(40,34,26,.10) calc(var(--day-t) * 100%), rgba(255,255,255,.035));}
 
 /* --- a cabinet's own hardware --- */
 .rkfront{position:absolute;}
