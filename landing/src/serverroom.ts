@@ -3118,16 +3118,12 @@ function jumpRect(key: string): Rect | null {
 }
 
 function jumpHtml(): string {
-	const overviewBtn = `<button class="jb jb-overview" type="button" data-act="cam|fit" title="the whole room (F)">whole room</button>`;
+	// only where the camera is: a node's state is on its rack, not here
+	const overviewBtn = `<button class="jb jb-overview ${jumpActive === WHOLE ? "on" : ""}" type="button" data-act="cam|fit" data-jump="${WHOLE}" title="the whole room (F)">whole room</button>`;
 	return (
 		overviewBtn +
 		jumpTargets()
-			.map((t) => {
-				const node = sim.nodes.has(t.key);
-				const tone = node ? (!sim.isPowered(t.key) ? "dark" : sim.isCordoned(t.key) ? "cord" : "") : "";
-				const faults = node ? sim.podsOnNode(t.key).filter((p) => sim.podUiState(p) === "crashloop").length : 0;
-				return `<button class="jb ${tone} ${t.key === jumpActive ? "on" : ""}" type="button" data-act="jump|${esc(t.key)}" data-jump="${esc(t.key)}">${esc(t.label)}${faults > 0 ? `<i class="jf">${faults}</i>` : ""}</button>`;
-			})
+			.map((t) => `<button class="jb ${t.key === jumpActive ? "on" : ""}" type="button" data-act="jump|${esc(t.key)}" data-jump="${esc(t.key)}">${esc(t.label)}</button>`)
 			.join("")
 	);
 }
@@ -3193,12 +3189,24 @@ function setDepHover(next: string | null): void {
 }
 
 /** Light the cabinet nearest the middle of the view, without re-rendering the room. */
+/** The jump strip's key for the whole room: no rack or display has it. */
+const WHOLE = "*whole";
+
 function updateJumpActive(): void {
 	if (!camera) return;
 	const c = camera.centre();
 	let best = "";
 	let bestD = Infinity;
-	for (const t of jumpTargets()) {
+	// most of the room in view is the whole room, wherever the middle falls
+	const v = camera.visible();
+	const f = room?.fit;
+	if (f) {
+		const ix = Math.max(0, Math.min(v.x1, f.x1) - Math.max(v.x0, f.x0));
+		const iy = Math.max(0, Math.min(v.y1, f.y1) - Math.max(v.y0, f.y0));
+		if ((ix * iy) / ((f.x1 - f.x0) * (f.y1 - f.y0)) > 0.85) bestD = -1;
+		if (bestD < 0) best = WHOLE;
+	}
+	for (const t of bestD < 0 ? [] : jumpTargets()) {
 		const r = jumpRect(t.key);
 		if (!r) continue;
 		const d = Math.hypot((r.x0 + r.x1) / 2 - c.x, (r.y0 + r.y1) / 2 - c.y);
@@ -3209,7 +3217,6 @@ function updateJumpActive(): void {
 	}
 	if (best === jumpActive) return;
 	jumpActive = best;
-	// behind the start question there is no "here" yet
 	document.querySelectorAll<HTMLElement>(".jb").forEach((b) => b.classList.toggle("on", b.dataset.jump === best));
 }
 

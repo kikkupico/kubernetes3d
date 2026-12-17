@@ -229,6 +229,12 @@ export class Camera {
 		this.animateTo(x, y, z, opts.animate === false ? 0 : 420);
 	}
 
+	/** The stage rectangle in view, in the uncovered part of the viewport. */
+	visible(): Rect {
+		const { w, h } = this.area();
+		return { x0: -this.x / this.zoom, y0: -this.y / this.zoom, x1: (w - this.x) / this.zoom, y1: (h - this.y) / this.zoom };
+	}
+
 	/** The stage point at the middle of the viewport. */
 	centre(): Pt {
 		const { w, h } = this.area();
