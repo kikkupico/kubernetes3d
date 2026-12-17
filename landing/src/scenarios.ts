@@ -90,7 +90,7 @@ export const scenarios: Scenario[] = [
 			},
 			{
 				label: "client: 2 req/s to NodePort 31000",
-				watch: "requests arrive at a node's NodePort; kube-proxy's rules send each one to a ready endpoint of web-svc",
+				watch: "requests arrive at a node's NodePort; the iptables rules kube-proxy wrote there send each one to a ready endpoint of web-svc. kube-proxy's own unit stays quiet: it is not in the path",
 				run: (sim) => sim.setRps(2),
 				holdMs: 1600,
 			},

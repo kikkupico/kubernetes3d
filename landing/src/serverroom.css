@@ -527,8 +527,8 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 
    A rack is a node, so the bridge every pod lands on, the rule table that
    makes Services work here, and the agent that answers to the control plane
-   are all rack furniture. kube-proxy's lead to the bridge is dashed because
-   it programs the thing that forwards; it does not forward. */
+   are all rack furniture. kube-proxy's lead goes to the rules row, dashed,
+   because it programs the thing that forwards; it does not forward. */
 .tor.bridge{height:44px;align-items:center;}
 .brname{display:flex;flex-direction:column;flex:none;line-height:1.25;}
 .brsub{font-family:var(--mono);font-size:10px;color:var(--ink-mute);white-space:nowrap;}
@@ -1742,3 +1742,27 @@ body[data-theme="day"] .rack .tor.bridge .uplinkport,body[data-theme="day"] .rac
   box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--halo) 35%, transparent);}
 .outcol .wpfront .disp .dim{color:var(--ink-mute);}
 .walldisp .wdface,.wcface{cursor:pointer;}
+
+/* ==========================================================================
+   eth0 and the node's iptables rules: where a NodePort request lands and is
+   rewritten (DNAT) to a pod. kube-proxy writes these rules over a dashed lead;
+   no traffic runs through kube-proxy, so the lamp that lights per packet is
+   here, and kube-proxy's unit is ringed only when it rewrites them.
+   ========================================================================== */
+.rack .tor.nfrules{position:relative;height:34px;gap:9px;padding:0 14px;border-radius:2px;cursor:pointer;
+  background:var(--amb-lit, #211f1c);box-shadow:inset 0 1px 0 rgba(255,255,255,.06), inset 0 -1px 0 rgba(0,0,0,.35);}
+.rack .tor.nfrules .brname{flex:1;min-width:0;}
+.rack .tor.nfrules .disp{font-size:10px;padding:0 5px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.rack .tor.nfrules .pt.wan{width:13px;height:11px;}
+.nflamp{width:7px;height:7px;border-radius:50%;flex:none;background:#3a3731;transition:background .08s, box-shadow .08s;}
+.rack:not(.dark) .nflamp{background:#4a4f3f;}
+.nflamp.hot{background:#f4f1ea !important;box-shadow:0 0 7px #f4f1ea;}
+.rack .tor.nfrules.fresh{box-shadow:inset 0 0 0 1.5px #e8c98a, inset 0 1px 0 rgba(255,255,255,.06);}
+.rack .tor.nfrules[data-comp]:hover:not(.sel),.rack .tor.nfrules.sel{box-shadow:inset 0 0 0 1.5px var(--accent);}
+.rowcab .lead.prog{stroke:#e8c98a;stroke-width:1.5;stroke-dasharray:3 3;opacity:.85;}
+.dep.prog i{background:repeating-linear-gradient(90deg,#e8c98a 0 3px,transparent 3px 6px);}
+.cablekey .k.prog{background:repeating-linear-gradient(90deg,#e8c98a 0 3px,transparent 3px 6px);}
+body[data-theme="day"] .rowcab .lead.prog{stroke:#9a6a12;}
+body[data-theme="day"] .dep.prog i,body[data-theme="day"] .cablekey .k.prog{background:repeating-linear-gradient(90deg,#9a6a12 0 3px,transparent 3px 6px);}
+body[data-theme="day"] .rack .tor.nfrules.fresh{box-shadow:inset 0 0 0 1.5px #9a6a12;}
+body[data-theme="day"] .nflamp.hot{background:#fff !important;box-shadow:0 0 7px #e0a020;}

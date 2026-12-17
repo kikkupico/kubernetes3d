@@ -48,15 +48,17 @@ to Kubernetes terminology, and the server room is only how it is drawn:
   **Service** as a patch panel with a jumper to every ready endpoint in its
   EndpointSlice, and CoreDNS behind the `kube-dns` Service.
 - One rack per **Node**, with its status as kubectl prints it (`Ready`,
-  `Ready,SchedulingDisabled`): the `cni0` bridge, `kubelet`, `kube-proxy` and
+  `Ready,SchedulingDisabled`): `eth0` and its iptables rules, the `cni0` bridge, `kubelet`, `kube-proxy` and
   `containerd`, then its **Pods** as units with their real names, STATUS, READY, image,
   IP and restarts. Empty space is unlabelled blanking panel.
 
 Every cable is a real relationship: pod veth → cni0, cni0 → pod network, kubelet and
-kube-proxy watching kube-apiserver, containerd pulling from the registry, the client
-reaching the NodePort. With **requests** shown, client requests (white) travel the
-NodePort → kube-proxy rules → cni0 → pod path, crossing the pod network only when the
-endpoint is on another node; web pods calling `api-svc` travel pod to pod (amber).
+kube-proxy watching kube-apiserver, kube-proxy writing its node's iptables rules (dashed),
+containerd pulling from the registry, the client reaching the NodePort. With **requests**
+shown, client requests (white) travel the eth0 NodePort → iptables rules (DNAT) → cni0 →
+pod path, crossing the pod network only when the endpoint is on another node. kube-proxy
+is never in that path: its unit lights up when it rewrites the rules (a pod turns Ready or
+goes away), not when a request passes; web pods calling `api-svc` travel pod to pod (amber).
 
 Click any pod for the **pod inspector**: `kubectl describe`-style fields, its events, the
 owner chain, and a **`kubectl exec`** terminal (a small built-in shell). Run `rm /tmp/healthy` and the

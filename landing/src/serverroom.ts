@@ -12,18 +12,22 @@
 // The rules the drawing keeps:
 //
 //   1. A node is drawn as a rack, and its pods are the units in it. The rack's
-//      node components (cni0, kubelet, kube-proxy, containerd) sit above the
+//      node components (eth0 and its iptables rules, cni0, kubelet,
+//      kube-proxy, containerd) sit above the
 //      pods. Empty rack space is blanking panel with nothing written on it,
 //      because the simulator has no resource capacity to show.
 //
 //   2. Every cable is a real relationship, drawn from one component to the
 //      other: a pod's veth into cni0, cni0 onto the pod network, the kubelet
-//      and kube-proxy watching kube-apiserver, containerd pulling from the
-//      registry, the client reaching the NodePort.
+//      and kube-proxy watching kube-apiserver, kube-proxy writing its node's
+//      iptables rules, containerd pulling from the registry, the client
+//      reaching the NodePort.
 //
 //   3. Traffic is drawn where it goes. A request from the client lands on a
-//      node's NodePort, kube-proxy's rules send it to a ready endpoint, and it
-//      crosses the pod network only if that pod is on another node. A web pod
+//      node's NodePort on eth0, the iptables rules kube-proxy wrote send it to
+//      a ready endpoint, and it crosses the pod network only if that pod is on
+//      another node. kube-proxy itself is never in the path: it lights up
+//      when it rewrites the rules, not when a request passes. A web pod
 //      calling api-svc never leaves the cluster.
 //
 //   4. A part that is not there is drawn as the empty place it goes, with a key
@@ -308,6 +312,59 @@ let markTimer = 0;
 /** Pods deleted from the inspector or by kubectl drain: that deletion was the person's, not a controller's. */
 const deletedByHand = new Set<string>();
 
+/**
+ * The rules kube-proxy last wrote: Service → ready endpoint IPs. Only follows
+ * the API while kube-proxy runs; stopped, the rules stay as they were.
+ */
+let rulesView = new Map<string, string[]>();
+let rulesSeen = false;
+
+function readyEndpoints(): Map<string, string[]> {
+	const m = new Map<string, string[]>();
+	for (const name of [...sim.services.keys()].sort()) m.set(name, sim.endpointsOf(name).filter((e) => e.ready).map((e) => e.ip).sort());
+	return m;
+}
+
+const rulesSig = (m: Map<string, string[]>): string => [...m].map(([k, v]) => `${k}=${v.join(",")}`).join(";");
+
+/** What changed between two rule sets, the way kube-proxy would sync it. */
+function rulesDiff(was: Map<string, string[]>, now: Map<string, string[]>): string {
+	const parts: string[] = [];
+	for (const [svc, eps] of now) {
+		const before = was.get(svc);
+		if (!before) parts.push(`added ${svc}`);
+		else if (before.join(",") !== eps.join(",")) parts.push(`${svc} ${before.length} → ${eps.length} endpoints`);
+	}
+	for (const svc of was.keys()) if (!now.has(svc)) parts.push(`removed ${svc}`);
+	const verb = was.size === 0 ? "wrote rules" : "rewrote rules";
+	return parts.length ? `${verb}: ${parts.join(", ")}` : verb;
+}
+
+/** kube-proxy syncs: when a Service or its ready endpoints change, every node's rules are rewritten. */
+function noteRules(now: number): void {
+	if (sim.stateOf("proxy") !== "up") {
+		if (sim.stateOf("proxy") === "absent") rulesView = new Map();
+		// past the first look: when it does come up, writing its rules is news
+		if (markSeen) rulesSeen = true;
+		return;
+	}
+	const next = readyEndpoints();
+	if (rulesSig(next) === rulesSig(rulesView)) {
+		rulesSeen = true;
+		return;
+	}
+	const text = rulesDiff(rulesView, next);
+	const quiet = !rulesSeen || !marksOn;
+	rulesView = next;
+	rulesSeen = true;
+	if (quiet) return;
+	for (const n of nodeNames()) {
+		if (!sim.isPowered(n)) continue;
+		act(`proxy:${n}`, text, now);
+		spawnPulse(`prog:${n}`, false, 80, "#e8c98a", 420);
+	}
+}
+
 /** What each component did last, kept for the inspector after its ring has gone. */
 const lastActs = new Map<string, { text: string; at: number }>();
 
@@ -367,6 +424,7 @@ function noteChanges(): void {
 		}
 	}
 	markSeen = seen;
+	noteRules(now);
 	for (const n of deletedByHand) if (!seen.has(n)) deletedByHand.delete(n);
 	for (const [k, until] of podMarks) if (until <= now) podMarks.delete(k);
 	for (const [k, a] of acts) if (a.until <= now) acts.delete(k);
@@ -983,7 +1041,6 @@ function nodeComponentsHtml(nodeName: string, powered: boolean, cordoned: boolea
 	const crash = pods.filter((p) => sim.podUiState(p) === "crashloop").length;
 	const svcs = [...sim.services.keys()];
 	const targets = svcs.reduce((n, s) => n + sim.endpointsOf(s).filter((e) => e.ready).length, 0);
-	const np = nodePort();
 	const kubelet = unitHtml({
 		cls: `kl ${powered ? actedCls(`kubelet:${nodeName}`) : ""}`,
 		comp: `kubelet:${nodeName}`,
@@ -1003,7 +1060,7 @@ function nodeComponentsHtml(nodeName: string, powered: boolean, cordoned: boolea
 	const proxy = absent("proxy")
 		? emptySlotHtml("kube-proxy", "add to all nodes", "install|proxy", sim.blockedBy("proxy"))
 		: unitHtml({
-		cls: "kp",
+		cls: `kp ${powered ? actedCls(`proxy:${nodeName}`) : ""}`,
 		comp: `proxy:${nodeName}`,
 		state: powered ? lampOf("proxy") : "off",
 		name: `kube-proxy <span class="dim">iptables</span>`,
@@ -1013,9 +1070,11 @@ function nodeComponentsHtml(nodeName: string, powered: boolean, cordoned: boolea
 			? "no power"
 			: sim.stateOf("proxy") === "off"
 				? "stopped<br>old rules stay"
-				: `${svcs.length} Services<br>${targets} endpoints`,
+				: actText(`proxy:${nodeName}`)
+				? esc(actText(`proxy:${nodeName}`)!)
+				: `${svcs.length} Service${svcs.length === 1 ? "" : "s"}<br>${targets} endpoint${targets === 1 ? "" : "s"}`,
 		lampId: `kp-lamp-${esc(nodeName)}`,
-		ports: `<i class="pt wan" id="kp-np-${esc(nodeName)}" title="NodePort ${np ?? ""}"></i><i class="progport" id="kp-out-${esc(nodeName)}" title="DNAT to a ready endpoint, via cni0"></i><i class="mgport" id="kp-mg-${esc(nodeName)}" title="watches kube-apiserver"></i>`,
+		ports: `<i class="progport" id="kp-out-${esc(nodeName)}" title="writes this node's iptables rules"></i><i class="mgport" id="kp-mg-${esc(nodeName)}" title="watches kube-apiserver"></i>`,
 	});
 	// images on the node: what its pods run, plus what deleted pods left behind
 	const cached = [...new Set([...pods.map((p) => p.spec?.containers?.[0]?.image ?? ""), ...sim.cachedImages(nodeName)])]
@@ -1053,7 +1112,7 @@ function nodeRackHtml(nodeName: string): string {
 		<div class="tor bridge ${selComp === `cni0:${nodeName}` ? "sel" : ""}" data-comp="cni0:${esc(nodeName)}">
 			<div class="brname"><span class="torname">cni0 · bridge</span><span class="disp">${allocated}/254 pod IPs</span></div>
 			<div class="ports">${ports}</div>
-			<i class="progport" id="br-${esc(nodeName)}" title="Service traffic arrives here, DNATed by kube-proxy's rules"></i>
+			<i class="progport" id="br-${esc(nodeName)}" title="Service traffic arrives here, DNATed by the node's iptables rules"></i>
 			<i class="uplinkport" id="up-${esc(nodeName)}" title="onto the pod network"></i>
 		</div>`;
 	const units = Array.from({ length: POD_SLOTS }, (_, i) => podUnitHtml(nodeName, i, powered, cordoned)).join("");
@@ -1069,7 +1128,7 @@ function nodeRackHtml(nodeName: string): string {
 			${btn(cordoned ? "uncordon" : "cordon", { act: `cordon|${nodeName}`, on: cordoned, tiny: true, disabled: !sim.apiOk })}
 			${btn("drain", { act: `drain|${nodeName}`, tiny: true, disabled: (count === 0 && cordoned) || !sim.apiOk || !powered })}
 			<span class="disp cidr">${esc(podCidrOf(nodeName))}</span>`,
-		stack: bridge + nodeComponentsHtml(nodeName, powered, cordoned) + units,
+		stack: rulesRowHtml(nodeName, powered) + bridge + nodeComponentsHtml(nodeName, powered, cordoned) + units,
 		foot: [
 			`${count} pod${count === 1 ? "" : "s"} · ${esc(nodeIpOf(nodeName))}`,
 			!powered ? (sim.isLost(nodeName) ? "no power" : "no power · not noticed yet") : cordoned ? "SchedulingDisabled" : ready ? "schedulable" : "taint: not-ready",
@@ -1079,6 +1138,32 @@ function nodeRackHtml(nodeName: string): string {
 		comp: `node:${nodeName}`,
 		beacon: !powered ? "off" : hasFault ? "crit" : cordoned || !ready ? "warn" : "ok",
 	});
+}
+
+/**
+ * The node's own network interface and the iptables rules in its kernel. A
+ * request to a NodePort lands on eth0, the rules rewrite it (DNAT) to a ready
+ * pod's IP and it goes on into cni0. kube-proxy wrote the rules; it is not
+ * here, and nothing here asks kube-apiserver anything.
+ */
+function rulesRowHtml(nodeName: string, powered: boolean): string {
+	const np = nodePort();
+	const proxy = sim.stateOf("proxy");
+	const targets = [...rulesView.values()].reduce((n, e) => n + e.length, 0);
+	const fresh = powered && !!actText(`proxy:${nodeName}`);
+	const readout = !powered
+		? "no power"
+		: proxy === "absent" || rulesView.size === 0
+		? "no Service rules"
+		: `${rulesView.size} Service${rulesView.size === 1 ? "" : "s"} · ${targets} DNAT${proxy === "off" ? " · stale" : ""}`;
+	return `
+		<div class="tor nfrules ${fresh ? "fresh" : ""} ${selComp === `rules:${nodeName}` ? "sel" : ""}" data-comp="rules:${esc(nodeName)}">
+			<div class="brname"><span class="torname">eth0 · iptables</span><span class="disp">${readout}</span></div>
+			<i class="nflamp" id="rules-lamp-${esc(nodeName)}" title="lights for each packet the rules rewrite"></i>
+			<i class="pt wan" id="np-${esc(nodeName)}" title="eth0 ${esc(nodeIpOf(nodeName))}${np ? `: NodePort ${np} is open here` : ""}"></i>
+			<i class="progport" id="rules-in-${esc(nodeName)}" title="kube-proxy writes these rules"></i>
+			<i class="progport" id="rules-out-${esc(nodeName)}" title="DNAT: Service traffic on into cni0"></i>
+		</div>`;
 }
 
 /** A machine that has not joined: an empty rack. Only the next one is drawn. */
@@ -1292,7 +1377,7 @@ function dismissScenarioDone(): void {
 interface Wire {
 	id: string;
 	/** Swatch colour: the kind of cable it is. */
-	cls: "net" | "svc" | "ew" | "mg" | "stor" | "fab" | "ext" | "etcd";
+	cls: "net" | "svc" | "ew" | "mg" | "stor" | "fab" | "ext" | "etcd" | "prog";
 	text: string;
 	keys: string[];
 	/** Only lit when pointed at: too many cables to light by default. */
@@ -1335,7 +1420,7 @@ function podWires(podName: string): Wire[] {
 		}
 	}
 	const wires: Wire[] = [{ id: "net", cls: "net", text: `veth → cni0 on ${esc(node)}`, keys: [`net:${podName}`, `fab:${node}`] }];
-	if (svc) wires.push({ id: "svc", cls: "svc", text: `${esc(svc)} → this endpoint, by kube-proxy's rules`, keys: [`svc:${node}`, ...(podName.startsWith("web") ? ["ext"] : [])] });
+	if (svc) wires.push({ id: "svc", cls: "svc", text: `${esc(svc)} → this endpoint, by the node's iptables rules`, keys: [`svc:${node}`, ...(podName.startsWith("web") ? ["ext"] : [])] });
 	if (peer === "api") wires.push({ id: "ew", cls: "ew", text: "calls api-svc over the pod network", keys: [...ew], quiet: true });
 	if (peer === "web") wires.push({ id: "ew", cls: "ew", text: "called by web pods through api-svc", keys: [...ew], quiet: true });
 	wires.push({ id: "mg", cls: "mg", text: `kubelet on ${esc(node)} reports its status`, keys: [`watch:kl:${node}`] });
@@ -1378,7 +1463,10 @@ function compWires(id: string): Wire[] {
 			const svc = sim.services.get(arg);
 			const eps = sim.endpointsOf(arg).filter((e) => e.ready);
 			const np = svc?.spec?.ports?.[0]?.nodePort;
-			const w: Wire[] = [{ id: "rules", cls: "svc", text: "kube-proxy on every node turns it into DNAT rules into cni0", keys: powered.map((n) => `svc:${n}`) }];
+			const w: Wire[] = [
+				{ id: "prog", cls: "prog", text: "kube-proxy on every node writes it into the node's iptables rules", keys: powered.map((n) => `prog:${n}`) },
+				{ id: "rules", cls: "svc", text: "the rules DNAT its traffic into cni0", keys: powered.map((n) => `svc:${n}`) },
+			];
 			if (np) w.push({ id: "ext", cls: "ext", text: `the client calls nodePort ${np} on a node`, keys: ["ext"] });
 			w.push({ id: "eps", cls: "net", text: `${eps.length} ready endpoint${eps.length === 1 ? "" : "s"}: each a pod's veth`, keys: eps.map((e) => `net:${e.podName}`) });
 			w.push({ id: "kp", cls: "mg", text: "kube-proxy learns its endpoints by watching kube-apiserver", keys: nodes.map((n) => `watch:kp:${n}`), quiet: true });
@@ -1389,9 +1477,16 @@ function compWires(id: string): Wire[] {
 		case "proxy": {
 			const w: Wire[] = [
 				{ id: "w", cls: "mg", text: "watches Services and EndpointSlices", keys: [`watch:kp:${arg}`] },
-				{ id: "dnat", cls: "svc", text: "sends Service traffic (DNAT) into cni0", keys: [`svc:${arg}`] },
+				{ id: "prog", cls: "prog", text: "writes this node's iptables rules; no traffic passes through it", keys: [`prog:${arg}`] },
 			];
-			if (ingress === arg) w.push({ id: "ext", cls: "ext", text: "receives the client's requests on the NodePort", keys: ["ext"] });
+			return w;
+		}
+		case "rules": {
+			const w: Wire[] = [
+				{ id: "prog", cls: "prog", text: "written by kube-proxy", keys: [`prog:${arg}`] },
+				{ id: "svc", cls: "svc", text: "DNAT: Service traffic on into cni0", keys: [`svc:${arg}`] },
+			];
+			if (ingress === arg) w.push({ id: "ext", cls: "ext", text: "the client's requests arrive on eth0, at the NodePort", keys: ["ext"] });
 			return w;
 		}
 		case "containerd":
@@ -1400,7 +1495,7 @@ function compWires(id: string): Wire[] {
 			return [
 				{ id: "veth", cls: "net", text: "a veth from each pod on this node", keys: podsOn(arg) },
 				{ id: "fab", cls: "fab", text: "uplink onto the pod network", keys: [`fab:${arg}`] },
-				{ id: "svc", cls: "svc", text: "Service traffic arrives here, DNATed by kube-proxy", keys: [`svc:${arg}`] },
+				{ id: "svc", cls: "svc", text: "Service traffic arrives here, DNATed by the node's iptables rules", keys: [`svc:${arg}`] },
 			];
 		case "node": {
 			const w: Wire[] = [
@@ -1409,7 +1504,7 @@ function compWires(id: string): Wire[] {
 				{ id: "pull", cls: "stor", text: "its containerd pulls from the container registry", keys: [`pull:${arg}`] },
 				{ id: "pods", cls: "net", text: "its pods' veths", keys: podsOn(arg), quiet: true },
 			];
-			if (ingress === arg) w.push({ id: "ext", cls: "ext", text: "the client's requests arrive at its NodePort", keys: ["ext"] });
+			if (ingress === arg) w.push({ id: "ext", cls: "ext", text: "the client's requests arrive at the NodePort on its eth0", keys: ["ext"] });
 			return w;
 		}
 		case "registry":
@@ -1586,7 +1681,7 @@ function compInspectorHtml(id: string): string {
 		case "proxy": {
 			title = "kube-proxy";
 			sub = `iptables mode on ${arg}`;
-			what = "Watches Services and EndpointSlices and writes iptables rules on its node, so a packet to a Service IP or a NodePort is rewritten (DNAT) to a ready pod's IP. It does not carry the traffic itself.";
+			what = "Watches Services and EndpointSlices and writes iptables rules into its node's kernel, so a packet to a Service IP or a NodePort is rewritten (DNAT) to a ready pod's IP. It does not carry the traffic: the kernel applies the rules, and kube-proxy only works when a Service or its endpoints change.";
 			rows = [row("State", sim.isPowered(arg) ? state("proxy") : `<b class="st-fault">no power</b>`)];
 			for (const sv of sim.services.values()) {
 				const name = sv.metadata?.name ?? "";
@@ -1611,6 +1706,22 @@ function compInspectorHtml(id: string): string {
 				row("Starting", pulling.length ? esc(pulling.map((p) => p.metadata?.name ?? "").join(", ")) : dim("nothing")),
 				row("Containers", String(pods.filter((p) => p.status?.containerStatuses?.[0]?.state?.running).length)),
 			];
+			break;
+		}
+		case "rules": {
+			const np = nodePort();
+			title = "iptables rules";
+			sub = `in ${arg}'s kernel, on eth0 ${nodeIpOf(arg)}`;
+			what = `kube-proxy wrote these. Every packet to a Service IP${np ? `, or to NodePort ${np} on this node's eth0,` : ""} is matched here and rewritten (DNAT) to a ready pod's IP, then sent on into cni0. Nothing here asks kube-apiserver anything, so if kube-proxy stops the rules keep working, but stop changing.`;
+			rows = [row("Written by", sim.stateOf("proxy") === "absent" ? dim("nothing: kube-proxy is not installed") : `kube-proxy · ${state("proxy")}`)];
+			for (const [name, eps] of rulesView) {
+				const sv = sim.services.get(name);
+				const p = sv?.spec?.ports?.[0];
+				const to = eps.length ? esc(eps.map((ip) => `${ip}:${p?.targetPort ?? ""}`).join(", ")) : `<span class="warnt">no ready endpoint: REJECT</span>`;
+				rows.push(row(esc(name), `${esc(String(sv?.spec?.clusterIP ?? ""))}:${p?.port ?? ""} → ${to}`));
+				if (p?.nodePort) rows.push(row("", `${dim(`:${p.nodePort} on eth0 →`)} the same endpoints`));
+			}
+			if (sim.stateOf("proxy") === "off") notes = ["kube-proxy is stopped: these rules are what it last wrote, and they no longer follow the EndpointSlices"];
 			break;
 		}
 		case "cni0": {
@@ -2206,7 +2317,7 @@ function boardHtml(): string {
 // manager of the rack it is going to.
 // ==========================================================================
 
-type LeadKind = "net" | "fab" | "watch" | "pull" | "ext" | "svc" | "etcd";
+type LeadKind = "net" | "fab" | "watch" | "pull" | "ext" | "svc" | "etcd" | "prog";
 
 interface Lead {
 	key: string;
@@ -2216,7 +2327,7 @@ interface Lead {
 	tray?: boolean;
 }
 
-const TIER: Record<LeadKind, number> = { fab: 0, watch: 1, pull: 2, ext: 3, net: 0, svc: 0, etcd: 0 };
+const TIER: Record<LeadKind, number> = { fab: 0, watch: 1, pull: 2, ext: 3, net: 0, svc: 0, etcd: 0, prog: 2 };
 
 function leads(): Lead[] {
 	const out: Lead[] = [];
@@ -2227,7 +2338,7 @@ function leads(): Lead[] {
 	if (api && up("controllers")) out.push({ key: "watch:cm", from: "cm-p", to: "api-cm", kind: "watch" });
 	const ingress = sim.ingressNode();
 	if (ingress && sim.services.has("web-svc")) {
-		out.push({ key: "ext", from: "client-p", to: `kp-np-${ingress}`, kind: "ext", tray: true });
+		out.push({ key: "ext", from: "client-p", to: `np-${ingress}`, kind: "ext", tray: true });
 	}
 	nodeNames().forEach((nodeName, idx) => {
 		const powered = sim.isPowered(nodeName);
@@ -2242,7 +2353,8 @@ function leads(): Lead[] {
 			out.push({ key: `fab:${nodeName}`, from: `up-${nodeName}`, to: `pn-${idx}`, kind: "fab", tray: true });
 			if (api) out.push({ key: `watch:kl:${nodeName}`, from: `kl-mg-${nodeName}`, to: `api-kl-${idx}`, kind: "watch", tray: true });
 			if (api && up("proxy")) out.push({ key: `watch:kp:${nodeName}`, from: `kp-mg-${nodeName}`, to: `api-kp-${idx}`, kind: "watch", tray: true });
-			out.push({ key: `svc:${nodeName}`, from: `kp-out-${nodeName}`, to: `br-${nodeName}`, kind: "svc" });
+			if (up("proxy")) out.push({ key: `prog:${nodeName}`, from: `kp-out-${nodeName}`, to: `rules-in-${nodeName}`, kind: "prog" });
+			out.push({ key: `svc:${nodeName}`, from: `rules-out-${nodeName}`, to: `br-${nodeName}`, kind: "svc" });
 		}
 	});
 	return out;
@@ -2911,7 +3023,7 @@ function onPulse(info: PulseInfo): void {
 }
 
 /**
- * From the client: onto the NodePort, through kube-proxy's rules into cni0,
+ * From the client: onto the NodePort on eth0, through the iptables rules into cni0,
  * across the pod network if the chosen endpoint is on another node, and into
  * the pod that answered.
  */
@@ -2920,7 +3032,7 @@ function northSouthHops(info: PulseInfo): Array<[string, boolean]> {
 	const node = info.nodeName ?? sim.ingressNode();
 	const podNode = slotOf(info.podName!)?.node;
 	if (!node) return [];
-	flash(`kp-lamp-${node}`, 260);
+	flash(`rules-lamp-${node}`, 260);
 	const hops: Array<[string, boolean]> = [
 		["ext", false],
 		[`svc:${node}`, false],
@@ -2944,8 +3056,8 @@ function eastWestHops(info: PulseInfo): Array<[string, boolean]> {
 	const fromNode = slotOf(from)?.node;
 	const toNode = slotOf(info.podName!)?.node;
 	if (!fromNode || !toNode) return [];
-	// the rule that picked the endpoint is programmed on the calling pod's node
-	flash(`kp-lamp-${fromNode}`, 260);
+	// the rule that picked the endpoint is in the calling pod's node's kernel
+	flash(`rules-lamp-${fromNode}`, 260);
 	const hops: Array<[string, boolean]> = [[`net:${from}`, false]];
 	if (fromNode !== toNode) {
 		hops.push([`fab:${fromNode}`, false]);

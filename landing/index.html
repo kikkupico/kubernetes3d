@@ -157,14 +157,17 @@
         </section>
         <section>
           <h3>a node, drawn as a rack</h3>
-          <p>Each node rack holds its <b>cni0</b> bridge, kubelet, kube-proxy and containerd,
+          <p>Each node rack holds its network interface and <b>iptables</b> rules, its <b>cni0</b>
+          bridge, kubelet, kube-proxy and containerd,
           then its pods as units. Empty space is blanking panel. A pod no node has been chosen
           for is <b>Pending</b> and shows in the status bar until kube-scheduler binds it.</p>
         </section>
         <section>
           <h3>traffic is drawn where it goes</h3>
           <p>Turn <b>requests</b> on to watch them. White requests come from the client to the
-          NodePort, and kube-proxy's rules send each to a ready endpoint. Amber requests are web
+          NodePort on a node's eth0, and the iptables rules there send each to a ready endpoint.
+          kube-proxy wrote those rules but is not in the path: it lights up when it rewrites them,
+          not when a request passes. Amber requests are web
           pods calling api-svc. A request crosses the pod network only when the pod that answers
           is on another node.</p>
         </section>
@@ -178,8 +181,9 @@
       </div>
       <h3 class="keyhd">cable key</h3>
       <div class="cablekey">
-        <span><i class="k ext"></i>client → NodePort on a node's kube-proxy</span>
-        <span><i class="k svc"></i>kube-proxy's rules → cni0, Service traffic to an endpoint</span>
+        <span><i class="k ext"></i>client → NodePort on a node's eth0</span>
+        <span><i class="k svc"></i>iptables rules → cni0, Service traffic to an endpoint</span>
+        <span><i class="k prog"></i>kube-proxy writes its node's iptables rules</span>
         <span><i class="k net"></i>pod veth → cni0, the node's bridge</span>
         <span><i class="k fab"></i>cni0 → pod network, one route per node podCIDR</span>
         <span><i class="k watch"></i>watch · kubelet, kube-proxy, scheduler, controllers ↔ kube-apiserver</span>
