@@ -1938,12 +1938,17 @@ body:has(#modalBackdrop:not([hidden])) :is(.iso-hud,.iso-hint){visibility:hidden
   linear-gradient(180deg, transparent 0 5px, var(--hole-c) 5px 9px, transparent 9px 14px, var(--hole-c) 14px 18px, transparent 18px 23px, var(--hole-c) 23px 27px, transparent 27px);
   background-size:5px 32px;background-repeat:repeat-y;background-position:50% 0;
   --hole-c:color-mix(in srgb, rgba(0,0,0,.4) calc(var(--day-t) * 100%), rgba(0,0,0,.7));}
-/* eth0 and its rules fit one U, on one line */
-.rack .tor.nfrules{height:30px;}
-.rack .tor.nfrules .brname{flex-direction:row;align-items:center;gap:8px;}
-.rack .tor.nfrules .brname .disp{margin:0;}
+/* eth0 and its rules: the name over the readout, so "stale" is never cut off */
+.rack .tor.nfrules{height:auto;padding-top:6px;padding-bottom:6px;}
 .rack .tor.nfrules{padding:0 10px;gap:6px;}
 .rack .tor.nfrules .torname{letter-spacing:0;}
 /* a Service's name column is the rack's name column, so its EndpointSlice starts where CoreDNS's window does */
 .srv.cols .sbody > .scol{width:var(--namecol);}
 .rack.netrack .rkstack{--namecol:172px;}
+/* a long name's face is tight enough to fit whole U: kube-proxy and containerd take 3U, not 4 */
+.srv.two .sbody{padding:6px 0;gap:4px;}
+/* kube-proxy always has room for two lines of readout under its name, though its window is only
+   as tall as what it says: when it reports what it rewrote, the text fits in kube-proxy's own U
+   instead of growing every rack in the room. (The control plane's long readouts, such as the
+   node heartbeat countdown, go into that rack's spare U.) */
+.srv.appl.kp.two .srvface{min-height:calc(2 * 1.35 * 11px + 6px);justify-content:flex-start;}

@@ -808,7 +808,9 @@ function controlPlaneHtml(): string {
 		head: `${mdot(up("apiserver") ? "var(--accent)" : "off")}control plane`,
 		zone: `kube-system`,
 		ctl: `<div class="lcd" style="flex:1;">${status}</div>`,
-		stack: apiserver + etcd + scheduler + cm + blankHtml() + blankHtml() + blankHtml() + blankHtml(),
+		// three blanks at least; the rack's spare U go to them. Not four: kube-controller-manager's
+		// heartbeat countdown takes a second line during a node failure, and that U must not grow the room
+		stack: apiserver + etcd + scheduler + cm + blankHtml() + blankHtml() + blankHtml(),
 		foot: [`~${n} of 4 components running`, !live ? "paused" : up("controllers") && sim.apiOk ? "reconciling" : "not reconciling"],
 		roofLabel: "control plane",
 		jumpKey: "cp",
@@ -2548,21 +2550,44 @@ const U_GAP = 2;
  * Bolt every unit into whole rack units, as real equipment is: each takes the
  * height its face needs rounded up to whole U, and every rack holds the same
  * number of U, its spare U shared out over its blanking panels (bottom ones
- * first). Then the posts are marked: a number per U on the left post, counted
- * from the bottom. Reads all heights before writing any, so it costs two layouts.
+ * first). A rack never gets shorter in a session: the room keeps the most U
+ * it has needed. Then the posts are marked: a number per U on the left post, counted
+ * from the bottom. Reads all heights before writing any.
  */
+/** The most U any rack has needed: racks never shrink, so a readout growing a line moves the room once at most. */
+let rackUMax = 0;
+/**
+ * What each unit of a stack needs, in U, as measured. A cabinet whose markup
+ * changes is replaced by patchRoom, so a stack element still here has not
+ * changed: only new stacks are measured, which keeps a pod's change from
+ * relaying out every rack in the room (the phone pays for every layout).
+ */
+let unitsU = new WeakMap<HTMLElement, number[]>();
+/** Measure every unit again, from scratch: once the room's fonts are in, the fallback's sizes no longer hold. */
+function remeasureUnits(): void {
+	unitsU = new WeakMap();
+	rackUMax = 0;
+}
 function snapToU(stacks: HTMLElement[]): void {
 	const kids = stacks.map((st) => [...st.children] as HTMLElement[]);
-	for (const ks of kids) for (const k of ks) k.style.height = "";
-	const need = kids.map((ks) => ks.map((k) => Math.max(1, Math.ceil((k.offsetHeight + U_GAP) / U_PITCH))));
+	const fresh = stacks.map((st) => !unitsU.has(st));
+	kids.forEach((ks, r) => fresh[r] && ks.forEach((k) => (k.style.height = "")));
+	stacks.forEach((st, r) => {
+		if (fresh[r]) unitsU.set(st, kids[r].map((k) => Math.max(1, Math.ceil((k.offsetHeight + U_GAP) / U_PITCH))));
+	});
+	const need = stacks.map((st) => [...unitsU.get(st)!]);
 	const total = need.map((ns) => ns.reduce((a, b) => a + b, 0));
-	const rackU = Math.max(0, ...total);
+	rackUMax = Math.max(rackUMax, ...total);
+	const rackU = rackUMax;
 	stacks.forEach((st, r) => {
 		const ns = need[r];
 		const blanks = kids[r].map((k, i) => (k.querySelector(":scope > .srv.blank:not(.slot)") ? i : -1)).filter((i) => i >= 0);
 		let spare = rackU - total[r];
 		for (let j = blanks.length - 1; spare > 0 && blanks.length; j = j > 0 ? j - 1 : blanks.length - 1, spare--) ns[blanks[j]]++;
-		kids[r].forEach((k, i) => (k.style.height = `${ns[i] * U_PITCH - U_GAP}px`));
+		kids[r].forEach((k, i) => {
+			const h = `${ns[i] * U_PITCH - U_GAP}px`;
+			if (k.style.height !== h) k.style.height = h;
+		});
 		const post = st.parentElement?.querySelector<HTMLElement>(":scope > .rkpost.l");
 		if (post) {
 			const marks = Array.from({ length: rackU }, (_, i) => `<i>${rackU - i}</i>`).join("");
@@ -3951,7 +3976,12 @@ function initRoom(simulator: Sim): void {
 	initIsoCamera();
 	setView(view);
 	if (document.fonts)
-		void document.fonts.ready.then(() => requestAnimationFrame(() => relayout()));
+		void document.fonts.ready.then(() =>
+			requestAnimationFrame(() => {
+				remeasureUnits();
+				relayout();
+			}),
+		);
 	// pods coming up tick their own progress; keep the room moving while they do
 	window.setInterval(() => {
 		if ([...sim.pods.values()].some((p) => sim.podUiState(p) !== "ready")) scheduleRender();
