@@ -2935,8 +2935,17 @@ function drawFloor(g: RoomGeom, feet: V3[][], racks: Array<{ row: Row; at: numbe
 		`<rect class="${cls}" x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}"${extra}/>`;
 
 	// the cold aisle: a row of perforated tiles in front of every cabinet, where the chilled air comes up
+	// where the rows meet, the corner belongs to row B's strip and row A's stops short of it
+	const cornered = racks.some((k) => k.row === "B" && k.at < T);
 	const perf = racks
-		.map((k) => (k.row === "B" ? r(k.at, -g.zb, k.w, T, "iso-perf") : r(0, -(k.at + k.w), T, k.w, "iso-perf")))
+		.map((k) => {
+			if (k.row === "B") {
+				const x = k.at < T ? 0 : k.at;
+				return r(x, -g.zb, k.at + k.w - x, T, "iso-perf");
+			}
+			const z = Math.min(k.at + k.w, cornered ? g.zb - T : Infinity);
+			return z > k.at ? r(0, -z, T, z - k.at, "iso-perf") : "";
+		})
 		.join("");
 
 
@@ -3251,12 +3260,12 @@ function pulsePulls(): void {
 
 function jumpTargets(): Array<{ key: string; label: string }> {
 	return [
-		{ key: "out", label: "client · registry" },
-		{ key: "status", label: "status" },
 		{ key: "cp", label: "control plane" },
 		{ key: "net", label: "cluster network" },
 		...nodeNames().map((n) => ({ key: n, label: n })),
 		...(sim.nextNode() ? [{ key: "spare", label: `+ ${sim.nextNode()}` }] : []),
+		{ key: "status", label: "status" },
+		{ key: "out", label: "client · registry" },
 	];
 }
 
