@@ -142,6 +142,13 @@ pnpm build
 ```
 Output directory: `app/dist`
 
+### Record the README tour
+After a visible change to the app, record the tour GIFs again (needs ffmpeg):
+```bash
+pnpm record:tour
+```
+It starts its own dev server and writes `docs/tour-night.gif` and `docs/tour-day.gif`.
+
 ### Deploy
 Deploy to Cloudflare Pages via Wrangler:
 ```bash

@@ -9,7 +9,8 @@
     "test": "pnpm --filter kubernetes3d-app test",
     "test:coverage": "pnpm --filter kubernetes3d-app test:coverage",
     "test:e2e": "pnpm --filter kubernetes3d-app test:e2e",
-    "prepare": "git config core.hooksPath .githooks"
+    "prepare": "git config core.hooksPath .githooks",
+    "record:tour": "pnpm --filter kubernetes3d-app record:tour"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
