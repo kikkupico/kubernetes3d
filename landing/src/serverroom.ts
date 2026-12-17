@@ -800,6 +800,7 @@ function controlPlaneHtml(): string {
 		foot: [`~${n} of 4 components running`, !live ? "paused" : up("controllers") && sim.apiOk ? "reconciling" : "not reconciling"],
 		roofLabel: "control plane",
 		jumpKey: "cp",
+		comp: "controlplane",
 		beacon: !live ? "off" : reach ? "warn" : api ? "accent" : "off",
 	});
 }
@@ -906,6 +907,7 @@ function clusterNetworkHtml(): string {
 		foot: [`${sim.services.size} Services`, `${[...sim.services.keys()].reduce((n, s) => n + sim.endpointsOf(s).filter((e) => e.ready).length, 0)} ready endpoints`],
 		roofLabel: "cluster network",
 		jumpKey: "net",
+		comp: "network",
 		beacon: up("cni") ? "steel" : "off",
 	});
 }
@@ -1461,6 +1463,18 @@ function compWires(id: string): Wire[] {
 				{ id: "kl", cls: "mg", text: "each node's kubelet watches its pods and reports their status", keys: nodes.map((n) => `watch:kl:${n}`) },
 				{ id: "kp", cls: "mg", text: "each node's kube-proxy watches Services and EndpointSlices", keys: nodes.map((n) => `watch:kp:${n}`) },
 			];
+		case "controlplane":
+			return [
+				{ id: "etcd", cls: "etcd", text: "kube-apiserver ↔ etcd: the only link to storage", keys: ["etcd"] },
+				{ id: "cp", cls: "mg", text: "kube-scheduler and kube-controller-manager watch kube-apiserver", keys: ["watch:sch", "watch:cm"] },
+				{ id: "nodes", cls: "mg", text: "every node's kubelet and kube-proxy watch kube-apiserver", keys: nodes.flatMap((n) => [`watch:kl:${n}`, `watch:kp:${n}`]) },
+			];
+		case "network":
+			return [
+				{ id: "fab", cls: "fab", text: "each node's cni0 uplinks onto the pod network", keys: nodes.map((n) => `fab:${n}`) },
+				{ id: "prog", cls: "prog", text: "kube-proxy writes the Services into every node's iptables rules", keys: powered.map((n) => `prog:${n}`), quiet: true },
+				{ id: "ext", cls: "ext", text: "the client reaches web-svc's NodePort on a node", keys: ["ext"], quiet: true },
+			];
 		case "etcd":
 			return [{ id: "etcd", cls: "etcd", text: "only kube-apiserver talks to it", keys: ["etcd"] }];
 		case "scheduler":
@@ -1559,6 +1573,42 @@ function compInspectorHtml(id: string): string {
 				row("Storage", up("etcd") ? `etcd ${dim(`· revision ${sim.etcdRev}`)}` : `<span class="warnt">etcd unreachable</span> ${dim("· requests time out")}`),
 				row("Watches open", String(watches)),
 				row("Objects", esc(objects)),
+			];
+			break;
+		}
+		case "controlplane": {
+			const parts: Array<[ComponentId, string, string]> = [
+				["apiserver", "kube-apiserver", "the API: everything goes through it"],
+				["etcd", "etcd", "stores every object"],
+				["scheduler", "kube-scheduler", "picks a node for each new pod"],
+				["controllers", "kube-controller-manager", "the control loops"],
+			];
+			title = "control plane";
+			sub = "kube-system";
+			what = "The components that decide what should run where. Nothing here starts a container: they read and write cluster state, and the kubelets on the nodes act on it. Everything talks to kube-apiserver, and only kube-apiserver talks to etcd. In a real cluster these usually run on one or more control-plane nodes, often as static pods; here they get a rack of their own.";
+			rows = parts.map(([c, name, does]) => row(name, `${state(c)} ${dim(`· ${does}`)}`));
+			rows.push(row("Objects", esc(objects)));
+			if (!sim.apiOk) notes = ["without kube-apiserver and etcd nothing can change: what is running keeps running, and the rest of the cluster waits"];
+			break;
+		}
+		case "network": {
+			const range = sim.cluster?.nodePortRange;
+			title = "cluster network";
+			sub = "pod network, Services and DNS";
+			what = "Pods and Services get addresses from ranges of their own. Every pod gets an IP from its node's podCIDR, and the CNI plugin routes them, so any pod reaches any other directly. Every Service gets a stable ClusterIP from the Service range, which kube-proxy turns into rules on every node. CoreDNS gives each Service a name.";
+			rows = [
+				row("Pod network", up("cni") ? nodes.map((n) => `${esc(podCidrOf(n))} ${dim(`→ ${esc(n)}`)}`).join("<br>") : `<span class="warnt">no CNI plugin: pods get no IP</span>`),
+				row("Service range", esc(sim.cluster?.serviceCIDR ?? "10.96.0.0/12")),
+				row("NodePort range", range ? `${range.from}–${range.to}` : "30000–32767"),
+				row(
+					"Services",
+					sim.services.size
+						? [...sim.services.values()]
+								.map((sv) => `${esc(sv.metadata?.name ?? "")} ${dim(`${esc(String(sv.spec?.clusterIP ?? "—"))} · ${sim.endpointsOf(sv.metadata?.name ?? "").filter((e) => e.ready).length} ready`)}`)
+								.join("<br>")
+						: dim("none"),
+				),
+				row("DNS", sim.stateOf("dns") === "absent" ? dim("no CoreDNS: names do not resolve") : `CoreDNS ${state("dns")} ${dim("· cluster.local")}`),
 			];
 			break;
 		}

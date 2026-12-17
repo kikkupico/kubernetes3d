@@ -776,7 +776,6 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .termin:focus-within{box-shadow:inset 0 0 0 1px rgba(232,105,42,.45);}
 
 /* the machine the cart is parked at */
-.srv.sel{box-shadow:inset 0 0 0 1.5px var(--accent), 0 1px 2px rgba(0,0,0,.4);}
 .srv[data-sel]{cursor:pointer;}
 
 /* appliance subtitles carry real data (a nodeport, a route, a record): wrap them, never clip */
@@ -1240,7 +1239,6 @@ body[data-theme="day"] .srv.blank.slot{
 /* the unlit colour above must not put out a lit power lamp */
 body[data-theme="day"] .srv.off .lamps .pwr{--amb-led-color:initial;box-shadow:inset 0 0 0 1px rgba(0,0,0,.22);}
 body[data-theme="day"] .srv.fault{box-shadow:inset 0 0 0 1.5px rgba(198,63,39,.7), 0 1px 2px rgba(0,0,0,.12);}
-body[data-theme="day"] .srv.sel{box-shadow:inset 0 0 0 1.5px var(--accent), 0 1px 2px rgba(0,0,0,.12);}
 
 /* recessed ports & patch-panel jacks on light anodized faceplates */
 body[data-theme="day"] .pt,
@@ -1296,7 +1294,6 @@ body[data-theme="day"] .mobtab[aria-pressed="true"]{background:rgba(255,255,255,
    ringed for a moment; the unit's readout says what it did */
 .srv.pod.just,.srv.appl.acted{box-shadow:inset 0 0 0 2px var(--accent), 0 0 12px rgba(232,105,42,.55);}
 .srv.appl.acted .disp{color:var(--accent);}
-.srv.pod.just.sel{box-shadow:inset 0 0 0 2px var(--accent), 0 0 12px rgba(232,105,42,.55), 0 0 0 1.5px var(--ink);}
 /* a pod on its way out reads as such, not just dimmer */
 .srv.pod.halt .sname{text-decoration:line-through;text-decoration-color:var(--warn);}
 body[data-theme="day"] .srv.pod.just,body[data-theme="day"] .srv.appl.acted{box-shadow:inset 0 0 0 2px var(--accent), 0 0 10px rgba(200,90,34,.4);}
@@ -1338,11 +1335,16 @@ body[data-theme="day"] .dep.hi{background:rgba(0,0,0,.06);}
 [data-comp]{cursor:pointer;}
 /* drawn as an outline: the units' own shading is a box-shadow, and the day
    theme's material rules for them are more specific than any ring's */
-.srv[data-sel]:hover:not(.sel),.srv[data-comp]:hover:not(.sel){outline:1.5px solid rgba(232,105,42,.6);outline-offset:-1.5px;}
-.srv.sel{outline:1.5px solid var(--accent);outline-offset:-1.5px;}
+/* pointing at something inspectable underlines its name, the way a node's name plate does;
+   the whole face stays the target */
+.srv[data-sel]:hover:not(.sel) .sbig b,.srv[data-comp]:hover:not(.sel) .sbig b,
+.tor[data-comp]:hover:not(.sel) .torname{text-decoration:underline;text-decoration-color:var(--accent);
+  text-decoration-thickness:max(1.5px,.06em);text-underline-offset:.14em;}
+/* what is inspected: its name underlined harder, as a node's name plate is; no ring */
+.srv.sel .sbig b,.tor.sel .torname{text-decoration:underline;text-decoration-color:var(--accent);
+  text-decoration-thickness:max(2.5px,.1em);text-underline-offset:.14em;}
 .rkhead[data-comp]:hover:not(.sel) .rknm,.wpfront[data-comp]:hover:not(.sel) .rknm{text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:4px;}
 .rkhead.sel .rknm,.wpfront.sel .rknm{text-decoration:underline 2px;text-decoration-color:var(--accent);text-underline-offset:4px;}
-.tor.bridge[data-comp]:hover:not(.sel),.tor.bridge.sel{box-shadow:inset 0 0 0 1.5px var(--accent);}
 .cwhat{margin:0;font-size:13.5px;line-height:1.55;color:var(--ink-dim);text-wrap:pretty;}
 .dep.fab i{background:var(--ok);height:3px;}
 .dep.ext i{background:#d6d1c7;}
@@ -1781,7 +1783,6 @@ body[data-theme="day"] .rack .tor.bridge .uplinkport,body[data-theme="day"] .rac
 .rack:not(.dark) .nflamp{background:#4a4f3f;}
 .nflamp.hot{background:#f4f1ea !important;box-shadow:0 0 7px #f4f1ea;}
 .rack .tor.nfrules.fresh{box-shadow:inset 0 0 0 1.5px #e8c98a, inset 0 1px 0 rgba(255,255,255,.06);}
-.rack .tor.nfrules[data-comp]:hover:not(.sel),.rack .tor.nfrules.sel{box-shadow:inset 0 0 0 1.5px var(--accent);}
 .rowcab .lead.prog{stroke:#e8c98a;stroke-width:1.5;stroke-dasharray:3 3;opacity:.85;}
 .dep.prog i{background:repeating-linear-gradient(90deg,#e8c98a 0 3px,transparent 3px 6px);}
 .cablekey .k.prog{background:repeating-linear-gradient(90deg,#e8c98a 0 3px,transparent 3px 6px);}
