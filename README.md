@@ -3,8 +3,8 @@
 **See how Kubernetes works: a live cluster, drawn as a server room.**
 
 <a href="https://kubernetes3d.com"><picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/tour-day.gif" />
-  <img src="docs/tour-night.gif" alt="The whole server room, then a closer look at the control-plane rack (kube-apiserver, etcd, kube-scheduler, kube-controller-manager), then at node-1's rack with its kubelet, kube-proxy, containerd and pods." width="640" />
+  <source media="(prefers-color-scheme: light)" srcset="https://media.kubernetes3d.com/tour-day.gif" />
+  <img src="https://media.kubernetes3d.com/tour-night.gif" alt="The whole server room, then a closer look at the control-plane rack (kube-apiserver, etcd, kube-scheduler, kube-controller-manager), then at node-1's rack with its kubelet, kube-proxy, containerd and pods." width="640" />
 </picture></a>
 
 **[Try it live](https://kubernetes3d.com)**. It runs in your browser, with nothing to
@@ -147,7 +147,9 @@ After a visible change to the app, record the tour GIFs again (needs ffmpeg):
 ```bash
 pnpm record:tour
 ```
-It starts its own dev server and writes `docs/tour-night.gif` and `docs/tour-day.gif`.
+It starts its own dev server and uploads `tour-night.gif` and `tour-day.gif` to the
+`kubernetes3d-media` R2 bucket, served at `media.kubernetes3d.com`, which the README shows.
+It needs Wrangler logged in to the Cloudflare account; `--no-upload` only records them.
 
 ### Deploy
 Deploy to Cloudflare Pages via Wrangler:

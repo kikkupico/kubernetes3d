@@ -1,8 +1,11 @@
 // Records the README tour GIFs: the whole room, the control-plane rack, node-1's rack,
-// and back out, once at night and once by day. Writes docs/tour-night.gif and
-// docs/tour-day.gif at the repo root. Needs ffmpeg on the PATH.
+// and back out, once at night and once by day, and uploads them to the
+// kubernetes3d-media R2 bucket, served at https://media.kubernetes3d.com/.
+// They live there, not in git, so re-recording does not grow the repo.
+// Needs ffmpeg on the PATH and Wrangler logged in to the Cloudflare account.
 //
-//   pnpm record:tour            (from the repo root, or from app/)
+//   pnpm record:tour             record and upload
+//   pnpm record:tour --no-upload record only, and say where the GIFs are
 //
 // It starts its own Vite dev server, so the GIFs show the working tree as it is.
 
@@ -15,7 +18,11 @@ import { chromium } from "@playwright/test";
 import { createServer } from "vite";
 
 const appDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const outDir = resolve(appDir, "../docs");
+const repoDir = resolve(appDir, "..");
+const BUCKET = "kubernetes3d-media";
+/** Short, so GitHub's image proxy picks up a new recording within minutes. */
+const CACHE_CONTROL = "public, max-age=300";
+const upload = !process.argv.includes("--no-upload");
 const SIZE = { width: 1280, height: 824 };
 const GIF_WIDTH = 640;
 const FPS = 8;
@@ -58,13 +65,23 @@ try {
 		}
 		await ctx.close(); // finishes the video
 		const video = join(work, theme, readdirSync(join(work, theme))[0]);
-		const gif = join(outDir, `tour-${theme}.gif`);
+		const name = `tour-${theme}.gif`;
+		const gif = join(work, name);
 		const filter = `fps=${FPS},scale=${GIF_WIDTH}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle`;
 		execFileSync("ffmpeg", ["-v", "error", "-y", "-ss", from.toFixed(2), "-t", length.toFixed(2), "-i", video, "-vf", filter, gif]);
-		console.log(`wrote ${gif}`);
+		if (upload) {
+			execFileSync(
+				"npx",
+				["wrangler", "r2", "object", "put", `${BUCKET}/${name}`, "--remote", "--file", gif, "--content-type", "image/gif", "--cache-control", CACHE_CONTROL],
+				{ cwd: repoDir, stdio: ["ignore", "ignore", "inherit"] },
+			);
+			console.log(`uploaded https://media.kubernetes3d.com/${name}`);
+		} else {
+			console.log(`wrote ${gif}`);
+		}
 	}
 } finally {
 	await browser.close();
 	await server.close();
-	rmSync(work, { recursive: true, force: true });
+	if (upload) rmSync(work, { recursive: true, force: true });
 }
