@@ -197,20 +197,36 @@
         component notices, what it does about it, and in what order. Or take a component away
         and see what stops working.
       </p>
+      <h3>why a server room</h3>
       <p>
-        kubernetes3d is a real Kubernetes cluster, not a recording of one. Every node, pod,
-        Deployment, Service, EndpointSlice and event on screen is live simulator state, and every
-        label is the name Kubernetes itself uses. The server room is only the drawing style.
-        Click any running pod and you get a real <code>kubectl exec</code> into it.
+        Kubernetes is hard to picture because so much of it happens out of sight: you declare
+        what you want, and components you never see, each watching kube-apiserver, work towards
+        it. The usual diagrams are static boxes and arrows, so they can't show who is talking to
+        whom, or what happens next. Underneath, though, a cluster is machines and the programs
+        running on them, and a server room puts each part where it lives. A node is a rack and its
+        pods are units in it, the control plane has a rack of its own, and every cable is a real
+        relationship: a watch, a route, the path a request takes. Things you would do to a machine
+        work too: switch a node off and watch the cluster notice. Unlike a kitchen or an apartment
+        block, the room renames nothing. Every label is the name Kubernetes itself uses.
+      </p>
+      <h3>what is running</h3>
+      <p>
+        Nothing on screen is a recording or an animation. The cluster is
+        <a href="https://github.com/ngrok/webernetes" target="_blank" rel="noopener">webernetes</a>,
+        a simulator that runs a subset of Kubernetes in your browser. Much of it is ported from
+        Kubernetes' own code: the kubelet and its probes, the Deployment and ReplicaSet
+        controllers, the garbage collector, and the watches every component works from. So pods
+        are bound to nodes through the API, a rollout respects <code>maxUnavailable</code>, and
+        deleting the file a pod's liveness probe reads makes its kubelet restart the container.
       </p>
       <p>
-        The cluster itself is <a href="https://github.com/ngrok/webernetes" target="_blank" rel="noopener">webernetes</a>,
-        a Kubernetes simulator that runs entirely in the browser — a real apiserver, scheduler
-        and controllers, so pods actually get bound to nodes, a rollout actually respects
-        <code>maxUnavailable</code>, and a request that lands on the NodePort is actually routed
-        round-robin to a ready endpoint. Liveness and readiness probes are real too: delete the
-        file a pod's liveness probe reads and its kubelet restarts the container.
+        It is still a simulation. etcd is an in-memory stand-in, kube-scheduler and kube-proxy
+        are simplified, containers are small programs rather than images, and
+        <code>kubectl exec</code> opens a small built-in shell. Where webernetes leaves something
+        out, kubernetes3d adds it: a silent node is marked NotReady and its pods evicted (with the
+        waits shortened), and the scheduler keeps off a cordoned node.
       </p>
+      <h3>the look</h3>
       <p>
         The physical look — lit surfaces, bezels with real falloff, switches with travel — comes
         from <a href="https://github.com/kikkupico/ambientcss" target="_blank" rel="noopener">ambientcss</a>,

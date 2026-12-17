@@ -1,6 +1,6 @@
 # kubernetes3d
 
-See how Kubernetes works, component by component: a live cluster drawn as a server room, where kube-apiserver, etcd, the scheduler, the controllers, kubelet and kube-proxy do their jobs in front of you. It is for understanding Kubernetes, not for learning to drive it: make something happen and watch which component notices, what it does, and in what order. Every box, label and cable is a real Kubernetes object or component; the racks, bezels, lamps and patch cables are only the drawing style. A skeuomorphic, Braun-disciplined interface over [webernetes](https://github.com/ngrok/webernetes), a real Kubernetes simulator running entirely in the browser, lit with [ambientcss](https://github.com/kikkupico/ambientcss).
+See how Kubernetes works, component by component: a live cluster drawn as a server room, where kube-apiserver, etcd, the scheduler, the controllers, kubelet and kube-proxy do their jobs in front of you. It is for understanding Kubernetes, not for learning to drive it: make something happen and watch which component notices, what it does, and in what order. Every box, label and cable is a real Kubernetes object or component; the racks, bezels, lamps and patch cables are only the drawing style. A skeuomorphic, Braun-disciplined interface over [webernetes](https://github.com/ngrok/webernetes), a simulator that runs a subset of Kubernetes entirely in the browser (much of it ported from Kubernetes' own code; etcd is an in-memory stand-in, the scheduler and kube-proxy are simplified, and containers are small programs, not images), lit with [ambientcss](https://github.com/kikkupico/ambientcss).
 
 ## Getting Started
 
@@ -59,7 +59,7 @@ NodePort → kube-proxy rules → cni0 → pod path, crossing the pod network on
 endpoint is on another node; web pods calling `api-svc` travel pod to pod (amber).
 
 Click any pod for the **pod inspector**: `kubectl describe`-style fields, its events, the
-owner chain, and a real **`kubectl exec`** terminal. Run `rm /tmp/healthy` and the
+owner chain, and a **`kubectl exec`** terminal (a small built-in shell). Run `rm /tmp/healthy` and the
 liveness probe fails, so the kubelet restarts the container. Run `cat /etc/resolv.conf` or
 `nslookup example.com` to see the pod's resolver walk its search domains; CoreDNS's inspector
 shows the latest walks. Each pod face carries a **pause** plate with the pod's IP: the sandbox
