@@ -3,8 +3,8 @@
 **See how Kubernetes works: a live cluster, drawn as a server room.**
 
 <picture>
-<source media="(prefers-color-scheme: light)" srcset="https://media.kubernetes3d.com/tour-day.gif" />
-<img src="https://media.kubernetes3d.com/tour-night.gif" alt="The whole server room: the control-plane rack (kube-apiserver, etcd, kube-scheduler, kube-controller-manager), the cluster network rack, and three node racks with their kubelet, kube-proxy, containerd and pods, lamps blinking as traffic flows." width="640" />
+<source media="(prefers-color-scheme: light)" srcset="https://media.kubernetes3d.com/tour-day.gif?v=20261218" />
+<img src="https://media.kubernetes3d.com/tour-night.gif?v=20261218" alt="The whole server room: the control-plane rack (kube-apiserver, etcd, kube-scheduler, kube-controller-manager), the cluster network rack, and three node racks with their kubelet, kube-proxy, containerd and pods, lamps blinking as traffic flows." width="640" />
 </picture>
 
 **[Try it live](https://kubernetes3d.com)**. It runs in your browser, with nothing to
