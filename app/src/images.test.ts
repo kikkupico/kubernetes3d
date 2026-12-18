@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ProcessContext } from "@ngrok/webernetes";
-import { ApiImage, WebImage127, WebImage128rc, WebImage129 } from "./images";
+import { ApiImage, ProxyImage, WebImage127, WebImage128rc, WebImage129 } from "./images";
 
 interface MockProcessHarness {
 	ctx: ProcessContext;
@@ -158,6 +158,24 @@ describe("container images", () => {
 		h5.resolveDns.mockRejectedValue(new Error("timeout"));
 		expect(await img.exec(h5.ctx, ["nslookup", "api-svc"])).toBe(1);
 		expect(h5.stderr.join("")).toContain("connection timed out");
+	});
+
+	it("ProxyImage answers /ready itself and forwards the rest to the app on localhost:8080", async () => {
+		const img = new ProxyImage();
+		const h = makeCtx();
+		expect(await img.exec(h.ctx, ["proxy"])).toBe(0);
+		expect(h.files.get("/tmp/healthy")).toBe("ok\n");
+		const handler = h.handlers.get(15001)!;
+		expect(await handler({}, { url: new URL("http://10.244.1.5:15001/ready") })).toEqual({ status: 200, body: "ok\n" });
+		expect(h.fetch).not.toHaveBeenCalled();
+
+		h.fetch.mockResolvedValueOnce({ status: 200, body: "web 1.27 ok\n" });
+		expect(await handler({}, { url: new URL("http://10.244.1.5:15001/?x=1") })).toEqual({ status: 200, body: "web 1.27 ok\n" });
+		expect(h.fetch).toHaveBeenCalledWith("http://localhost:8080/?x=1");
+
+		// the app container is down: nothing listens on localhost:8080
+		h.fetch.mockRejectedValueOnce(new Error("connection refused"));
+		expect((await handler({}, { url: new URL("http://10.244.1.5:15001/") })).status).toBe(503);
 	});
 
 	it("delegates other commands to BaseImage.exec", async () => {

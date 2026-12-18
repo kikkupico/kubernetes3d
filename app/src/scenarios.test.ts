@@ -56,6 +56,9 @@ function createMockSim(): Sim {
 		relabelPod: vi.fn(async () => {}),
 		scaleReplicaSet: vi.fn(async () => {}),
 		breakLiveness: vi.fn(async () => ({ exitCode: 0, stdout: "", stderr: "" })),
+		addWebSidecar: vi.fn(async () => {}),
+		routeWebToSidecar: vi.fn(async () => {}),
+		removeWebSidecar: vi.fn(async () => {}),
 		isPowered: vi.fn((n: string) => powered.get(n) !== false),
 		setNodePower: vi.fn(async (n: string, on: boolean) => {
 			powered.set(n, on);
@@ -105,6 +108,14 @@ describe("scenarios and scenarioGroups", () => {
 		const liveness = scenarios.find((s) => s.id === "liveness")!;
 		for (const step of liveness.steps) await step.run(sim);
 		expect(sim.breakLiveness).toHaveBeenCalledWith("api-1");
+
+		const sidecar = scenarios.find((s) => s.id === "sidecar")!;
+		for (const step of sidecar.steps) await step.run(sim);
+		await sidecar.restore!(sim);
+		expect(sim.addWebSidecar).toHaveBeenCalled();
+		expect(sim.routeWebToSidecar).toHaveBeenCalled();
+		expect(sim.breakLiveness).toHaveBeenCalledWith("web-1", "proxy");
+		expect(sim.removeWebSidecar).toHaveBeenCalled();
 
 		const dns = scenarios.find((s) => s.id === "dns")!;
 		for (const step of dns.steps) await step.run(sim);

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { V1Pod } from "@ngrok/webernetes";
-import { LIVENESS_FILE, Sim, WEB_VERSIONS } from "./sim";
+import { LIVENESS_FILE, Sim, WEB_VERSIONS, containerReason, containerStatus, mainContainer } from "./sim";
 
 async function waitUntil(pred: () => boolean, timeoutMs = 15_000): Promise<void> {
 	const t0 = Date.now();
@@ -236,6 +236,61 @@ describe("Sim integration with webernetes", () => {
 		await sim.deletePreset("p3");
 		await waitUntil(() => !sim!.deployments.has("web") && !sim!.services.has("web-svc"), 10_000);
 	}, 25_000);
+
+	it("runs a pod with a proxy sidecar: one IP and localhost, but each container fails and restarts on its own", async () => {
+		sim = new Sim();
+		await sim.boot("empty");
+		await sim.applyPreset("p4");
+		await sim.waitForEndpoints("web-svc");
+		await waitUntil(() => [...sim!.pods.values()].some((p) => sim!.podUiState(p) === "ready"), 10_000);
+		const pod = [...sim.pods.values()].find((p) => sim!.podUiState(p) === "ready")!;
+		const name = pod.metadata!.name!;
+
+		// the kubelet lists statuses by name, so the sidecar's comes first: never read [0] as the app's
+		expect(pod.status?.containerStatuses?.map((c) => c.name)).toEqual(["proxy", "web"]);
+		expect(mainContainer(pod)?.name).toBe("web");
+
+		// traffic goes Service → proxy :15001 → localhost:8080 → the web container
+		sim.setRps(5);
+		await waitUntil(() => sim!.lastBody.includes("web 1.27 ok"), 10_000);
+		sim.setRps(0);
+
+		// exec with no -c lands in the first container in the spec, as kubectl does
+		const env = await sim.exec(name, ["cat", LIVENESS_FILE]);
+		expect(env.exitCode).toBe(0);
+
+		// each container has its own filesystem: break only the proxy's liveness file
+		expect((await sim.breakLiveness(name, "proxy")).exitCode).toBe(0);
+		expect((await sim.exec(name, ["cat", LIVENESS_FILE])).exitCode).toBe(0);
+		await waitUntil(() => (containerStatus(sim!.pods.get(name), "proxy")?.restartCount ?? 0) > 0, 15_000);
+		const after = sim.pods.get(name)!;
+		expect(containerStatus(after, "web")?.restartCount ?? 0).toBe(0);
+		expect(sim.restartsOf(after)).toBe(containerStatus(after, "proxy")?.restartCount);
+		// the same pod: same name, same sandbox IP
+		expect(after.status?.podIP).toBe(pod.status?.podIP);
+		expect(containerReason(after)).toBeDefined();
+	}, 30_000);
+
+	it("adds the sidecar Deployment first and the Service after, so no request fails on the way", async () => {
+		sim = new Sim();
+		await sim.boot("empty");
+		await sim.applyPreset("p1");
+		await sim.waitForEndpoints("web-svc");
+		await sim.waitForRollout("web");
+		sim.setRps(5);
+		await waitUntil(() => sim!.stats.ok > 3, 10_000);
+		await sim.addWebSidecar();
+		expect(sim.deployments.get("web")?.spec?.template?.spec?.containers?.map((c) => c.name)).toEqual(["web", "proxy"]);
+		expect([...sim.pods.values()].every((p) => p.spec?.containers?.length === 2)).toBe(true);
+		await sim.routeWebToSidecar();
+		const before = sim.stats.ok;
+		await waitUntil(() => sim!.stats.ok > before + 5, 10_000);
+		expect(sim.stats.err).toBe(0);
+		await sim.removeWebSidecar();
+		await sim.waitForRollout("web", (c) => c.length === 1);
+		sim.setRps(0);
+		expect(sim.stats.err).toBe(0);
+	}, 60_000);
 
 	it("supports manual build order and manual pod binding when scheduler is absent", async () => {
 		sim = new Sim();

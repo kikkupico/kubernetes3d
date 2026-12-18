@@ -149,3 +149,38 @@ export class ApiImage extends BaseImage {
 		return await ctx.waitUntilKilled();
 	}
 }
+
+/**
+ * A sidecar proxy. It runs in the web pod next to the app and takes the
+ * Service's traffic on 15001, then passes each request to the app on
+ * localhost:8080 and its answer back. localhost reaches the app because both
+ * containers joined the pause container's network namespace.
+ *
+ * It answers /ready itself, so its readiness probe is about the proxy alone,
+ * and it writes its own /tmp/healthy: each container has its own filesystem,
+ * so removing the app's file leaves this one alone, and the reverse.
+ */
+export class ProxyImage extends BaseImage {
+	static readonly imageName = "proxy";
+	static readonly imageVersion = "1.0";
+	readonly defaultCommand = ["proxy"];
+
+	override async exec(ctx: ProcessContext, argv: readonly string[]): Promise<number> {
+		if (argv[0] !== "proxy") return await tools((c, a) => super.exec(c, a), ctx, argv);
+		ctx.fs.write(LIVENESS_FILE, "ok\n");
+		writeResolvConf(ctx);
+		ctx.listenHttp(15001, async (_reqCtx, request) => {
+			if (request.url.pathname === "/ready") {
+				return { status: 200, body: "ok\n" };
+			}
+			try {
+				const res = await ctx.fetch(`http://localhost:8080${request.url.pathname}${request.url.search}`);
+				return { status: res.status, body: res.body };
+			} catch {
+				// nothing listens on the app's port: the app container is down
+				return { status: 503, body: "upstream connect error: localhost:8080\n" };
+			}
+		});
+		return await ctx.waitUntilKilled();
+	}
+}

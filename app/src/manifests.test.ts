@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apiDeployment, apiService, presets, webDeployment, webService } from "./manifests";
+import { PROXY_PORT, apiDeployment, apiService, presets, webDeployment, webService, webSidecarDeployment, webSidecarService } from "./manifests";
 
 describe("manifests", () => {
 	it("builds webDeployment with defaults and custom parameters", () => {
@@ -36,9 +36,20 @@ describe("manifests", () => {
 		expect(apiService.spec.selector).toEqual({ app: "api" });
 	});
 
+	it("builds the web Deployment with a proxy sidecar, and a Service that targets the proxy", () => {
+		const dep = webSidecarDeployment();
+		expect(dep.spec.template.spec.containers.map((c) => c.name)).toEqual(["web", "proxy"]);
+		expect(dep.spec.template.spec.containers[1].ports[0].containerPort).toBe(PROXY_PORT);
+		expect(webSidecarService.spec.ports[0].targetPort).toBe(PROXY_PORT);
+		expect(webSidecarService.spec.ports[0].nodePort).toBe(31000);
+		// the plain web manifests are untouched
+		expect(webDeployment().spec.template.spec.containers.length).toBe(1);
+		expect(webService.spec.ports[0].targetPort).toBe(8080);
+	});
+
 	it("keeps presets resources and owns aligned", () => {
 		const ids = presets.map((p) => p.id);
-		expect(ids).toEqual(["web-deploy", "web-svc", "p1", "p2", "p3"]);
+		expect(ids).toEqual(["web-deploy", "web-svc", "p1", "p2", "p3", "p4"]);
 
 		for (const p of presets) {
 			const res = p.resources();

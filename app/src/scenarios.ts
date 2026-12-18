@@ -334,6 +334,38 @@ export const scenarios: Scenario[] = [
 		],
 	},
 	{
+		id: "sidecar",
+		title: "a sidecar fails",
+		blurb: "each web pod gets a proxy sidecar; kill the proxy's liveness and only it restarts, but the whole pod leaves the Service",
+		summary: "The kubelet restarts each container on its own, but a pod is Ready only when every container is: a failing sidecar takes its pod out of the Service.",
+		steps: [
+			{ label: "checking the stack is up", run: ensureStack, holdMs: 1200 },
+			{
+				label: "kubectl apply -f web-sidecar.yaml · deployment/web",
+				watch: "a rolling update: each new web pod has two containers, web and proxy, joined to one pause container, so they share its IP and localhost. READY reads 2/2, and each container has its own display",
+				run: (sim) => sim.addWebSidecar(),
+				holdMs: 2500,
+			},
+			{
+				label: "kubectl apply -f web-sidecar.yaml · service/web-svc → :15001",
+				watch: "web-svc now sends to the proxy on 15001, which passes each request to the web container on localhost:8080: the hop never leaves the pod. The Service changed after the pods, so nothing was sent to a pod without a proxy",
+				run: (sim) => sim.routeWebToSidecar(),
+				holdMs: 4000,
+			},
+			{
+				label: "kubectl exec <web pod> -c proxy -- rm /tmp/healthy",
+				watch: "each container has its own filesystem, so only the proxy's liveness probe fails. The kubelet restarts the proxy alone: ↻1 on its display, while web runs on with no restarts and the pause plate keeps the IP. Until the new proxy is ready the pod is 1/2 and drops out of web-svc's endpoints",
+				run: (sim) => {
+					const pod = firstReady(sim, "web");
+					if (pod) return sim.breakLiveness(pod, "proxy");
+				},
+				holdMs: 10000,
+			},
+		],
+		restore: (sim) => sim.removeWebSidecar(),
+		readout: "pods",
+	},
+	{
 		id: "nodefail",
 		title: "node failure",
 		blurb: "a node loses power: requests to its pods fail until the cluster notices, then new pods are made on other nodes",
@@ -438,8 +470,8 @@ export const scenarioGroups: ScenarioGroup[] = [
 	{
 		id: "health",
 		title: "Keeping pods healthy",
-		intro: "Probes let the kubelet notice a broken container and restart it where it is.",
-		scenarios: ["liveness"],
+		intro: "Probes let the kubelet notice a broken container and restart it where it is, one container at a time.",
+		scenarios: ["liveness", "sidecar"],
 	},
 	{
 		id: "network",

@@ -10,8 +10,13 @@ import {
 	type V1Service,
 	type CoreV1Event,
 } from "@ngrok/webernetes";
-import { ApiImage, WebImage127, WebImage128rc, WebImage129 } from "./images";
-import { presets } from "./manifests";
+import { ApiImage, ProxyImage, WebImage127, WebImage128rc, WebImage129 } from "./images";
+import { presets, webDeployment, webService, webSidecarDeployment, webSidecarService } from "./manifests";
+
+/** The web app's own container in a web pod: the one named web, else the first. */
+function webContainer<T extends { name?: string }>(containers: T[] | undefined): T | undefined {
+	return containers?.find((c) => c.name === "web") ?? containers?.[0];
+}
 
 export type PodUiState = "ready" | "creating" | "crashloop" | "terminating";
 
@@ -38,6 +43,50 @@ export interface EventLine {
 	at: number;
 	/** The object the event is about, so a console can show only its own machine's. */
 	object?: string;
+	/** For a pod's event about one of its containers: that container, from fieldPath spec.containers{name}. */
+	container?: string;
+}
+
+type V1Container = NonNullable<NonNullable<V1Pod["spec"]>["containers"]>[number];
+type V1ContainerStatus = NonNullable<NonNullable<V1Pod["status"]>["containerStatuses"]>[number];
+
+/**
+ * The pod's main container: the first in its spec, which is the one kubectl
+ * exec and logs default to. Not containerStatuses[0]: the kubelet lists those
+ * by name, so in a pod with a sidecar that can be the sidecar.
+ */
+export function mainContainer(pod: V1Pod | undefined): V1Container | undefined {
+	return pod?.spec?.containers?.[0];
+}
+
+/** A container's status, found by its name. */
+export function containerStatus(pod: V1Pod | undefined, name: string | undefined): V1ContainerStatus | undefined {
+	return pod?.status?.containerStatuses?.find((c) => c.name === name);
+}
+
+/** Every container in the pod's spec, each with its status if the kubelet has posted one. */
+export function containersOf(pod: V1Pod | undefined): Array<{ spec: V1Container; status: V1ContainerStatus | undefined }> {
+	return (pod?.spec?.containers ?? []).map((c) => ({ spec: c, status: containerStatus(pod, c.name) }));
+}
+
+/** Every image the pod's containers run, in spec order. */
+export function imagesOf(pod: V1Pod | undefined): string[] {
+	return (pod?.spec?.containers ?? []).map((c) => c.image ?? "").filter(Boolean);
+}
+
+/**
+ * The reason kubectl puts in a pod's STATUS column, from its containers: a
+ * container that is waiting or has stopped names the pod's state, whichever
+ * container it is, so a crashing sidecar shows as CrashLoopBackOff although
+ * the app beside it runs. Undefined when no container gives a reason.
+ */
+export function containerReason(pod: V1Pod | undefined): string | undefined {
+	const statuses = pod?.status?.containerStatuses ?? [];
+	for (const cs of statuses) {
+		if (cs.state?.waiting?.reason) return cs.state.waiting.reason;
+		if (cs.state?.terminated?.reason) return cs.state.terminated.reason;
+	}
+	return statuses.some((cs) => cs.state?.running) ? "Running" : undefined;
 }
 
 /**
@@ -422,7 +471,7 @@ export class Sim {
 				clusterNetworkResponseLatency: () => 4 + Math.random() * 22,
 			}),
 		});
-		for (const image of [WebImage127, WebImage128rc, WebImage129, ApiImage]) cluster.registerImage(image);
+		for (const image of [WebImage127, WebImage128rc, WebImage129, ApiImage, ProxyImage]) cluster.registerImage(image);
 		this.cluster = cluster;
 		this.emitChange();
 	}
@@ -582,15 +631,16 @@ export class Sim {
 			"pods",
 			(type: "add" | "update" | "delete", pod: V1Pod) => {
 				const node = pod.spec?.nodeName;
-				const image = pod.spec?.containers?.[0]?.image;
-				if (node && image) {
-					if (type === "delete") {
-						// The pod is gone but its image stays on the node (image cache).
-						if (!this.imageCache.has(node)) this.imageCache.set(node, new Set());
-						this.imageCache.get(node)!.add(image);
-					} else {
-						// A new pod reuses the cached copy.
-						this.imageCache.get(node)?.delete(image);
+				if (node) {
+					for (const image of imagesOf(pod)) {
+						if (type === "delete") {
+							// The pod is gone but its images stay on the node (image cache).
+							if (!this.imageCache.has(node)) this.imageCache.set(node, new Set());
+							this.imageCache.get(node)!.add(image);
+						} else {
+							// A new pod reuses the cached copy.
+							this.imageCache.get(node)?.delete(image);
+						}
 					}
 				}
 				this.noteStartupFromPod(type, pod);
@@ -612,6 +662,7 @@ export class Sim {
 				type: ev.type ?? "Normal",
 				at: Date.now(),
 				object: ev.involvedObject?.name,
+				container: /^spec\.containers\{(.+)\}$/.exec(ev.involvedObject?.fieldPath ?? "")?.[1],
 			};
 			if (!line.message) return;
 			if (ev.involvedObject?.kind === "Pod" && ev.involvedObject.namespace === NS) this.noteStartupFromEvent(line);
@@ -814,10 +865,11 @@ export class Sim {
 	 */
 	podUiState(pod: V1Pod): PodUiState {
 		if (pod.metadata?.deletionTimestamp) return "terminating";
-		const cs = pod.status?.containerStatuses?.[0];
-		const waitingReason = cs?.state?.waiting?.reason ?? "";
-		if (waitingReason.includes("CrashLoop")) return "crashloop";
-		if ((cs?.restartCount ?? 0) > 0 && !cs?.state?.running) return "crashloop";
+		// any one container backing off makes the pod a crashloop, sidecar or not
+		for (const cs of pod.status?.containerStatuses ?? []) {
+			if ((cs.state?.waiting?.reason ?? "").includes("CrashLoop")) return "crashloop";
+			if ((cs.restartCount ?? 0) > 0 && !cs.state?.running) return "crashloop";
+		}
 		const ready = pod.status?.conditions?.some(
 			(c) => c.type === "Ready" && c.status === "True",
 		);
@@ -830,23 +882,31 @@ export class Sim {
 	 * seconds with no container Started since. The status object carries no
 	 * liveness result, so the events are the honest source.
 	 */
-	livenessFailing(podName: string): boolean {
+	livenessFailing(podName: string, container?: string): boolean {
 		const recent = Date.now() - 6_000;
 		for (const e of this.events) {
 			if (e.object !== podName) continue;
+			if (container !== undefined && e.container !== undefined && e.container !== container) continue;
 			if (e.reason === "Started") return false;
 			if (e.reason === "Unhealthy" && e.message.startsWith("Liveness")) return e.at >= recent;
 		}
 		return false;
 	}
 
+	/** The RESTARTS column: kubectl adds up every container's restarts. */
 	restartsOf(pod: V1Pod | undefined): number {
-		return pod?.status?.containerStatuses?.[0]?.restartCount ?? 0;
+		return (pod?.status?.containerStatuses ?? []).reduce((n, cs) => n + (cs.restartCount ?? 0), 0);
 	}
 
-	/** Why the container last stopped, e.g. "Error (exit 1)" — what kubectl describe shows as Last State. */
-	lastTermination(pod: V1Pod | undefined): string | undefined {
-		const t = pod?.status?.containerStatuses?.[0]?.lastState?.terminated;
+	/**
+	 * Why a container last stopped, e.g. "Error (exit 1)": what kubectl describe
+	 * shows as its Last State. The main container's unless one is named.
+	 */
+	lastTermination(pod: V1Pod | undefined, container = mainContainer(pod)?.name): string | undefined {
+		// with no spec to name the main container, a lone status is the one
+		const statuses = pod?.status?.containerStatuses ?? [];
+		const cs = container !== undefined ? containerStatus(pod, container) : statuses.length === 1 ? statuses[0] : undefined;
+		const t = cs?.lastState?.terminated;
 		if (!t) return undefined;
 		return `${t.reason ?? "Terminated"} (exit ${t.exitCode ?? "?"})`;
 	}
@@ -913,7 +973,7 @@ export class Sim {
 
 	webImage(): string {
 		const dep = this.deployments.get("web");
-		return dep?.spec?.template?.spec?.containers?.[0]?.image ?? WEB_VERSIONS[0];
+		return webContainer(dep?.spec?.template?.spec?.containers)?.image ?? WEB_VERSIONS[0];
 	}
 
 	strategyOf(name: string): Strategy {
@@ -976,7 +1036,8 @@ export class Sim {
 
 	async setWebImage(image: string): Promise<void> {
 		const dep = await this.cluster.api.appsv1.readNamespacedDeployment({ name: "web", namespace: NS });
-		dep.spec!.template!.spec!.containers![0].image = image;
+		// the app's container, by name: with the sidecar there is more than one
+		webContainer(dep.spec!.template!.spec!.containers)!.image = image;
 		await this.cluster.api.appsv1.replaceNamespacedDeployment({ name: "web", namespace: NS, body: dep });
 	}
 
@@ -992,17 +1053,63 @@ export class Sim {
 	 * image's own — every image here has the base set (cat, env, printenv, rm,
 	 * sh -c, sleep, test, touch, true, false).
 	 */
-	async exec(podName: string, argv: string[]): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+	async exec(podName: string, argv: string[], container?: string): Promise<{ exitCode: number; stdout: string; stderr: string }> {
 		try {
-			return await this.cluster.exec(NS, podName, undefined, argv);
+			// like kubectl, default to the pod's first container when none is named
+			const name = container ?? mainContainer(this.pods.get(podName))?.name;
+			return await this.cluster.exec(NS, podName, name, argv);
 		} catch (err) {
 			return { exitCode: 126, stdout: "", stderr: `${err instanceof Error ? err.message : String(err)}\n` };
 		}
 	}
 
 	/** Remove the file the liveness probe reads, so the kubelet sees the container fail and restarts it. */
-	breakLiveness(podName: string): Promise<{ exitCode: number; stdout: string; stderr: string }> {
-		return this.exec(podName, ["rm", LIVENESS_FILE]);
+	breakLiveness(podName: string, container?: string): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+		return this.exec(podName, ["rm", LIVENESS_FILE], container);
+	}
+
+	/**
+	 * Give each web pod a proxy sidecar, the safe way round: the Deployment
+	 * first, so every pod has the proxy before anything sends to it, and only
+	 * then web-svc, pointed at the proxy's port. kubectl apply -f with both in
+	 * one file would switch the Service while old pods still had no proxy.
+	 */
+	async addWebSidecar(): Promise<void> {
+		this.selectPreset("p4");
+		await this.cluster.apply([webSidecarDeployment(this.webImage())]);
+		await this.waitForRollout("web", (c) => c.some((x) => x.name === "proxy"));
+	}
+
+	/** Point web-svc at the proxy sidecar: the second half of addWebSidecar. */
+	async routeWebToSidecar(): Promise<void> {
+		await this.cluster.apply([webSidecarService]);
+	}
+
+	/** Back to web.yaml, the other way round: the Service off the proxy first, then the pods without it. */
+	async removeWebSidecar(): Promise<void> {
+		this.selectPreset("p3");
+		await this.cluster.apply([webService]);
+		await this.cluster.apply([webDeployment(this.webImage())]);
+	}
+
+	/**
+	 * Resolves once every pod of an app runs the new template, as `has` tells
+	 * it from the pod's containers, is ready, and the old ones are gone; or
+	 * after the timeout. Read from the pods, not the Deployment's status:
+	 * straight after a write that status still describes the last rollout.
+	 */
+	async waitForRollout(
+		name: string,
+		has: (containers: Array<{ name: string; image?: string }>) => boolean = () => true,
+		timeoutMs = 40_000,
+	): Promise<void> {
+		const t0 = Date.now();
+		while (Date.now() - t0 < timeoutMs) {
+			const want = this.deployments.get(name)?.spec?.replicas ?? 0;
+			const pods = [...this.pods.values()].filter((p) => p.metadata?.labels?.app === name);
+			if (pods.length === want && pods.every((p) => has(p.spec?.containers ?? []) && this.podUiState(p) === "ready")) return;
+			await new Promise((r) => window.setTimeout(r, 200));
+		}
 	}
 
 	/** Resolves once the given service has a ready endpoint, or after the timeout. */

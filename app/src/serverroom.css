@@ -497,6 +497,26 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .srv.pod .srvface .pz .disp{flex:1;min-width:0;width:auto;padding:0 5px;line-height:1.35;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis;display:block;-webkit-line-clamp:unset;min-height:0;}
 .srv.pod .pz:not(.lit) .disp{color:var(--screen-dim);}
+/* every pod: one plate per container above the pause plate, each its own
+   LCD with the container's name on the label, so a sidecar restarting on its
+   own shows on its own display. One line each, side by side: the state on the
+   left, the image and restarts on the right. The labels share a width so the
+   displays line up */
+.srv.pod .srvface{gap:3px;}
+.srv.pod .pz i{min-width:5ch;text-align:right;}
+/* label | state | image: a grid the plates share, so within a pod the
+   images start on one x, right after the longest state */
+.srv.pod .srvface{display:grid;grid-template-columns:auto auto minmax(0,1fr);}
+.srv.pod .srvface > .pz{grid-column:1 / -1;display:grid;grid-template-columns:subgrid;align-items:center;}
+.srv.pod .srvface > .pz > .disp{grid-column:2 / -1;}
+.srv.pod .srvface .pz.ctr .disp{display:grid;grid-template-columns:subgrid;column-gap:1.5ch;align-items:baseline;}
+.srv.pod .pz.ctr .cst,.srv.pod .pz.ctr .cimg{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+/* the pod's name row: its lamps beside its name, level with it */
+.srv.pod .phead{display:flex;align-items:flex-start;gap:8px;min-width:0;}
+.srv.pod .phead .lamps{margin-top:2px;}
+/* the pod's own name beside the app's, on the same baseline: one row for the head */
+.srv.pod .phead .sbig{display:flex;flex-direction:row;align-items:baseline;flex:0 1 auto;gap:8px;min-width:0;}
+.srv.pod .phead .sbig .skind{min-width:0;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .srv.pod .ports3{align-self:stretch;justify-content:flex-end;padding-bottom:10px;}
 /* a starting pod's display: one segment per step, lit as each is seen */
 .disp .steps{display:inline-flex;gap:1px;vertical-align:1px;}
@@ -726,6 +746,9 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:var(--sp-1) var(--sp-4);}
 .kv .ck{color:var(--screen-dim);}
 .kv .cv{min-width:0;overflow-wrap:anywhere;}
+/* kubectl describe's Containers: section, one block per container */
+.kv .chd{margin-top:var(--sp-1);}
+.kv .ck.sub{padding-left:var(--sp-3);}
 .kv .warnt{color:#f2c27a;}
 .kv .st-up{color:var(--ok);} .kv .st-fault{color:#f0907a;} .kv .st-boot,.kv .st-halt{color:#f2c27a;}
 .evhd{margin-top:var(--sp-3);padding-top:calc(var(--sp-3) - 1px);border-top:1px solid rgba(255,255,255,.07);color:var(--screen-dim);}
@@ -773,6 +796,10 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .chip.warn{color:var(--warn);border-color:rgba(224,164,70,.4);}
 .chip.warn:hover:not(:disabled){color:#ffd08a;border-color:var(--warn);}
 .chip:disabled{opacity:.4;cursor:not-allowed;}
+/* kubectl exec -c: which container of a pod with a sidecar the terminal runs in */
+.termctr{display:flex;gap:var(--sp-1);}
+.termctr:empty{display:none;}
+.chip.on{color:var(--ink);border-color:var(--ok);background:rgba(127,190,140,.12);}
 .termout{height:calc(var(--u) * 38);overflow:auto;margin:0;padding:var(--sp-2) var(--sp-3);border-radius:4px 4px 0 0;
   background:#0f0e0c;color:#d8d3c8;font-family:var(--mono);font-size:var(--fs-data);line-height:var(--lh-ui);
   white-space:pre-wrap;box-shadow:inset 0 1px 3px rgba(0,0,0,.6);}
