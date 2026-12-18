@@ -4,7 +4,7 @@
 
 <picture>
 <source media="(prefers-color-scheme: light)" srcset="https://media.kubernetes3d.com/tour-day.gif" />
-<img src="https://media.kubernetes3d.com/tour-night.gif" alt="The whole server room, then a closer look at the control-plane rack (kube-apiserver, etcd, kube-scheduler, kube-controller-manager), then at node-1's rack with its kubelet, kube-proxy, containerd and pods." width="640" />
+<img src="https://media.kubernetes3d.com/tour-night.gif" alt="The whole server room: the control-plane rack (kube-apiserver, etcd, kube-scheduler, kube-controller-manager), the cluster network rack, and three node racks with their kubelet, kube-proxy, containerd and pods, lamps blinking as traffic flows." width="640" />
 </picture>
 
 **[Try it live](https://kubernetes3d.com)**. It runs in your browser, with nothing to
@@ -143,7 +143,9 @@ pnpm build
 Output directory: `app/dist`
 
 ### Record the README tour
-After a visible change to the app, record the tour GIFs again (needs ffmpeg):
+After a visible change to the room, record the README GIFs again (needs ffmpeg). Each is a few
+seconds of the whole room, cropped to its viewport, so changes to the panels and header around it
+don't need one:
 ```bash
 pnpm record:tour
 ```
