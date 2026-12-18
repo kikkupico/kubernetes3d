@@ -53,6 +53,9 @@ body.hall .apphead{flex:none;height:var(--head-h);margin-bottom:var(--gutter);}
 .helptabs button:hover{color:var(--ink);}
 .helptabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent);}
 #helppane-about{max-width:70ch;}
+.apphead .headlink.ghlink{width:var(--ctl-lg);height:var(--ctl-lg);padding:0;display:inline-grid;place-items:center;border-radius:50%;
+  border-color:var(--hair);color:var(--ink-mute);}
+.apphead .headlink.ghlink:hover{color:var(--ink);}
 .apphead .headlink.helpbtn{width:var(--ctl-lg);height:var(--ctl-lg);padding:0;display:inline-grid;place-items:center;border-radius:50%;
   border-color:var(--hair);font-family:var(--mono);font-weight:600;font-size:var(--fs-text);}
 .infogrid{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-6);margin-bottom:var(--sp-6);}
