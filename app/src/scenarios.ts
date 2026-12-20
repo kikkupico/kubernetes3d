@@ -1,3 +1,4 @@
+import { diskClass, notesClaim, notesPod } from "./manifests";
 import type { Sim } from "./sim";
 
 export interface ScenarioStep {
@@ -8,6 +9,10 @@ export interface ScenarioStep {
 	holdMs: number;
 	/** What to look at in the room while this step plays out, and why it happens. */
 	watch?: string;
+	/** Where the camera goes for this step, instead of to the busiest node: the storage plate, or the whole room. */
+	look?: "storage" | "room";
+	/** Show what the step's command printed: `run` resolves to it. */
+	output?: boolean;
 }
 
 export interface Scenario {
@@ -64,6 +69,36 @@ function deleteTakenAside(sim: Sim): Promise<unknown> {
 			.filter((p) => p.metadata?.labels?.app === "debug")
 			.map((p) => sim.killPod(p.metadata!.name!)),
 	);
+}
+
+const NOTES = notesPod.metadata.name;
+const NOTES_CLAIM = notesClaim.metadata.name;
+/** The node "a pod gets its disk" cordoned to move its pod, so it uncordons that one and no other. */
+let notesCordoned: string | undefined;
+/** Set when that scenario is stopped, so a step still under way does not put the pod back. */
+let notesStopped = false;
+
+async function uncordonNotes(sim: Sim): Promise<void> {
+	const node = notesCordoned;
+	notesCordoned = undefined;
+	if (node) await sim.setCordon(node, false);
+}
+
+/** Delete the pod first, then its claim: the disk goes with the claim. */
+async function deleteNotes(sim: Sim): Promise<void> {
+	await sim.killPod(NOTES);
+	await sim.waitUntil(() => !sim.pods.has(NOTES));
+	await sim.deleteClaim(NOTES_CLAIM);
+	await sim.waitUntil(() => !sim.claims.has(NOTES_CLAIM) && !sim.disks().some((pv) => pv.spec?.claimRef?.name === NOTES_CLAIM));
+}
+
+async function applyNotes(sim: Sim): Promise<void> {
+	if (notesStopped) return;
+	await sim.apply([notesPod]);
+	await sim.waitUntil(() => {
+		const pod = sim.pods.get(NOTES);
+		return notesStopped || (!!pod && sim.podUiState(pod) === "ready");
+	});
 }
 
 export const scenarios: Scenario[] = [
@@ -366,6 +401,81 @@ export const scenarios: Scenario[] = [
 		readout: "pods",
 	},
 	{
+		id: "poddisk",
+		title: "a pod gets its disk",
+		blurb: "a claim waits for a pod, gets a disk, and keeps it: the pod is deleted and comes back on another node with its data",
+		summary: "A pod only names a claim. The disk belongs to the claim, so it outlives the pod and is attached to whichever node the next one runs on.",
+		readout: "events",
+		steps: [
+			{
+				label: "kubectl apply -f notes-claim.yaml",
+				look: "storage",
+				watch: "a PersistentVolumeClaim asks for 1Gi from the StorageClass network-disk, and stays Pending. The class says WaitForFirstConsumer: no disk is made until a pod uses the claim, because only then is it known which node has to reach it. The bays in storage are empty",
+				run: async (sim) => {
+					notesStopped = false;
+					await deleteNotes(sim);
+					if (!notesStopped) await sim.apply([diskClass, notesClaim]);
+				},
+				holdMs: 9000,
+			},
+			{
+				label: "kubectl apply -f notes-pod.yaml",
+				look: "room",
+				watch: "kube-scheduler picks a node first. Then the class's driver makes the disk, and the attach-detach controller has it attached to that node: the violet cable. Only then does the kubelet mount it and start the pod. A real disk takes seconds to make and attach; here it is instant",
+				run: applyNotes,
+				holdMs: 10000,
+			},
+			{
+				label: "kubectl delete pod notes",
+				look: "storage",
+				watch: "the container and its own filesystem are gone for good. The disk is not: the kubelet unmounts it, the attach-detach controller detaches it, and it stays in its bay, because the claim still holds it",
+				run: async (sim) => {
+					const node = sim.pods.get(NOTES)?.spec?.nodeName;
+					await sim.killPod(NOTES);
+					await sim.waitUntil(() => !sim.pods.has(NOTES) && !sim.disks().some((pv) => pv.spec?.claimRef?.name === NOTES_CLAIM && sim.attachedTo(pv.metadata?.name ?? "").length > 0));
+					// the next step moves the pod: keep it off the node it was on
+					if (node && !notesStopped && !sim.isCordoned(node)) {
+						notesCordoned = node;
+						await sim.setCordon(node, true);
+					}
+				},
+				holdMs: 7000,
+			},
+			{
+				label: "kubectl apply -f notes-pod.yaml",
+				look: "room",
+				watch: "the node it ran on is cordoned, so the new pod has to go to another. It names the same claim, so it gets the same disk: nothing is copied, the disk is attached to the new node instead",
+				run: applyNotes,
+				holdMs: 8000,
+			},
+			{
+				label: "kubectl exec notes -- cat /data/starts.log",
+				look: "room",
+				watch: "each start adds a line to this file. The new pod sees the line the first one wrote, on another node: the data came with the disk",
+				output: true,
+				run: async (sim) => {
+					await uncordonNotes(sim);
+					return await sim.exec(NOTES, ["cat", "/data/starts.log"]);
+				},
+				holdMs: 9000,
+			},
+			{
+				label: "kubectl delete pod/notes pvc/notes-disk",
+				look: "storage",
+				watch: "now the claim goes too, and this class's reclaim policy is Delete, so the disk and its data go with it. With Retain, the disk would be kept",
+				run: deleteNotes,
+				holdMs: 6000,
+			},
+		],
+		restore: async (sim) => {
+			notesStopped = true;
+			await uncordonNotes(sim);
+			await deleteNotes(sim);
+			// the class goes too, unless something else here uses it
+			if (sim.claims.size === 0 && !sim.statefulSets.has("db")) await sim.deleteStorageClass(diskClass.metadata.name);
+		},
+	},
+	{
 		id: "nodefail",
 		title: "node failure",
 		blurb: "a node loses power: requests to its pods fail until the cluster notices, then new pods are made on other nodes",
@@ -484,6 +594,12 @@ export const scenarioGroups: ScenarioGroup[] = [
 		title: "Shipping changes",
 		intro: "A new version is a new ReplicaSet. The strategy decides how the old pods make way.",
 		scenarios: ["goodrollout", "badrollout", "recreate"],
+	},
+	{
+		id: "storage",
+		title: "Keeping data",
+		intro: "A container's files go when it does. A claim gets a pod a disk that stays, wherever the pod runs next.",
+		scenarios: ["poddisk"],
 	},
 	{
 		id: "failure",

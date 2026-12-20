@@ -180,6 +180,40 @@ export const diskClass = {
 	reclaimPolicy: "Delete",
 } as const satisfies ClusterApplyResource;
 
+/** A claim on its own, for the pod below: 1Gi of the class above, for one node at a time. */
+export const notesClaim = {
+	apiVersion: "v1",
+	kind: "PersistentVolumeClaim",
+	metadata: { name: "notes-disk", namespace: "default" },
+	spec: {
+		storageClassName: "network-disk",
+		accessModes: ["ReadWriteOnce"],
+		resources: { requests: { storage: "1Gi" } },
+	},
+} as const satisfies ClusterApplyResource;
+
+/** One pod that uses the claim, with no controller behind it: deleted, it stays deleted until it is applied again. */
+export const notesPod = {
+	apiVersion: "v1",
+	kind: "Pod",
+	metadata: { name: "notes", namespace: "default", labels: { app: "notes" } },
+	spec: {
+		containers: [
+			{
+				name: "notes",
+				image: "db:1.0",
+				volumeMounts: [{ name: "data", mountPath: "/data" }],
+				readinessProbe: {
+					httpGet: { path: "/healthz", port: 5432 },
+					initialDelaySeconds: 1,
+					periodSeconds: 2,
+				},
+			},
+		],
+		volumes: [{ name: "data", persistentVolumeClaim: { claimName: "notes-disk" } }],
+	},
+} satisfies ClusterApplyResource;
+
 /** Headless: no IP of its own, so each db pod gets a DNS name instead (db-0.db-svc). */
 export const dbService = {
 	apiVersion: "v1",

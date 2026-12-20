@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClusterApplyResource, V1Pod } from "@ngrok/webernetes";
+import { scenarios } from "./scenarios";
 import { LIVENESS_FILE, Sim, WEB_VERSIONS, containerReason, containerStatus, mainContainer } from "./sim";
 
 async function waitUntil(pred: () => boolean, timeoutMs = 15_000): Promise<void> {
@@ -428,4 +429,46 @@ describe("Sim integration with webernetes", () => {
 		await sim.deleteClaim("data-db-0");
 		await waitUntil(() => sim!.disks().length === 1);
 	}, 90_000);
+
+	it("plays \"a pod gets its disk\" as its text tells it, and cleans up when stopped partway", async () => {
+		sim = new Sim();
+		await sim.boot("empty");
+		const sc = scenarios.find((x) => x.id === "poddisk")!;
+		const [claim, start, remove, again, read, end] = sc.steps;
+
+		await claim.run(sim);
+		await waitUntil(() => sim!.events.some((e) => e.object === "notes-disk" && e.reason === "WaitForFirstConsumer"));
+		expect(sim.claims.get("notes-disk")?.status?.phase).toBe("Pending");
+		expect(sim.disks()).toEqual([]);
+
+		await start.run(sim);
+		const first = sim.pods.get("notes")!.spec!.nodeName!;
+		const disk = sim.disks()[0].metadata!.name!;
+		expect(sim.attachedTo(disk)).toEqual([first]);
+
+		await remove.run(sim);
+		expect(sim.pods.has("notes")).toBe(false);
+		expect(sim.disks().map((pv) => pv.metadata?.name)).toEqual([disk]);
+		expect(sim.attachedTo(disk)).toEqual([]);
+
+		await again.run(sim);
+		const second = sim.pods.get("notes")!.spec!.nodeName!;
+		expect(second).not.toBe(first);
+		expect(sim.attachedTo(disk)).toEqual([second]);
+		expect(await read.run(sim)).toMatchObject({ stdout: `start 1: notes on ${first}\nstart 2: notes on ${second}\n` });
+		await waitUntil(() => !sim!.isCordoned(first));
+
+		await end.run(sim);
+		expect(sim.disks()).toEqual([]);
+
+		// stopped while the pod is away and its node cordoned
+		await claim.run(sim);
+		await start.run(sim);
+		await remove.run(sim);
+		await sc.restore!(sim);
+		await waitUntil(() => sim!.storageClasses.size === 0 && sim!.claims.size === 0 && sim!.disks().length === 0);
+		expect([...sim.nodes.keys()].filter((n) => sim!.isCordoned(n))).toEqual([]);
+		await again.run(sim);
+		expect(sim.pods.has("notes")).toBe(false);
+	}, 60_000);
 });

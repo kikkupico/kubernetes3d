@@ -63,6 +63,16 @@ function createMockSim(): Sim {
 		setNodePower: vi.fn(async (n: string, on: boolean) => {
 			powered.set(n, on);
 		}),
+		claims: new Map<string, unknown>(),
+		statefulSets: new Map<string, unknown>(),
+		apply: vi.fn(async () => {}),
+		waitUntil: vi.fn(async () => {}),
+		deleteClaim: vi.fn(async () => {}),
+		deleteStorageClass: vi.fn(async () => {}),
+		setCordon: vi.fn(async () => {}),
+		isCordoned: vi.fn(() => false),
+		disks: vi.fn(() => []),
+		attachedTo: vi.fn(() => []),
 		burst: vi.fn(),
 		podUiState: vi.fn(() => "ready"),
 	};

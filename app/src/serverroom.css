@@ -2026,6 +2026,7 @@ body .srv.pod.just.just,body .srv.appl.acted.acted{
 .rowcab .lead.vol{stroke:var(--vol);stroke-width:2.2;opacity:.85;}
 .dep.vol i,.cablekey .k.vol{background:color-mix(in oklab, #6a4c9c calc(var(--day-t) * 100%), #b9a0e0);}
 .pt.vol.pt.on,body[data-theme="day"] .pt.vol.on{background:color-mix(in srgb, var(--vol) 35%, #14120f);box-shadow:inset 0 0 0 1.5px var(--vol);}
+.wpfront .wprow:has(> .bays){width:100%;}
 .wpfront .bays{flex:1;min-width:0;display:grid;grid-template-columns:1fr 1fr;gap:6px;}
 .bay{position:relative;min-width:0;height:54px;display:flex;align-items:center;gap:8px;padding:0 16px 0 9px;border-radius:3px;cursor:pointer;
   background:linear-gradient(color-mix(in oklab, #e6e1d8 calc(var(--day-t) * 100%), #3a3732), color-mix(in oklab, #cfc9be calc(var(--day-t) * 100%), #2a2824));
@@ -2044,3 +2045,6 @@ body .srv.pod.just.just,body .srv.appl.acted.acted{
 /* the cable leaves down to the right: from the bottom of the row it passes under the drives, not over them */
 .wpfront .wprow > .pt.vol{align-self:flex-end;margin-bottom:-3px;}
 .carthd:has(> .cartbtns) + .cwhat{margin-top:var(--sp-2);}
+/* what a scenario's command printed, over the line that explains it */
+.roomchip .sbout{margin:0;padding:var(--sp-2) var(--sp-3);margin-left:calc(var(--sp-2) + var(--sp-3));border-radius:3px;background:#14120f;color:#ffbe5c;
+  font-family:var(--mono);font-size:var(--fs-data);line-height:var(--lh-ui);white-space:pre-wrap;}

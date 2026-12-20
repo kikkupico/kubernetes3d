@@ -1,5 +1,6 @@
 import {
 	Cluster,
+	type ClusterApplyResource,
 	newLatencyProvider,
 	type NetworkResponseEvent,
 	type V1Deployment,
@@ -1218,6 +1219,26 @@ export class Sim {
 	async killPod(name: string): Promise<void> {
 		try {
 			await this.cluster.api.corev1.deleteNamespacedPod({ name, namespace: NS });
+		} catch {
+			// already gone
+		}
+	}
+
+	/** kubectl apply -f, for objects that are not one of the board's manifests. */
+	async apply(resources: ClusterApplyResource[]): Promise<void> {
+		if (this.apiserverUp) await this.cluster.apply(resources);
+	}
+
+	/** Resolves once `done` holds, or after the timeout. */
+	async waitUntil(done: () => boolean, timeoutMs = 20_000): Promise<void> {
+		const t0 = Date.now();
+		while (!done() && Date.now() - t0 < timeoutMs) await sleep(100);
+	}
+
+	/** kubectl delete storageclass. Disks already made from it stay. */
+	async deleteStorageClass(name: string): Promise<void> {
+		try {
+			await this.cluster.api.storagev1.deleteStorageClass({ name });
 		} catch {
 			// already gone
 		}

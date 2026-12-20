@@ -93,6 +93,7 @@ stopped node or a broken image never lingers.
 | bad rollout | web:1.28-rc goes CrashLoopBackOff; maxUnavailable keeps 1.27 serving; rollout undo |
 | Recreate vs RollingUpdate | the same image change under Recreate (errors), then RollingUpdate (none) |
 | liveness probe failure | `kubectl exec <api pod> -- rm /tmp/healthy`, then the kubelet restarts it |
+| a pod gets its disk | a claim waits for its first pod, gets a disk, and keeps it when the pod is deleted and comes back on another node; then the claim is deleted and the disk with it |
 | node failure | a node loses power; its pods are errors, then not endpoints, then replaced elsewhere; then it comes back |
 | load spike | req/s up, a burst of 25, back down |
 

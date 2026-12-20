@@ -47,7 +47,7 @@ import type { V1PersistentVolume, V1Pod } from "@ngrok/webernetes";
 import { buildSteps, takeApart, type BuildStep } from "./build";
 import { NODE_GRACE_MS, NODE_TOLERATION_MS, Sim, STARTUP_STEPS, WEB_VERSIONS, containerReason, containerStatus, containersOf, imagesOf, mainContainer, type ComponentId, type PulseInfo, type StartMode, type StartupStep, type DnsLookup, type PodVolume } from "./sim";
 import { PROXY_IMAGE, presets } from "./manifests";
-import { scenarioGroups, scenarios, type Scenario } from "./scenarios";
+import { scenarioGroups, scenarios, type Scenario, type ScenarioStep } from "./scenarios";
 import { btn, esc, holoSwitch, led, mdot, rocker, seg } from "./widgets";
 import { Camera, P, faceMatrix, onFace, rectOf, setOrigin, union, v3, type Face, type Pt, type Rect, type V3 } from "./iso";
 
@@ -99,6 +99,10 @@ let readout: "pods" | "rs" | "events" = "pods";
 let scenarioRunning: string | null = null;
 let scenarioStepLabel = "";
 let scenarioStepWatch = "";
+/** What the step's command printed, for a step that shows it. */
+let scenarioStepOutput = "";
+/** Where the step wants the camera, when not on the busiest node. */
+let scenarioLook: ScenarioStep["look"];
 let scenarioStepIdx = 0;
 /** A scenario that played to its end: its takeaway stays over the room until dismissed. */
 let scenarioDone: string | null = null;
@@ -1366,7 +1370,7 @@ function storageHtml(): string {
 		const name = pv.metadata?.name ?? "";
 		const at = sim.attachedTo(name);
 		const where = at.length ? at.join(", ") : pv.status?.phase === "Bound" ? "not attached" : (pv.status?.phase ?? "");
-		return `<div class="bay ${at.length ? "on" : ""} ${selComp === `disk:${name}` ? "sel" : ""}" data-comp="disk:${esc(name)}" title="PersistentVolume ${esc(name)}"><i class="bayled"></i><span class="baytx"><b>${esc(diskName(pv))}</b><span>${esc(pv.spec?.capacity?.["storage"] ?? "")} · ${esc(where)}</span></span><i class="baylatch"></i></div>`;
+		return `<div class="bay ${at.length ? "on" : ""} ${selComp === `disk:${name}` ? "sel" : ""}" data-comp="disk:${esc(name)}" title="PersistentVolume ${esc(name)}"><i class="bayled"></i><span class="baytx"><b>${esc(diskName(pv))}</b><span>${at.length ? `${esc(pv.spec?.capacity?.["storage"] ?? "")} · ` : ""}${esc(where)}</span></span><i class="baylatch"></i></div>`;
 	});
 	while (bays.length < 2 || bays.length % 2) bays.push(`<div class="bay empty"></div>`);
 	return `
@@ -1505,7 +1509,7 @@ function roomChipHtml(): string {
 	const rate = sim.successRate();
 	const ok = rate === undefined ? "" : `<span class="sbok ${rate < 0.95 ? "crit" : ""}">${Math.floor(rate * 100)}% 2xx</span>`;
 	const watch = scenarioStepWatch ? `<div class="sbwatch">${esc(scenarioStepWatch)}</div>` : "";
-	return `<div class="sbscen" title="${esc(playing.blurb)}"><div class="sbrow"><span class="rbdot"></span><b class="sbtitle">${esc(playing.title)}</b><span class="dim">step ${scenarioStepIdx + 1}/${playing.steps.length}</span><span class="sbstep">${esc(scenarioStepLabel)}</span>${ok}<button class="wblink" type="button" data-act="scenario-stop">stop</button></div>${watch}</div>`;
+	return `<div class="sbscen" title="${esc(playing.blurb)}"><div class="sbrow"><span class="rbdot"></span><b class="sbtitle">${esc(playing.title)}</b><span class="dim">step ${scenarioStepIdx + 1}/${playing.steps.length}</span><span class="sbstep">${esc(scenarioStepLabel)}</span>${ok}<button class="wblink" type="button" data-act="scenario-stop">stop</button></div>${scenarioStepOutput ? `<pre class="sbout">${esc(scenarioStepOutput)}</pre>` : ""}${watch}</div>`;
 }
 
 // ==========================================================================
@@ -3904,6 +3908,9 @@ function scenarioSleep(ms: number): Promise<void> {
 	});
 }
 
+/** The cleanup of the scenario last stopped: the next one waits for it, or it would undo what that one makes. */
+let restoring: Promise<unknown> = Promise.resolve();
+
 function stopScenario(): void {
 	scenarioToken++;
 	scenarioCancelSleep?.();
@@ -3912,13 +3919,15 @@ function stopScenario(): void {
 	scenarioRunning = null;
 	scenarioStepLabel = "";
 	scenarioStepWatch = "";
+	scenarioStepOutput = "";
+	scenarioLook = undefined;
 	if (interrupted) syncRoute();
 	stopFollow(false);
 	scheduleRender();
 	// an interruption must not leave its half-finished effects (a stopped node,
 	// a broken image) as hidden state for whatever the user does next
 	if (interrupted?.restore) {
-		void Promise.resolve()
+		restoring = Promise.resolve()
 			.then(() => interrupted.restore!(sim))
 			.catch(() => undefined);
 	}
@@ -3933,15 +3942,24 @@ async function runScenario(scenario: Scenario): Promise<void> {
 	scenarioRunning = scenario.id;
 	syncRoute(scenario);
 	if (scenario.readout) readout = scenario.readout;
+	scheduleRender();
+	await restoring;
+	if (token !== scenarioToken) return;
 	startFollow();
 	for (const [i, step] of scenario.steps.entries()) {
 		if (token !== scenarioToken) return;
 		scenarioStepIdx = i;
 		scenarioStepLabel = step.label;
 		scenarioStepWatch = step.watch ?? "";
+		scenarioStepOutput = "";
+		scenarioLook = step.look;
 		scheduleRender();
 		try {
-			await step.run(sim);
+			const result = await step.run(sim);
+			if (step.output && token === scenarioToken) {
+				scenarioStepOutput = (result as { stdout?: string } | undefined)?.stdout?.trim() ?? "";
+				scheduleRender();
+			}
 		} catch {
 			// a step reaching into state that has already moved on is fine to skip
 		}
@@ -3952,6 +3970,8 @@ async function runScenario(scenario: Scenario): Promise<void> {
 	scenarioRunning = null;
 	scenarioStepLabel = "";
 	scenarioStepWatch = "";
+	scenarioStepOutput = "";
+	scenarioLook = undefined;
 	syncRoute();
 	stopFollow(true);
 	// the takeaway stays a while, long enough to read twice
@@ -4031,6 +4051,14 @@ function followTick(): void {
 
 	// the person has the camera: keep score, but leave the view alone
 	if (camera.userAt >= followStarted || view !== "room") return;
+	if (scenarioLook) {
+		// a plate the step brings into the room is there to look at only once it has been drawn
+		if (followKey === scenarioLook || (scenarioLook !== "room" && !boxes.has(scenarioLook))) return;
+		followKey = scenarioLook;
+		followSince = now;
+		lookAt(scenarioLook);
+		return;
+	}
 	let best = "";
 	let hot = 0;
 	for (const n of nodeNames()) {
@@ -4046,6 +4074,27 @@ function followTick(): void {
 	followKey = best;
 	followSince = now;
 	frameNode(best);
+}
+
+/** The whole room; on a phone, where that is a thumbnail, the pod that has the step's disk. */
+function lookAt(key: "storage" | "room"): void {
+	if (!camera) return;
+	if (key === "storage") {
+		camera.auto = false;
+		focusRack(key, true);
+		return;
+	}
+	if (!narrow.matches) return fitRoom(true);
+	const pod = [...sim.pods.values()].find((p) => sim.claimVolumesOf(p).some((v) => v.network && v.attached))?.metadata?.name;
+	if (!pod || !document.querySelector(podSelector(pod))) {
+		// not on a node yet: look again on the next tick
+		followKey = "";
+		return;
+	}
+	// the scenario's move, not the person's: the camera stays the scenario's
+	const userAt = camera.userAt;
+	frameSel(podSelector(pod));
+	camera.userAt = userAt;
 }
 
 /** A whole node front in view: its pods are what changes, not its small print. */
