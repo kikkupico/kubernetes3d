@@ -1365,7 +1365,7 @@ function wallDisplayHtml(): string {
 			: total === 0
 				? "no nodes available to schedule pods"
 				: !up("cni")
-					? `0/${total} nodes are available: ${total} node(s) had untolerated taint {node.kubernetes.io/not-ready: }`
+					? `0/${total} nodes are available: ${total} node(s) had untolerated taint(s)`
 					: schedulable === 0
 						? `0/${total} nodes are available: ${total} node(s) were unschedulable`
 						: "kube-scheduler is binding them";
