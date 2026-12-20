@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { V1Pod } from "@ngrok/webernetes";
+import type { ClusterApplyResource, V1Pod } from "@ngrok/webernetes";
 import { LIVENESS_FILE, Sim, WEB_VERSIONS, containerReason, containerStatus, mainContainer } from "./sim";
 
 async function waitUntil(pred: () => boolean, timeoutMs = 15_000): Promise<void> {
@@ -322,4 +322,74 @@ describe("Sim integration with webernetes", () => {
 		await sim.bindPod(pending.metadata!.name!, "node-1");
 		await waitUntil(() => sim!.podsOnNode("node-1").some((p) => p.metadata?.name === pending.metadata!.name), 10_000);
 	}, 20_000);
+
+	it("keeps a node-local volume's data through a power cut, and its pod off every other node", async () => {
+		sim = new Sim();
+		await sim.boot("empty");
+		const ready = (name: string) => {
+			const pod = sim!.pods.get(name);
+			return !!pod && sim!.podUiState(pod) === "ready";
+		};
+		const usesClaim = (name: string): ClusterApplyResource =>
+			({
+				apiVersion: "v1",
+				kind: "Pod",
+				metadata: { name, namespace: "default" },
+				spec: {
+					terminationGracePeriodSeconds: 0,
+					volumes: [{ name: "data", persistentVolumeClaim: { claimName: "local" } }],
+					containers: [
+						{
+							name: "c",
+							image: "busybox:latest",
+							command: ["sleep", "3600"],
+							volumeMounts: [{ name: "data", mountPath: "/data" }],
+						},
+					],
+				},
+			});
+		await sim.cluster.apply([
+			{
+				apiVersion: "storage.k8s.io/v1",
+				kind: "StorageClass",
+				metadata: { name: "local-path" },
+				provisioner: "rancher.io/local-path",
+				volumeBindingMode: "WaitForFirstConsumer",
+			},
+			{
+				apiVersion: "v1",
+				kind: "PersistentVolumeClaim",
+				metadata: { name: "local", namespace: "default" },
+				spec: {
+					storageClassName: "local-path",
+					accessModes: ["ReadWriteOnce"],
+					resources: { requests: { storage: "1Gi" } },
+				},
+			},
+			usesClaim("first"),
+		]);
+		await waitUntil(() => ready("first"));
+		const node = sim.pods.get("first")!.spec!.nodeName!;
+		expect((await sim.exec("first", ["sh", "-c", "echo kept > /data/f"])).exitCode).toBe(0);
+
+		// the machine restarts: new kubelet, new containers, the same disk
+		await sim.setNodePower(node, false);
+		await sim.setNodePower(node, true);
+		await vi.waitFor(async () => expect((await sim!.exec("first", ["cat", "/data/f"])).stdout).toBe("kept\n"), 10_000);
+
+		// with the node lost, a pod that needs that disk waits for it
+		await sim.killPod("first");
+		await waitUntil(() => !sim!.pods.has("first"));
+		await sim.setNodePower(node, false);
+		await waitUntil(() => sim!.isLost(node));
+		expect(sim.nodes.get(node)?.spec?.taints?.map((t) => t.key)).toEqual(["node.kubernetes.io/unreachable"]);
+		await sim.cluster.apply([usesClaim("second")]);
+		await waitUntil(() => sim!.events.some((e) => e.object === "second" && e.reason === "FailedScheduling"));
+		expect(sim.pods.get("second")?.spec?.nodeName).toBeUndefined();
+
+		await sim.setNodePower(node, true);
+		await waitUntil(() => ready("second"));
+		expect(sim.pods.get("second")?.spec?.nodeName).toBe(node);
+		expect((await sim.exec("second", ["cat", "/data/f"])).stdout).toBe("kept\n");
+	}, 40_000);
 });

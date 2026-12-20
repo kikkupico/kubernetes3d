@@ -155,6 +155,9 @@ const PROCESSES: Record<ProcessId, string[]> = {
 		"namespace-controller",
 		"deployment-controller",
 		"replicaset-controller",
+		"statefulset-controller",
+		"pv-controller",
+		"attach-detach-controller",
 		"garbage-collector",
 		"endpointslice-controller",
 	],
@@ -254,8 +257,6 @@ export class Sim {
 	private changeListeners = new Set<() => void>();
 	private pulseListeners = new Set<(p: PulseInfo) => void>();
 	private trafficTimer: number | undefined;
-	/** Nodes the scheduler must not bind to (cordoned). */
-	private blockedNodes = new Set<string>();
 
 	/** The machines that can become nodes, and the one the control plane runs on. */
 	private workers: Server[] = [];
@@ -593,6 +594,20 @@ export class Sim {
 				: `container runtime network not ready: NetworkReady=false reason:NetworkPluginNotReady message:Network plugin returns error: ${NO_CNI}`,
 			lastTransitionTime: this.cluster.clock.now(),
 		});
+		this.setConditionTaint(node, on ? undefined : "node.kubernetes.io/not-ready");
+	}
+
+	/**
+	 * The taint the node lifecycle controller keeps in step with the Ready
+	 * condition: not-ready when it is False, unreachable when it is Unknown. It
+	 * is what makes the scheduler pass the node over.
+	 */
+	private setConditionTaint(node: V1Node, key: string | undefined): void {
+		const others = (node.spec?.taints ?? []).filter(
+			(t) => t.key !== "node.kubernetes.io/not-ready" && t.key !== "node.kubernetes.io/unreachable",
+		);
+		const taints = key ? [...others, { key, effect: "NoSchedule" }] : others;
+		node.spec = { ...node.spec, taints: taints.length > 0 ? taints : undefined };
 	}
 
 	/** Read, change, write back: again if someone else wrote in between. */
@@ -677,11 +692,10 @@ export class Sim {
 	}
 
 	/**
-	 * webernetes' scheduler ignores node.spec.unschedulable and the not-ready
-	 * taint, so both are enforced here: bindings to a blocked node are redirected
-	 * to the least loaded allowed node, or rejected (leaving the pod Pending) if
-	 * none exists. It also holds a scheduler that is still shutting down to having
-	 * been stopped. A Binding made by hand goes straight through, as it would.
+	 * Holds a scheduler that is still shutting down to having been stopped: its
+	 * Bindings are refused. A Binding made by hand goes straight through, as it
+	 * would. Which node a pod may go to is the scheduler's own business: it reads
+	 * cordons, taints and volume node affinity from the API.
 	 * All in-process API clients share one prototype, so patching it also covers
 	 * the scheduler's own client.
 	 */
@@ -699,31 +713,9 @@ export class Sim {
 		const origBind = proto.createNamespacedPodBinding;
 		// eslint-disable-next-line @typescript-eslint/no-this-alias
 		const sim = this;
-		proto.createNamespacedPodBinding = async function (request: {
-			body?: { target?: { name?: string } };
-			__rackManual?: boolean;
-		}) {
+		proto.createNamespacedPodBinding = async function (request: { __rackManual?: boolean }) {
 			if (request?.__rackManual) return origBind.call(this, request);
 			if (!sim.wanted.has("scheduler")) throw new Error("kube-scheduler is stopped");
-			const blocked = (n: string) => !sim.cniInstalled || sim.blockedNodes.has(n) || sim.lost.has(n);
-			const target = request?.body?.target?.name;
-			if (target && blocked(target)) {
-				const nodes: string[] = (await this.listNode()).items
-					.map((n: { metadata?: { name?: string } }) => n.metadata?.name)
-					.filter((n: string | undefined): n is string => !!n && !blocked(n));
-				if (nodes.length === 0) throw new Error("no nodes are available");
-				const pods = (await this.listPodForAllNamespaces()).items;
-				const counts = new Map<string, number>(nodes.map((n) => [n, 0]));
-				for (const p of pods) {
-					const nn = p.spec?.nodeName;
-					if (nn && counts.has(nn)) counts.set(nn, (counts.get(nn) ?? 0) + 1);
-				}
-				let best = nodes[0];
-				for (const n of nodes) {
-					if ((counts.get(n) ?? 0) < (counts.get(best) ?? 0)) best = n;
-				}
-				request = { ...request, body: { ...request.body, target: { ...request.body?.target, name: best } } };
-			}
 			return origBind.call(this, request);
 		};
 	}
@@ -1176,8 +1168,6 @@ export class Sim {
 	}
 
 	async setCordon(nodeName: string, cordoned: boolean): Promise<void> {
-		if (cordoned) this.blockedNodes.add(nodeName);
-		else this.blockedNodes.delete(nodeName);
 		await this.updateNode(nodeName, (node) => {
 			node.spec = { ...node.spec, unschedulable: cordoned };
 		});
@@ -1240,6 +1230,8 @@ export class Sim {
 			ipAddresses: old.ipAddresses,
 			dnsConfig: old.dnsConfig,
 			kubeletConfiguration: KUBELET_CONFIGURATION,
+			// the same machine: what was on its disk is still there
+			hostFs: old.hostFs,
 		});
 		this.reportNetwork(server);
 		this.workers[index] = server;
@@ -1290,13 +1282,14 @@ export class Sim {
 				if (!this.lost.has(nodeName)) {
 					await this.updateNode(nodeName, (node) => {
 						const ready = node.status?.conditions?.find((c) => c.type === "Ready");
-						if (ready && !this.alive.has(nodeName))
-							Object.assign(ready, {
-								status: "Unknown",
-								reason: "NodeStatusUnknown",
-								message: "Kubelet stopped posting node status.",
-								lastTransitionTime: this.cluster.clock.now(),
-							});
+						if (!ready || this.alive.has(nodeName)) return;
+						Object.assign(ready, {
+							status: "Unknown",
+							reason: "NodeStatusUnknown",
+							message: "Kubelet stopped posting node status.",
+							lastTransitionTime: this.cluster.clock.now(),
+						});
+						this.setConditionTaint(node, "node.kubernetes.io/unreachable");
 					});
 					if (this.alive.has(nodeName)) return;
 					this.lost.add(nodeName);

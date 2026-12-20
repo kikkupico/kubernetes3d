@@ -144,8 +144,10 @@ unit.
 - `seed`: add `?seed=N` to the URL for repeatable simulation randomness (pod names,
   scheduling ties).
 
-webernetes' scheduler ignores `node.spec.unschedulable`, so cordon and node stop are
-enforced by a small gate on `createNamespacedPodBinding` (`installSchedulerGate`).
+webernetes' scheduler passes over cordoned and tainted nodes by itself. It has no node
+lifecycle controller, so `sim.ts` sets the `not-ready` and `unreachable` taints along with
+the Ready condition. A small gate on `createNamespacedPodBinding` (`installSchedulerGate`)
+refuses Bindings from a scheduler that has been stopped but is still shutting down.
 
 ## Architecture
 

@@ -127,8 +127,13 @@ Stopping one partway undoes its effects.
 ## Development
 
 ### Run locally
+webernetes is built from [our fork](https://github.com/kikkupico/webernetes), which adds
+volumes and StatefulSets. It is a git submodule in `vendor/webernetes`; `pnpm dev`,
+`pnpm build` and `pnpm test` install and build it first.
+
 Start the dev server:
 ```bash
+git submodule update --init
 pnpm install
 pnpm dev
 # or: npm run dev
