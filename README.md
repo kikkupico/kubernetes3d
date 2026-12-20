@@ -159,11 +159,15 @@ It starts its own dev server and uploads `tour-night.gif` and `tour-day.gif` to 
 It needs Wrangler logged in to the Cloudflare account; `--no-upload` only records them.
 
 ### Deploy
-Deploy to Cloudflare Pages via Wrangler:
+Cloudflare Pages is connected to this repository: every push to `main` builds it and publishes it
+at [kubernetes3d.com](https://kubernetes3d.com).
+
+To upload a build by hand instead (needs Wrangler logged in to the Cloudflare account):
 ```bash
-pnpm deploy
+pnpm run deploy
 # or: npm run deploy
 ```
+Write `run`: plain `pnpm deploy` is a command of pnpm's own.
 
 ## Project Structure
 - `app/` — the app (Vite + TypeScript + webernetes + ambientcss)
