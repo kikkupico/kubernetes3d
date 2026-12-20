@@ -49,6 +49,10 @@ function createMockSim(): Sim {
 			sim.rps = r;
 		}),
 		setReplicas: vi.fn(async () => {}),
+		events: [],
+		deleteDeployment: vi.fn(async () => {}),
+		setOutOfService: vi.fn(async () => {}),
+		isLost: vi.fn(() => false),
 		scaleStatefulSet: vi.fn(async () => {}),
 		setWebImage: vi.fn(async () => {}),
 		setStrategy: vi.fn(async () => {}),

@@ -515,4 +515,55 @@ describe("Sim integration with webernetes", () => {
 		await end.run(sim);
 		expect([sim.pods.size, sim.claims.size, sim.disks().length, sim.storageClasses.size]).toEqual([0, 0, 0, 0]);
 	}, 60_000);
+
+	it("plays \"a node dies holding a disk\" as its text tells it, and revives the node when stopped partway", async () => {
+		sim = new Sim();
+		await sim.boot("empty");
+		const sc = scenarios.find((x) => x.id === "deaddisk")!;
+		const [apply, cut, replace, describeIt, taint, read, back, end] = sc.steps;
+		const notes = () => [...sim!.pods.values()].filter((p) => p.metadata?.labels?.["app"] === "notes");
+
+		await apply.run(sim);
+		const old = notes()[0].metadata!.name!;
+		const dead = notes()[0].spec!.nodeName!;
+		const disk = sim.disks()[0].metadata!.name!;
+
+		await cut.run(sim);
+		expect(sim.isPowered(dead)).toBe(false);
+		expect(sim.attachedTo(disk)).toEqual([dead]);
+
+		await replace.run(sim);
+		expect(notes().length).toBe(2);
+		expect(sim.pods.get(old)?.metadata?.deletionTimestamp).toBeDefined();
+		const fresh = notes().find((p) => p.metadata?.name !== old)!;
+		const home = fresh.spec!.nodeName!;
+		expect(home).not.toBe(dead);
+		expect(((await describeIt.run(sim)) as { stdout: string }).stdout).toContain(`Multi-Attach error for volume "${disk}" Volume is already used by pod(s) ${old}`);
+		// and it stays that way
+		await new Promise((r) => setTimeout(r, 3000));
+		expect(sim.attachedTo(disk)).toEqual([dead]);
+		expect(sim.podUiState(sim.pods.get(fresh.metadata!.name!)!)).not.toBe("ready");
+
+		await taint.run(sim);
+		expect(notes().map((p) => p.metadata?.name)).toEqual([fresh.metadata!.name]);
+		expect(sim.podUiState(notes()[0])).toBe("ready");
+		expect(sim.attachedTo(disk)).toEqual([home]);
+		expect(await read.run(sim)).toMatchObject({ stdout: `start 1: ${old} on ${dead}\nstart 2: ${fresh.metadata!.name} on ${home}\n` });
+
+		await back.run(sim);
+		await waitUntil(() => !sim!.isOutOfService(dead));
+		expect(sim.isPowered(dead)).toBe(true);
+		expect(sim.attachedTo(disk)).toEqual([home]);
+		await end.run(sim);
+		expect([sim.pods.size, sim.claims.size, sim.disks().length]).toEqual([0, 0, 0]);
+
+		// stopped while the node is off and tainted
+		await apply.run(sim);
+		await cut.run(sim);
+		await replace.run(sim);
+		await taint.run(sim);
+		await sc.restore!(sim);
+		await waitUntil(() => sim!.pods.size === 0 && sim!.disks().length === 0 && sim!.storageClasses.size === 0);
+		for (const n of sim.nodes.keys()) expect([sim.isPowered(n), sim.isOutOfService(n), sim.isLost(n)]).toEqual([true, false, false]);
+	}, 120_000);
 });

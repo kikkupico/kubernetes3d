@@ -207,6 +207,9 @@ const NO_CNI = "cni plugin not initialized";
 export const NODE_GRACE_MS = 5_000;
 export const NODE_TOLERATION_MS = 10_000;
 
+/** Put on a node by a person, who has made sure that it is off. */
+const OUT_OF_SERVICE = "node.kubernetes.io/out-of-service";
+
 type Server = Cluster["servers"][number];
 type SystemPod = NonNullable<Parameters<Cluster["api"]["corev1"]["createNamespacedPod"]>[0]["body"]>;
 
@@ -1242,6 +1245,15 @@ export class Sim {
 		while (!done() && Date.now() - t0 < timeoutMs) await sleep(100);
 	}
 
+	/** kubectl delete deployment. */
+	async deleteDeployment(name: string): Promise<void> {
+		try {
+			await this.cluster.api.appsv1.deleteNamespacedDeployment({ name, namespace: NS });
+		} catch {
+			// already gone
+		}
+	}
+
 	/** kubectl delete storageclass. Disks already made from it stay. */
 	async deleteStorageClass(name: string): Promise<void> {
 		try {
@@ -1288,6 +1300,20 @@ export class Sim {
 
 	isCordoned(nodeName: string): boolean {
 		return this.nodes.get(nodeName)?.spec?.unschedulable === true;
+	}
+
+	/** kubectl taint nodes <node> node.kubernetes.io/out-of-service=nodeshutdown:NoExecute, or the same with a - to take it off. */
+	async setOutOfService(nodeName: string, on: boolean): Promise<void> {
+		await this.updateNode(nodeName, (node) => {
+			const taints = (node.spec?.taints ?? []).filter((t) => t.key !== OUT_OF_SERVICE);
+			if (on) taints.push({ key: OUT_OF_SERVICE, value: "nodeshutdown", effect: "NoExecute" });
+			node.spec = { ...node.spec, taints: taints.length > 0 ? taints : undefined };
+		});
+		if (!on) await this.nudgePendingPods();
+	}
+
+	isOutOfService(nodeName: string): boolean {
+		return this.nodes.get(nodeName)?.spec?.taints?.some((t) => t.key === OUT_OF_SERVICE) === true;
 	}
 
 	/**
@@ -1370,7 +1396,8 @@ export class Sim {
 	 * stopped a dead node goes unnoticed. First the node's Ready condition goes
 	 * Unknown and its pods stop being endpoints; later its pods are evicted. They
 	 * stay Terminating until the node is back, because only its kubelet can
-	 * confirm that they have stopped.
+	 * confirm that they have stopped, or until someone taints the node
+	 * out-of-service.
 	 */
 	private async monitorNode(nodeName: string): Promise<void> {
 		const step = 250;
@@ -1406,11 +1433,16 @@ export class Sim {
 					if (this.alive.has(nodeName)) return;
 					this.lost.add(nodeName);
 				}
-				const evict = silent >= NODE_GRACE_MS + NODE_TOLERATION_MS;
+				const outOfService = this.isOutOfService(nodeName);
+				const evict = outOfService || silent >= NODE_GRACE_MS + NODE_TOLERATION_MS;
 				for (const pod of this.podsOnNode(nodeName)) {
 					if (this.alive.has(nodeName)) return;
 					await this.markPodNotReady(pod.metadata!.name!);
 					if (evict && !pod.metadata?.deletionTimestamp) await this.killPod(pod.metadata!.name!);
+					// the pod garbage collector: someone vouches that the node is off, so nothing needs to confirm the pod has stopped
+					if (outOfService) {
+						await this.cluster.api.corev1.deleteNamespacedPod({ name: pod.metadata!.name!, namespace: NS, gracePeriodSeconds: 0, body: { gracePeriodSeconds: 0 } });
+					}
 				}
 			} catch {
 				// the API went away in the middle; the next pass tries again

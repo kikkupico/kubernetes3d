@@ -95,6 +95,7 @@ stopped node or a broken image never lingers.
 | liveness probe failure | `kubectl exec <api pod> -- rm /tmp/healthy`, then the kubelet restarts it |
 | a pod gets its disk | a claim waits for its first pod, gets a disk, and keeps it when the pod is deleted and comes back on another node; then the claim is deleted and the disk with it |
 | a StatefulSet keeps names and disks | db-0 and db-1 start in order, each with its own disk; deleted or scaled away, each comes back with its name, its DNS name and its disk |
+| a node dies holding a disk | the replacement pod can't start while its disk is attached to the dead node; tainting the node `out-of-service` lets the disk move |
 | node failure | a node loses power; its pods are errors, then not endpoints, then replaced elsewhere; then it comes back |
 | load spike | req/s up, a burst of 25, back down |
 

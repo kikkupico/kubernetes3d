@@ -214,6 +214,19 @@ export const notesPod = {
 	},
 } satisfies ClusterApplyResource;
 
+/** The same pod with a Deployment behind it, so it is replaced when its node dies. Recreate, since two pods can't share the disk. */
+export const notesDeployment = {
+	apiVersion: "apps/v1",
+	kind: "Deployment",
+	metadata: { name: "notes", namespace: "default" },
+	spec: {
+		replicas: 1,
+		strategy: { type: "Recreate" },
+		selector: { matchLabels: { app: "notes" } },
+		template: { metadata: { labels: { app: "notes" } }, spec: notesPod.spec },
+	},
+} satisfies ClusterApplyResource;
+
 /** Headless: no IP of its own, so each db pod gets a DNS name instead (db-0.db-svc). */
 export const dbService = {
 	apiVersion: "v1",

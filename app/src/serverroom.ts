@@ -104,7 +104,7 @@ let scenarioStepOutput = "";
 /** Where the step wants the camera, when not on the busiest node. */
 let scenarioLook: ScenarioStep["look"];
 /** The pod a phone shows for this step. */
-let scenarioPod: string | undefined;
+let scenarioPod: ScenarioStep["pod"];
 let scenarioStepIdx = 0;
 /** A scenario that played to its end: its takeaway stays over the room until dismissed. */
 let scenarioDone: string | null = null;
@@ -1294,7 +1294,7 @@ function nodeRackHtml(nodeName: string): string {
 		stack: rulesRowHtml(nodeName, powered) + bridge + nodeComponentsHtml(nodeName, powered, cordoned) + units,
 		foot: [
 			`${count} pod${count === 1 ? "" : "s"} · ${esc(nodeIpOf(nodeName))}`,
-			!powered ? (sim.isLost(nodeName) ? "no power" : "no power · not noticed yet") : cordoned ? "SchedulingDisabled" : ready ? "schedulable" : "taint: not-ready",
+			sim.isOutOfService(nodeName) ? "taint: out-of-service" : !powered ? (sim.isLost(nodeName) ? "no power" : "no power · not noticed yet") : cordoned ? "SchedulingDisabled" : ready ? "schedulable" : "taint: not-ready",
 		],
 		roofLabel: nodeName,
 		jumpKey: nodeName,
@@ -2011,6 +2011,7 @@ function compInspectorHtml(id: string): string {
 			const taints = [
 				...(cordoned ? ["node.kubernetes.io/unschedulable:NoSchedule"] : []),
 				...(derived ? [`${derived}:NoSchedule`, `${derived}:NoExecute`] : []),
+				...(sim.isOutOfService(arg) ? ["node.kubernetes.io/out-of-service=nodeshutdown:NoExecute"] : []),
 			];
 			const conds = (node?.status?.conditions ?? []).map((c) => `${esc(c.type)}=${esc(c.status)}${c.reason ? ` ${dim(esc(c.reason))}` : ""}`);
 			title = `node/${arg}`;
@@ -4092,7 +4093,7 @@ function lookAt(key: "storage" | "room"): void {
 		return;
 	}
 	if (!narrow.matches) return fitRoom(true);
-	const pod = scenarioPod ?? [...sim.pods.values()].find((p) => sim.claimVolumesOf(p).some((v) => v.network && v.attached))?.metadata?.name;
+	const pod = scenarioPod ? (typeof scenarioPod === "string" ? scenarioPod : scenarioPod(sim)) : [...sim.pods.values()].find((p) => sim.claimVolumesOf(p).some((v) => v.network && v.attached))?.metadata?.name;
 	if (!pod || !document.querySelector(podSelector(pod))) {
 		// not on a node yet: look again on the next tick
 		followKey = "";

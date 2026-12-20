@@ -38,7 +38,7 @@ It's for understanding Kubernetes, not for learning to drive it.
 - **Send a burst of requests**, or stop CoreDNS, the scheduler or kube-proxy to see what each
   was doing.
 
-There are a dozen scenarios in all, in the menu at the top. Each makes one thing happen and
+There are about two dozen scenarios in all, in the menu at the top. Each makes one thing happen and
 says what to watch.
 
 ## How it works

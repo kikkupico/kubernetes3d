@@ -1,4 +1,4 @@
-import { dbService, dbStatefulSet, diskClass, notesClaim, notesPod } from "./manifests";
+import { dbService, dbStatefulSet, diskClass, notesClaim, notesDeployment, notesPod } from "./manifests";
 import type { Sim } from "./sim";
 
 export interface ScenarioStep {
@@ -12,7 +12,7 @@ export interface ScenarioStep {
 	/** Where the camera goes for this step, instead of to the busiest node: the storage plate, or the whole room. */
 	look?: "storage" | "room";
 	/** With `look: "room"`, the pod a phone shows, where the whole room is a thumbnail. Otherwise the first with a disk. */
-	pod?: string;
+	pod?: string | ((sim: Sim) => string | undefined);
 	/** Show what the step's command printed: `run` resolves to it. */
 	output?: boolean;
 }
@@ -123,6 +123,45 @@ async function deleteDb(sim: Sim): Promise<void> {
 	await sim.waitUntil(() => dbPods(sim).length === 0);
 	await Promise.all(dbClaims(sim).map((name) => sim.deleteClaim(name)));
 	await sim.waitUntil(() => dbClaims(sim).length === 0 && !sim.disks().some((pv) => pv.spec?.claimRef?.name?.startsWith("data-db-")));
+}
+
+/** The node "a node dies holding a disk" cut the power of. */
+let deadNode: string | undefined;
+/** Set when that scenario is stopped, so a step still under way changes nothing more. */
+let deadStopped = false;
+
+const notesPods = (sim: Sim) => [...sim.pods.values()].filter((p) => p.metadata?.labels?.["app"] === "notes");
+/** The Deployment's pod that is not on its way out. */
+const liveNotes = (sim: Sim) => notesPods(sim).find((p) => !p.metadata?.deletionTimestamp);
+const liveNotesName = (sim: Sim) => liveNotes(sim)?.metadata?.name;
+/** Its replacement, once it has been given another node than the dead one. */
+const movedNotesName = (sim: Sim) => {
+	const pod = liveNotes(sim);
+	return pod?.spec?.nodeName && pod.spec.nodeName !== deadNode ? pod.metadata?.name : undefined;
+};
+const multiAttach = (sim: Sim) => sim.events.find((e) => e.reason === "FailedAttachVolume" && e.object === movedNotesName(sim));
+
+function notesReady(sim: Sim): Promise<void> {
+	return sim.waitUntil(() => {
+		const pod = liveNotes(sim);
+		return deadStopped || (!!pod && sim.podUiState(pod) === "ready");
+	});
+}
+
+/** Power first, then the taint: it says the node is off. */
+async function reviveNode(sim: Sim): Promise<void> {
+	const node = deadNode;
+	if (!node) return;
+	await sim.setNodePower(node, true);
+	await sim.waitUntil(() => !sim.isLost(node));
+	await sim.setOutOfService(node, false);
+	deadNode = undefined;
+}
+
+async function deleteNotesDeployment(sim: Sim): Promise<void> {
+	await sim.deleteDeployment(notesDeployment.metadata.name);
+	await sim.waitUntil(() => notesPods(sim).every((p) => p.metadata?.name === NOTES));
+	await deleteNotes(sim);
 }
 
 export const scenarios: Scenario[] = [
@@ -583,6 +622,103 @@ export const scenarios: Scenario[] = [
 		},
 	},
 	{
+		id: "deaddisk",
+		title: "a node dies holding a disk",
+		blurb: "the replacement pod is made, but can't start: its disk is still attached to the dead node, until someone says that the node is really off",
+		summary: "A silent node may be dead, or only cut off and still writing. Kubernetes can't tell which, so it keeps the disk where it is until the node is back or someone vouches that it is off.",
+		readout: "pods",
+		steps: [
+			{
+				label: "kubectl apply -f notes.yaml",
+				look: "room",
+				pod: liveNotesName,
+				watch: "a Deployment with one pod, and a claim for its disk. The disk is attached to the node the pod runs on: the violet cable",
+				run: async (sim) => {
+					deadStopped = false;
+					await deleteNotesDeployment(sim);
+					if (!deadStopped) await sim.apply([diskClass, notesClaim, notesDeployment]);
+					await notesReady(sim);
+				},
+				holdMs: 6000,
+			},
+			{
+				label: "that node loses power",
+				look: "storage",
+				watch: "the disk is not inside the machine, so it and its data are fine. But it is still attached to the dead node: attaching and detaching is up to the cluster, and the cluster hasn't noticed yet",
+				run: async (sim) => {
+					const node = liveNotes(sim)?.spec?.nodeName;
+					if (!node || deadStopped) return;
+					deadNode = node;
+					await sim.setNodePower(node, false);
+				},
+				holdMs: 6000,
+			},
+			{
+				label: "NotReady · evicted · a replacement is made",
+				look: "room",
+				pod: movedNotesName,
+				watch: "the node is marked NotReady, and later its pods are evicted. The ReplicaSet makes a new notes pod and kube-scheduler gives it another node, but it doesn't start: its volume stays at \"not attached\"",
+				run: (sim) => sim.waitUntil(() => deadStopped || !!multiAttach(sim), 30_000),
+				holdMs: 7000,
+			},
+			{
+				label: "kubectl describe pod · its last event",
+				look: "storage",
+				watch: "the old pod stays Terminating: only its own kubelet can confirm that it stopped. The node may be dead, or only cut off and still writing, and two nodes writing to one disk would ruin it. So the disk stays where it is",
+				output: true,
+				run: async (sim) => {
+					const e = multiAttach(sim);
+					return { stdout: e ? `${e.reason}: ${e.message}` : "" };
+				},
+				holdMs: 12000,
+			},
+			{
+				label: "kubectl taint nodes · out-of-service",
+				look: "room",
+				pod: movedNotesName,
+				watch: "you can see what the cluster can't: the machine is off. The taint node.kubernetes.io/out-of-service says so. kube-controller-manager then deletes the node's pods without waiting for its kubelet, and detaches the disk without waiting for an unmount. It is attached to the new node, and the pod starts",
+				run: async (sim) => {
+					if (!deadNode || deadStopped) return;
+					await sim.setOutOfService(deadNode, true);
+					await notesReady(sim);
+				},
+				holdMs: 10000,
+			},
+			{
+				label: "kubectl exec deploy/notes -- cat /data/starts.log",
+				look: "room",
+				pod: movedNotesName,
+				watch: "the line the first pod wrote before its node died is still there",
+				output: true,
+				run: async (sim) => {
+					const pod = liveNotesName(sim);
+					return pod ? await sim.exec(pod, ["cat", "/data/starts.log"]) : undefined;
+				},
+				holdMs: 7000,
+			},
+			{
+				label: "power back · the taint is taken off",
+				look: "room",
+				watch: "nothing removes that taint for you: until you do, no new pod is put on the node. The notes pod and its disk stay where they are now",
+				run: reviveNode,
+				holdMs: 6000,
+			},
+			{
+				label: "kubectl delete deploy/notes pvc/notes-disk",
+				look: "storage",
+				watch: "the pod goes, then the claim, and the disk with it",
+				run: deleteNotesDeployment,
+				holdMs: 4000,
+			},
+		],
+		restore: async (sim) => {
+			deadStopped = true;
+			await reviveNode(sim);
+			await deleteNotesDeployment(sim);
+			if (sim.claims.size === 0 && !sim.statefulSets.has("db")) await sim.deleteStorageClass(diskClass.metadata.name);
+		},
+	},
+	{
 		id: "nodefail",
 		title: "node failure",
 		blurb: "a node loses power: requests to its pods fail until the cluster notices, then new pods are made on other nodes",
@@ -706,7 +842,7 @@ export const scenarioGroups: ScenarioGroup[] = [
 		id: "storage",
 		title: "Keeping data",
 		intro: "A container's files go when it does. A claim gets a pod a disk that stays, wherever the pod runs next.",
-		scenarios: ["poddisk", "statefulset"],
+		scenarios: ["poddisk", "statefulset", "deaddisk"],
 	},
 	{
 		id: "failure",
