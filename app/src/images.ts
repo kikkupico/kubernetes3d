@@ -184,3 +184,36 @@ export class ProxyImage extends BaseImage {
 		return await ctx.waitUntilKilled();
 	}
 }
+
+/** Where the db keeps its data: the mount path of its volume. */
+const DB_DIR = "/data";
+/** A line for every time the db has started on this disk, so the file shows what the disk has been through. */
+export const DB_LOG = `${DB_DIR}/starts.log`;
+
+/**
+ * A small database, for what it leaves behind: each start adds a line to a
+ * file on its volume. The container's own filesystem is new every time, the
+ * volume is not, so the lines of earlier pods are still there.
+ */
+export class DbImage extends BaseImage {
+	static readonly imageName = "db";
+	static readonly imageVersion = "1.0";
+	readonly defaultCommand = ["server"];
+
+	override async exec(ctx: ProcessContext, argv: readonly string[]): Promise<number> {
+		if (argv[0] !== "server") return await tools((c, a) => super.exec(c, a), ctx, argv);
+		ctx.fs.write(LIVENESS_FILE, "ok\n");
+		writeResolvConf(ctx);
+		const before = (ctx.fs.exists(DB_LOG) && ctx.fs.read(DB_LOG)) || "";
+		const starts = before.split("\n").filter(Boolean).length + 1;
+		const pod = ctx.pod.config.pod;
+		ctx.fs.write(DB_LOG, `${before}start ${starts}: ${pod?.metadata?.name ?? "db"} on ${pod?.spec?.nodeName ?? "?"}\n`);
+		ctx.listenHttp(5432, async (_reqCtx, request) => {
+			if (request.url.pathname === "/healthz") {
+				return { status: 200, body: "ok\n" };
+			}
+			return { status: 200, body: `{"db":"1.0","starts":${starts}}\n` };
+		});
+		return await ctx.waitUntilKilled();
+	}
+}

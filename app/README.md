@@ -61,7 +61,7 @@ state until the API is back.
   - the **build guide**, when building by hand: what the last step changed, the next one
     and why, and the whole list;
   - **scenarios**, while every part of the cluster is running;
-  - **manifests**: `kubectl apply -f` / `delete -f` for web.yaml, api.yaml, stack.yaml, and
+  - **manifests**: `kubectl apply -f` / `delete -f` for web.yaml, api.yaml, stack.yaml, db.yaml, and
     outside the demo also web-deployment.yaml and web-service.yaml on their own;
   - **deployment/web|api**: replicas, the web image (`web:1.27` healthy, `web:1.28-rc`
     exits on start, `web:1.29` healthy), strategy RollingUpdate or Recreate, the
@@ -111,6 +111,15 @@ registry, and etcd ↔ kube-apiserver. Requests (white from the client, amber po
 are drawn along the cables they really take; a request crosses the pod network only
 when the pod that answers is on another node, and the kube-proxy lamp on the node whose
 rules chose the endpoint flashes.
+
+**Disks.** `db.yaml` is a StatefulSet of two pods, each with a claim for a network disk. A
+StorageClass brings up the **storage** plate, outside the cluster beside the registry and the
+client: a drive per PersistentVolume, lit while attached. The violet cable from it to a node's
+kubelet is a VolumeAttachment; the disk never moves, the cable does. The pod has a plate for
+the volume, between its containers and its sandbox: Pending, not attached, attached, mounted.
+`delete -f` leaves the claims and their disks, as Kubernetes does; click a drive to delete its
+claim. The db adds a line to `/data/starts.log` each time it starts, so
+`cat /data/starts.log` shows every pod that has used that disk.
 
 **The pod inspector.** Click any pod. It shows Status, Node, Controlled By, Image, IP in
 the node's podCIDR, readiness and liveness probes, Restart Count and Last State, the

@@ -43,9 +43,9 @@ import "@ambientcss/components/styles.css";
 import "./style.css";
 import "./serverroom.css";
 
-import type { V1Pod } from "@ngrok/webernetes";
+import type { V1PersistentVolume, V1Pod } from "@ngrok/webernetes";
 import { buildSteps, takeApart, type BuildStep } from "./build";
-import { NODE_GRACE_MS, NODE_TOLERATION_MS, Sim, STARTUP_STEPS, WEB_VERSIONS, containerReason, containerStatus, containersOf, imagesOf, mainContainer, type ComponentId, type PulseInfo, type StartMode, type StartupStep, type DnsLookup } from "./sim";
+import { NODE_GRACE_MS, NODE_TOLERATION_MS, Sim, STARTUP_STEPS, WEB_VERSIONS, containerReason, containerStatus, containersOf, imagesOf, mainContainer, type ComponentId, type PulseInfo, type StartMode, type StartupStep, type DnsLookup, type PodVolume } from "./sim";
 import { PROXY_IMAGE, presets } from "./manifests";
 import { scenarioGroups, scenarios, type Scenario } from "./scenarios";
 import { btn, esc, holoSwitch, led, mdot, rocker, seg } from "./widgets";
@@ -61,11 +61,12 @@ const MANIFEST: Record<string, { file: string; what: string }> = {
 	p1: { file: "web.yaml", what: "Deployment web ×3 · Service web-svc NodePort" },
 	p2: { file: "api.yaml", what: "Deployment api ×2 · Service api-svc ClusterIP" },
 	p3: { file: "stack.yaml", what: "both: web ×3 · api ×2" },
+	p5: { file: "db.yaml", what: "StatefulSet db ×2, each with its own disk · StorageClass network-disk" },
 	p4: { file: "web-sidecar.yaml", what: "web ×3, each with a proxy sidecar · web-svc → :15001" },
 };
 
-/** Every image the registry holds: the web releases, the api, and the sidecar proxy. */
-const REGISTRY_IMAGES = [...WEB_VERSIONS, "go-api:2.4", PROXY_IMAGE];
+/** Every image the registry holds: the web releases, the api, the sidecar proxy and the db. */
+const REGISTRY_IMAGES = [...WEB_VERSIONS, "go-api:2.4", PROXY_IMAGE, "db:1.0"];
 
 type Tone = "up" | "boot" | "fault" | "halt";
 
@@ -333,9 +334,13 @@ const deletedByHand = new Set<string>();
 let rulesView = new Map<string, string[]>();
 let rulesSeen = false;
 
+/** A headless Service has no IP to rewrite, so kube-proxy writes no rules for it. DNS answers with its pods' IPs. */
+const headless = (svc: string): boolean => sim.services.get(svc)?.spec?.clusterIP === "None";
+const routedServices = (): string[] => [...sim.services.keys()].filter((n) => !headless(n)).sort();
+
 function readyEndpoints(): Map<string, string[]> {
 	const m = new Map<string, string[]>();
-	for (const name of [...sim.services.keys()].sort()) m.set(name, sim.endpointsOf(name).filter((e) => e.ready).map((e) => e.ip).sort());
+	for (const name of routedServices()) m.set(name, sim.endpointsOf(name).filter((e) => e.ready).map((e) => e.ip).sort());
 	return m;
 }
 
@@ -379,6 +384,27 @@ function noteRules(now: number): void {
 	}
 }
 
+/** VolumeAttachment name → what it holds, at the last look; null before the first. */
+let attachSeen: Map<string, string> | null = null;
+
+/** The attach-detach controller, part of kube-controller-manager, moves disks between nodes. */
+function noteAttachments(now: number): void {
+	const next = new Map<string, string>();
+	for (const [name, va] of sim.attachments) {
+		const pv = va.spec.source.persistentVolumeName ?? "";
+		if (va.status?.attached) next.set(name, `${sim.volumes.get(pv)?.spec?.claimRef?.name ?? pv}|${va.spec.nodeName}`);
+	}
+	if (attachSeen && marksOn) {
+		const say = (verb: string, prep: string, what: string) => {
+			const [disk, node] = what.split("|");
+			act("controllers", `${verb} ${disk} ${prep} ${node}`, now);
+		};
+		for (const [name, what] of attachSeen) if (!next.has(name)) say("detached", "from", what);
+		for (const [name, what] of next) if (!attachSeen.has(name)) say("attached", "to", what);
+	}
+	attachSeen = next;
+}
+
 /** What each component did last, kept for the inspector after its ring has gone. */
 const lastActs = new Map<string, { text: string; at: number }>();
 
@@ -417,7 +443,7 @@ function noteChanges(): void {
 		// the first look is the starting state, not a change
 		if (!markSeen || !marksOn) continue;
 		const was = markSeen.get(name);
-		const owned = p.metadata?.ownerReferences?.some((o) => o.kind === "ReplicaSet");
+		const owned = p.metadata?.ownerReferences?.some((o) => ["ReplicaSet", "StatefulSet"].includes(o.kind));
 		if (!was) {
 			podMarks.set(name, now + MARK_MS);
 			if (owned) act("controllers", `created ${name}`, now);
@@ -439,6 +465,7 @@ function noteChanges(): void {
 	}
 	markSeen = seen;
 	noteRules(now);
+	noteAttachments(now);
 	for (const n of deletedByHand) if (!seen.has(n)) deletedByHand.delete(n);
 	for (const [k, until] of podMarks) if (until <= now) podMarks.delete(k);
 	for (const [k, a] of acts) if (a.until <= now) acts.delete(k);
@@ -884,11 +911,11 @@ function serviceHtml(svcName: string, kind: "web" | "api"): string {
 				<text class="eplab" x="${x}" y="46" text-anchor="middle">${esc(ep.podName ? (short(ep.podName).split("·")[1] ?? "") : "")}</text>`;
 		})
 		.join("");
-	const portLine = `${esc(String(vip))}:${p?.port ?? "—"} → :${p?.targetPort ?? "—"}${p?.nodePort ? `<br>nodePort ${p.nodePort}` : ""}`;
+	const portLine = headless(svcName) ? `no ClusterIP<br>a DNS name per pod` : `${esc(String(vip))}:${p?.port ?? "—"} → :${p?.targetPort ?? "—"}${p?.nodePort ? `<br>nodePort ${p.nodePort}` : ""}`;
 	return tallUnitHtml(
 		`vip ${kind}`,
 		96,
-		`${esc(svcName)} <span class="dim">Service · ${esc(type)}</span>`,
+		`${esc(svcName)} <span class="dim">Service · ${headless(svcName) ? "headless" : esc(type)}</span>`,
 		"",
 		`<div class="vrow">
 			<svg class="vsvg" viewBox="0 0 ${W} ${H}" style="width:${W}px" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
@@ -909,7 +936,7 @@ function clusterNetworkHtml(): string {
 	const cidr = sim.cluster?.serviceCIDR ?? "10.96.0.0/12";
 	const range = sim.cluster?.nodePortRange;
 	const records = [...sim.services.values()]
-		.map((s) => `${esc(s.metadata?.name ?? "")} <span class="dim">${esc(String(s.spec?.clusterIP ?? "—"))}</span>`)
+		.map((s) => `${esc(s.metadata?.name ?? "")} <span class="dim">${headless(s.metadata?.name ?? "") ? "pod IPs" : esc(String(s.spec?.clusterIP ?? "—"))}</span>`)
 		.join("<br>");
 	const dns = absent("dns")
 		? emptySlotHtml("CoreDNS", "install CoreDNS", "install|dns", sim.blockedBy("dns"))
@@ -925,7 +952,7 @@ function clusterNetworkHtml(): string {
 						? "starting"
 						: "stopped<br>no name resolves",
 			});
-	const svcs = serviceHtml("web-svc", "web") + serviceHtml("api-svc", "api");
+	const svcs = serviceHtml("web-svc", "web") + serviceHtml("api-svc", "api") + serviceHtml("db-svc", "api");
 	return rackShell({
 		cls: "netrack",
 		attrs: `data-jump-key="net"`,
@@ -938,7 +965,7 @@ function clusterNetworkHtml(): string {
 			podNetworkHtml() +
 			(svcs || blankHtml("", `<span class="blanknote">no Services</span>`)) +
 			dns +
-			Array.from({ length: 7 - ["web-svc", "api-svc"].filter((n) => sim.services.has(n)).length }, () => blankHtml()).join(""),
+			Array.from({ length: 7 - ["web-svc", "api-svc", "db-svc"].filter((n) => sim.services.has(n)).length }, () => blankHtml()).join(""),
 		foot: [`${sim.services.size} Services`, `${[...sim.services.keys()].reduce((n, s) => n + sim.endpointsOf(s).filter((e) => e.ready).length, 0)} ready endpoints`],
 		roofLabel: "cluster network",
 		jumpKey: "net",
@@ -973,7 +1000,8 @@ function startupWord(podName: string, step: StartupStep): string {
 		case "scheduled":
 			return "Pending";
 		case "sandbox":
-			return "sandbox";
+			// no sandbox until every volume is on the node and mounted
+			return sim.claimVolumesOf(sim.pods.get(podName)).some((v) => !v.attached) ? "volume" : "sandbox";
 		case "image":
 			return sim.startups.get(podName)?.pullingAt !== undefined ? "pulling" : "image";
 		case "created":
@@ -1016,8 +1044,24 @@ function startupHtml(pod: V1Pod): string {
 				{ step: "image", at: s.pullingAt, reason: "Pulling", what: `containerd pulls ${image} from the registry` },
 				{ step: "image", at: s.at.image, reason: "Pulled", what: "the image is on the node" },
 			];
+	const disks = sim.claimVolumesOf(pod).filter((v) => v.network);
+	const diskRows: Row[] = disks.length
+		? [
+				{
+					step: "sandbox",
+					// a disk the last pod left on this node is still attached: no event, no wait
+					at: s.attachedAt ?? s.at.sandbox,
+					reason: "Attached",
+					what:
+						s.attachedAt === undefined && s.at.sandbox !== undefined
+							? `${disks.map((v) => v.claimName).join(", ")} was still attached to ${node ?? "the node"}; the kubelet mounted it`
+							: `the attach-detach controller has ${disks.map((v) => v.claimName).join(", ")} attached to ${node ?? "the node"}; the kubelet mounts it before it makes the sandbox`,
+				},
+			]
+		: [];
 	const rows: Row[] = [
 		{ step: "scheduled", at: s.at.scheduled, reason: "Scheduled", what: node ? `kube-scheduler bound it to ${node}` : "waiting for kube-scheduler to pick a node" },
+		...diskRows,
 		{ step: "sandbox", at: s.at.sandbox, reason: "sandbox", what: `the kubelet had containerd start the pause container; CNI gave its network namespace ${ip ?? "an IP"}` },
 		...imageRows,
 		{ step: "created", at: s.at.created, reason: "Created", what: `container ${c0?.name ?? ""}${then}, set to join the pause container's namespaces` },
@@ -1080,6 +1124,7 @@ function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: bo
 			<div class="phead"><div class="lamps"><i class="pwr amb-led"></i><i class="st amb-led"></i></div>${nm.html}</div>
 			<div class="srvface">
 				${containersOf(pod).map((c, k) => containerLcdHtml(pod, c, lamp, k === 0 ? step : undefined)).join("")}
+				${sim.claimVolumesOf(pod).map((v) => volumeLcdHtml(v, lamp, sandbox)).join("")}
 				<div class="pz ${sandbox && lamp !== "off" ? "lit" : ""}" title="${ip ? `pause container: it holds the pod's network namespace and its IP, ${esc(ip)}. ${multi ? "Every container joins it, so they share one localhost, and a restart keeps the IP" : "The app container joins it, so a restart keeps the IP"}` : sandbox ? "the sandbox is up; the kubelet has not posted its IP to the API yet" : "no sandbox yet: the pause container, and with it the IP, comes before the app container"}"><i>pause</i><span class="disp">${ip ? esc(ip) : sandbox ? '<span class="dim">&lt;none&gt;</span>' : '<span class="dim">no sandbox</span>'}</span></div>
 			</div>
 			</div>
@@ -1129,10 +1174,29 @@ function containerLcdHtml(pod: V1Pod, c: PodContainer, lamp: Tone | "off", step:
 	return `<div class="pz ctr ${lit ? "lit" : ""}" title="${esc(tip)}"><i>${esc(c.spec.name)}</i><span class="disp"><span class="cst">${line1}</span><span class="cimg">${esc(c.spec.image ?? "")}${restarts > 0 ? ` <span class="${tone === "fault" ? "rst crit" : "rst"}">↻${restarts}</span>` : ""}</span></span></div>`;
 }
 
+/** Where a pod's volume has got to, from the claim, the attachment and the sandbox (the kubelet mounts before it makes one). */
+function volumeState(v: PodVolume, mounted: boolean): { text: string; tone: Tone } {
+	if (!v.claim) return { text: "no claim", tone: "fault" };
+	if (v.claim.status?.phase === "Lost") return { text: "Lost", tone: "fault" };
+	if (!v.pv) return { text: "Pending", tone: "boot" };
+	if (!v.attached) return { text: "not attached", tone: "boot" };
+	return mounted ? { text: "mounted", tone: "up" } : { text: "attached", tone: "boot" };
+}
+
+/** A volume's plate on the pod: its name on the label, then how far it has got and the claim behind it. */
+function volumeLcdHtml(v: PodVolume, lamp: Tone | "off", mounted: boolean): string {
+	const { text, tone } = volumeState(v, mounted);
+	const size = v.pv?.spec?.capacity?.["storage"];
+	const tip = `volume ${v.name}, mounted at ${v.mountPath ?? "—"} · PersistentVolumeClaim ${v.claimName} · ${
+		v.pv ? `${v.network ? "a network disk" : "on the node's own disk"}, PersistentVolume ${v.pv.metadata?.name ?? ""}` : "not bound to a PersistentVolume yet"
+	}. It outlives this pod`;
+	return `<div class="pz ctr vol ${lamp !== "off" ? "lit" : ""}" title="${esc(tip)}"><i>${esc(v.name)}</i><span class="disp"><span class="cst"><span class="pst ${lamp === "off" ? "" : tone}">${text}</span></span><span class="cimg"><b class="dsk ${lamp === "off" ? "" : tone}"></b>${esc(v.claimName)}${size ? ` ${esc(size)}` : ""}</span></span></div>`;
+}
+
 function nodeComponentsHtml(nodeName: string, powered: boolean, cordoned: boolean): string {
 	const pods = sim.podsOnNode(nodeName);
 	const crash = pods.filter((p) => sim.podUiState(p) === "crashloop").length;
-	const svcs = [...sim.services.keys()];
+	const svcs = routedServices();
 	const targets = svcs.reduce((n, s) => n + sim.endpointsOf(s).filter((e) => e.ready).length, 0);
 	const kubelet = unitHtml({
 		cls: `kl ${powered ? actedCls(`kubelet:${nodeName}`) : ""}`,
@@ -1148,7 +1212,7 @@ function nodeComponentsHtml(nodeName: string, powered: boolean, cordoned: boolea
 			: powered
 			? `${pods.length} pods<br>${runningProbes(nodeName)} probes${crash > 0 ? `<br>${crash} in back-off` : ""}${cordoned ? "<br>SchedulingDisabled" : ""}`
 			: "no power",
-		ports: `<i class="mgport" id="kl-mg-${esc(nodeName)}" title="watches kube-apiserver"></i>`,
+		ports: `<i class="mgport" id="kl-mg-${esc(nodeName)}" title="watches kube-apiserver"></i>${hasStorage() ? `<i class="pt vol ${attachedDisks(nodeName).length ? "on" : ""}" id="vol-${esc(nodeName)}" title="network disks attached to this node; the kubelet mounts them into pods"></i>` : ""}`,
 	});
 	const proxy = absent("proxy")
 		? emptySlotHtml("kube-proxy", "add to all nodes", "install|proxy", sim.blockedBy("proxy"))
@@ -1284,6 +1348,36 @@ function spareRackHtml(): string {
 // outside the cluster: the client, and the container registry
 // ==========================================================================
 
+/** Whether this cluster has storage to draw: a class to make disks from, or disks. */
+const hasStorage = (): boolean => sim.storageClasses.size > 0 || sim.disks().length > 0;
+/** The network disks attached to a node. */
+const attachedDisks = (nodeName: string) => sim.disks().filter((pv) => sim.attachedTo(pv.metadata?.name ?? "").includes(nodeName));
+const diskName = (pv: V1PersistentVolume): string => pv.spec?.claimRef?.name ?? pv.metadata?.name ?? "";
+
+/**
+ * The storage the StorageClass's driver talks to: a disk per network
+ * PersistentVolume. The disks stay here; what moves between nodes is the
+ * attachment, which is the cable.
+ */
+function storageHtml(): string {
+	if (!hasStorage()) return "";
+	const disks = sim.disks();
+	const bays = disks.map((pv) => {
+		const name = pv.metadata?.name ?? "";
+		const at = sim.attachedTo(name);
+		const where = at.length ? at.join(", ") : pv.status?.phase === "Bound" ? "not attached" : (pv.status?.phase ?? "");
+		return `<div class="bay ${at.length ? "on" : ""} ${selComp === `disk:${name}` ? "sel" : ""}" data-comp="disk:${esc(name)}" title="PersistentVolume ${esc(name)}"><i class="bayled"></i><span class="baytx"><b>${esc(diskName(pv))}</b><span>${esc(pv.spec?.capacity?.["storage"] ?? "")} · ${esc(where)}</span></span><i class="baylatch"></i></div>`;
+	});
+	while (bays.length < 2 || bays.length % 2) bays.push(`<div class="bay empty"></div>`);
+	return `
+		<div class="wallplate" data-box="storage">
+			<div class="dmfront wpfront ${selComp === "storage" ? "sel" : ""}" data-comp="storage">
+				<div class="rkhead"><span class="rknm">storage</span><span class="dmlab">outside the cluster</span></div>
+				<div class="dmbody"><span class="wprow"><i class="pt vol ${disks.some((pv) => sim.attachedTo(pv.metadata?.name ?? "").length) ? "on" : ""}" id="stor-p"></i><span class="bays">${bays.join("")}</span></span></div>
+			</div>
+		</div>`;
+}
+
 function outsideHtml(): string {
 	const target = sim.ingressNode();
 	const np = nodePort();
@@ -1316,6 +1410,7 @@ function outsideHtml(): string {
 				</div>
 			</div>
 		</div>
+		${storageHtml()}
 	</div>`;
 }
 
@@ -1470,7 +1565,7 @@ function dismissScenarioDone(): void {
 interface Wire {
 	id: string;
 	/** Swatch colour: the kind of cable it is. */
-	cls: "net" | "svc" | "ew" | "mg" | "stor" | "fab" | "ext" | "etcd" | "prog";
+	cls: "net" | "svc" | "ew" | "mg" | "stor" | "fab" | "ext" | "etcd" | "prog" | "vol";
 	text: string;
 	keys: string[];
 	/** Only lit when pointed at: too many cables to light by default. */
@@ -1513,9 +1608,11 @@ function podWires(podName: string): Wire[] {
 		}
 	}
 	const wires: Wire[] = [{ id: "net", cls: "net", text: `veth → cni0 on ${esc(node)}`, keys: [`net:${podName}`, `fab:${node}`] }];
-	if (svc) wires.push({ id: "svc", cls: "svc", text: `${esc(svc)} → this endpoint, by the node's iptables rules`, keys: [`svc:${node}`, ...(podName.startsWith("web") ? ["ext"] : [])] });
+	if (svc && !headless(svc)) wires.push({ id: "svc", cls: "svc", text: `${esc(svc)} → this endpoint, by the node's iptables rules`, keys: [`svc:${node}`, ...(podName.startsWith("web") ? ["ext"] : [])] });
 	if (peer === "api") wires.push({ id: "ew", cls: "ew", text: "calls api-svc over the pod network", keys: [...ew], quiet: true });
 	if (peer === "web") wires.push({ id: "ew", cls: "ew", text: "called by web pods through api-svc", keys: [...ew], quiet: true });
+	const disks = sim.claimVolumesOf(pod).filter((v) => v.network && v.attached);
+	if (disks.length) wires.push({ id: "vol", cls: "vol", text: `${esc(disks.map((v) => v.claimName).join(", "))}: a network disk attached to ${esc(node)}, mounted by the kubelet`, keys: disks.map((v) => `vol:${v.pv?.metadata?.name ?? ""}:${node}`) });
 	wires.push({ id: "mg", cls: "mg", text: `kubelet on ${esc(node)} reports its status`, keys: [`watch:kl:${node}`] });
 	wires.push({ id: "stor", cls: "stor", text: `image ${esc(image)} from the container registry`, keys: [`pull:${node}`] });
 	return wires;
@@ -1535,7 +1632,17 @@ function compWires(id: string): Wire[] {
 	const powered = nodes.filter((n) => sim.isPowered(n));
 	const ingress = sim.ingressNode();
 	const podsOn = (n: string) => sim.podsOnNode(n).map((p) => `net:${p.metadata?.name ?? ""}`);
+	const volsOn = (n: string): Wire[] => {
+		const disks = attachedDisks(n);
+		return disks.length
+			? [{ id: "vol", cls: "vol", text: `network disks attached to it: ${esc(disks.map(diskName).join(", "))}`, keys: disks.map((pv) => `vol:${pv.metadata?.name ?? ""}:${n}`) }]
+			: [];
+	};
 	switch (kind) {
+		case "storage":
+			return nodes.flatMap((n) => volsOn(n).map((w) => ({ ...w, id: `vol-${n}`, text: w.text.replace("it:", `${esc(n)}:`) })));
+		case "disk":
+			return sim.attachedTo(arg).map((n) => ({ id: `vol-${n}`, cls: "vol", text: `attached to ${esc(n)}, by a VolumeAttachment`, keys: [`vol:${arg}:${n}`] }));
 		case "apiserver":
 			return [
 				{ id: "etcd", cls: "etcd", text: "reads and writes every object in etcd", keys: ["etcd"] },
@@ -1568,17 +1675,17 @@ function compWires(id: string): Wire[] {
 			const svc = sim.services.get(arg);
 			const eps = sim.endpointsOf(arg).filter((e) => e.ready);
 			const np = svc?.spec?.ports?.[0]?.nodePort;
-			const w: Wire[] = [
+			const w: Wire[] = headless(arg) ? [] : [
 				{ id: "prog", cls: "prog", text: "kube-proxy on every node writes it into the node's iptables rules", keys: powered.map((n) => `prog:${n}`) },
 				{ id: "rules", cls: "svc", text: "the rules DNAT its traffic into cni0", keys: powered.map((n) => `svc:${n}`) },
 			];
 			if (np) w.push({ id: "ext", cls: "ext", text: `the client calls nodePort ${np} on a node`, keys: ["ext"] });
 			w.push({ id: "eps", cls: "net", text: `${eps.length} ready endpoint${eps.length === 1 ? "" : "s"}: each a pod's veth`, keys: eps.map((e) => `net:${e.podName}`) });
-			w.push({ id: "kp", cls: "mg", text: "kube-proxy learns its endpoints by watching kube-apiserver", keys: nodes.map((n) => `watch:kp:${n}`), quiet: true });
+			if (!headless(arg)) w.push({ id: "kp", cls: "mg", text: "kube-proxy learns its endpoints by watching kube-apiserver", keys: nodes.map((n) => `watch:kp:${n}`), quiet: true });
 			return w;
 		}
 		case "kubelet":
-			return [{ id: "w", cls: "mg", text: "watches pods bound to this node, reports their status to kube-apiserver", keys: [`watch:kl:${arg}`] }];
+			return [{ id: "w", cls: "mg", text: "watches pods bound to this node, reports their status to kube-apiserver", keys: [`watch:kl:${arg}`] }, ...volsOn(arg)];
 		case "proxy": {
 			const w: Wire[] = [
 				{ id: "w", cls: "mg", text: "watches Services and EndpointSlices", keys: [`watch:kp:${arg}`] },
@@ -1607,6 +1714,7 @@ function compWires(id: string): Wire[] {
 				{ id: "fab", cls: "fab", text: "on the pod network through cni0", keys: [`fab:${arg}`] },
 				{ id: "w", cls: "mg", text: "its kubelet and kube-proxy watch kube-apiserver", keys: [`watch:kl:${arg}`, `watch:kp:${arg}`] },
 				{ id: "pull", cls: "stor", text: "its containerd pulls from the container registry", keys: [`pull:${arg}`] },
+				...volsOn(arg),
 				{ id: "pods", cls: "net", text: "its pods' veths", keys: podsOn(arg), quiet: true },
 			];
 			if (ingress === arg) w.push({ id: "ext", cls: "ext", text: "the client's requests arrive at the NodePort on its eth0", keys: ["ext"] });
@@ -1642,6 +1750,7 @@ function compInspectorHtml(id: string): string {
 	let rows: string[] = [];
 	let notes: string[] = [];
 	let events = "";
+	let buttons = "";
 	switch (kind) {
 		case "apiserver": {
 			const kubelets = nodes.filter((n) => sim.isPowered(n)).length;
@@ -1717,12 +1826,17 @@ function compInspectorHtml(id: string): string {
 		case "controllers": {
 			title = "kube-controller-manager";
 			sub = "kube-system · control plane";
-			what = "Runs the control loops. Each one compares what is declared with what exists and acts on the difference: Deployments make ReplicaSets, ReplicaSets make or delete pods, the EndpointSlice controller lists a Service's ready pods, the node lifecycle controller evicts pods from dead nodes.";
+			what = "Runs the control loops. Each one compares what is declared with what exists and acts on the difference: Deployments make ReplicaSets, ReplicaSets make or delete pods, the EndpointSlice controller lists a Service's ready pods, the attach-detach controller moves network disks to the nodes whose pods need them, the node lifecycle controller evicts pods from dead nodes.";
 			rows = [row("State", state("controllers"))];
 			for (const name of [...sim.deployments.keys()].sort()) {
 				const r = sim.rolloutOf(name);
 				const image = (sim.deployments.get(name)?.spec?.template?.spec?.containers ?? []).map((c) => c.image).join(", ");
 				rows.push(row(`Deployment/${esc(name)}`, r ? `${r.ready}/${r.desired} ready ${dim(`· ${esc(image)}${r.done ? "" : " · rolling out"}`)}` : "—"));
+			}
+			for (const [name, set] of sim.statefulSets) rows.push(row(`StatefulSet/${esc(name)}`, `${set.status?.readyReplicas ?? 0}/${set.spec?.replicas ?? 1} ready`));
+			for (const va of sim.attachments.values()) {
+				const pv = sim.volumes.get(va.spec.source.persistentVolumeName ?? "");
+				rows.push(row("VolumeAttachment", `${esc(pv ? diskName(pv) : "")} ${dim(`${va.status?.attached ? "attached" : "attaching"} to ${esc(va.spec.nodeName)}`)}`));
 			}
 			for (const svc of [...sim.services.keys()].sort()) {
 				const eps = sim.endpointsOf(svc);
@@ -1741,7 +1855,7 @@ function compInspectorHtml(id: string): string {
 				row("State", state("dns")),
 				row("Domain", "cluster.local"),
 				...[...sim.services.values()].map((sv) =>
-					row(`${esc(sv.metadata?.name ?? "")}`, `${esc(`${sv.metadata?.name}.default.svc.cluster.local`)} ${dim(`→ ${esc(String(sv.spec?.clusterIP ?? "—"))}`)}`),
+					row(`${esc(sv.metadata?.name ?? "")}`, `${esc(`${sv.metadata?.name}.default.svc.cluster.local`)} ${dim(`→ ${headless(sv.metadata?.name ?? "") ? "the IPs of its ready pods" : esc(String(sv.spec?.clusterIP ?? "—"))}`)}`),
 				),
 			];
 			{
@@ -1791,7 +1905,9 @@ function compInspectorHtml(id: string): string {
 			const selector = Object.entries(svc?.spec?.selector ?? {}).map(([k, v]) => `${k}=${v}`).join(",");
 			title = `service/${arg}`;
 			sub = "namespace default";
-			what = svc?.spec?.type === "NodePort"
+			what = headless(arg)
+				? "A headless Service: no IP of its own, so kube-proxy writes no rules for it. CoreDNS answers its name with the IPs of its ready pods, and gives each StatefulSet pod a name of its own, such as db-0.db-svc."
+				: svc?.spec?.type === "NodePort"
 				? "A stable IP and name in front of a changing set of pods, picked by label. A NodePort Service also opens the same port on every node, so something outside the cluster can call it."
 				: "A stable IP and name in front of a changing set of pods, picked by label. kube-proxy on every node turns it into rules; the EndpointSlice lists which pods are ready.";
 			rows = [
@@ -1825,8 +1941,8 @@ function compInspectorHtml(id: string): string {
 			sub = `iptables mode on ${arg}`;
 			what = "Watches Services and EndpointSlices and writes iptables rules into its node's kernel, so a packet to a Service IP or a NodePort is rewritten (DNAT) to a ready pod's IP. It does not carry the traffic: the kernel applies the rules, and kube-proxy only works when a Service or its endpoints change.";
 			rows = [row("State", sim.isPowered(arg) ? state("proxy") : `<b class="st-fault">no power</b>`)];
-			for (const sv of sim.services.values()) {
-				const name = sv.metadata?.name ?? "";
+			for (const name of routedServices()) {
+				const sv = sim.services.get(name)!;
 				const p = sv.spec?.ports?.[0];
 				const ready = sim.endpointsOf(name).filter((e) => e.ready).map((e) => `${e.ip}:${p?.targetPort ?? ""}`);
 				const to = ready.length ? esc(ready.join(", ")) : `<span class="warnt">no ready endpoint: REJECT</span>`;
@@ -1936,6 +2052,52 @@ function compInspectorHtml(id: string): string {
 			];
 			break;
 		}
+		case "storage": {
+			title = "storage";
+			sub = "outside the cluster";
+			what = "Where network disks live: a cloud's disk service or a storage array. Kubernetes doesn't run it. A StorageClass names the driver that talks to it: a claim gets a disk made here, and the disk is attached to whichever node runs the pod. The disk itself never moves.";
+			rows = [
+				...[...sim.storageClasses.values()].map((sc) => row(`StorageClass/${esc(sc.metadata?.name ?? "")}`, `${esc(sc.provisioner)} ${dim(`· ${esc(sc.volumeBindingMode ?? "Immediate")} · reclaim ${esc(sc.reclaimPolicy ?? "Delete")}`)}`)),
+				...sim.disks().map((pv) => {
+					const at = sim.attachedTo(pv.metadata?.name ?? "");
+					return row(esc(diskName(pv)), `${esc(pv.spec?.capacity?.["storage"] ?? "")} ${dim(at.length ? `· attached to ${esc(at.join(", "))}` : "· not attached")}`);
+				}),
+			];
+			const waiting = [...sim.claims.values()].filter((c) => c.status?.phase === "Pending").map((c) => c.metadata?.name ?? "");
+			if (waiting.length) rows.push(row("Pending claims", `<span class="warnt">${esc(waiting.join(", "))}</span>`));
+			break;
+		}
+		case "disk": {
+			const pv = sim.volumes.get(arg);
+			const claimName = pv?.spec?.claimRef?.name ?? "";
+			const claim = sim.claims.get(claimName);
+			const at = sim.attachedTo(arg);
+			const users = sim.podsUsingClaim(claimName).map((p) => p.metadata?.name ?? "");
+			title = pv ? diskName(pv) : arg;
+			sub = "PersistentVolume · a network disk";
+			if (!pv) {
+				what = "This disk is gone: its claim was deleted, and its reclaim policy is Delete.";
+				break;
+			}
+			what = "The claim is what a pod asks for; the PersistentVolume is the disk it got. Neither belongs to the pod, so a replacement pod with the same claim gets the same disk and everything on it.";
+			rows = [
+				row("Volume", `${esc(arg)} ${dim(`· ${esc(pv.status?.phase ?? "")}`)}`),
+				row("Claim", claim ? `${esc(claimName)} ${dim(`· ${claim.metadata?.deletionTimestamp ? "Terminating: a pod still uses it" : esc(claim.status?.phase ?? "")}`)}` : `<span class="warnt">${esc(claimName)} deleted</span>`),
+				row("Capacity", esc(pv.spec?.capacity?.["storage"] ?? "—")),
+				row("Access Modes", `${esc((pv.spec?.accessModes ?? []).join(", "))}${pv.spec?.accessModes?.includes("ReadWriteOnce") ? ` ${dim("· one node at a time")}` : ""}`),
+				row("StorageClass", esc(pv.spec?.storageClassName ?? "—")),
+				row("Reclaim Policy", `${esc(pv.spec?.persistentVolumeReclaimPolicy ?? "—")} ${dim("· what happens to it when the claim is deleted")}`),
+				row("Attached to", at.length ? esc(at.join(", ")) : dim("no node")),
+				row("Used by", users.length ? esc(users.join(", ")) : dim("no pod · the disk and its data stay")),
+			];
+			events = sim.events
+				.filter((e) => e.object === claimName)
+				.slice(0, 5)
+				.map((e) => `<li class="${e.type === "Warning" ? "warnev" : ""}"><span class="evr">${esc(e.reason)}</span>${esc(e.message)}</li>`)
+				.join("");
+			if (claim && !claim.metadata?.deletionTimestamp) buttons = btn("kubectl delete pvc", { act: `delete-pvc|${claimName}`, tiny: true, disabled: !sim.apiOk });
+			break;
+		}
 		case "client": {
 			const target = sim.ingressNode();
 			const np = nodePort();
@@ -1956,6 +2118,7 @@ function compInspectorHtml(id: string): string {
 	<div class="carthd">
 		<span class="carttag">${esc(title)}</span>
 		<span class="cartsub">${esc(sub)}</span>
+		${buttons ? `<span class="cartbtns">${buttons}</span>` : ""}
 	</div>
 	<p class="cwhat">${what}</p>
 	<div class="cart">
@@ -2004,7 +2167,7 @@ function podInspectorHtml(): string {
 		return `
 		<div class="carthd"><span class="carttag">pod/${esc(podName)}</span></div>
 		<div class="cscreen"><span class="err">Error from server (NotFound): pods "${esc(podName)}" not found</span>
-		<div class="dim" style="margin-top:6px;">it was deleted · its ReplicaSet has made a replacement if it still wants one</div></div>`;
+		<div class="dim" style="margin-top:6px;">it was deleted · its controller has made a replacement if it still wants one</div></div>`;
 	}
 	const nodeName = pod.spec?.nodeName;
 	const ip = pod.status?.podIP;
@@ -2032,6 +2195,10 @@ function podInspectorHtml(): string {
 		const last = sim.lastTermination(pod, c.spec.name);
 		return `${c.status?.restartCount ?? 0}${last ? ` <span class="dim">· Last State: ${esc(last)}</span>` : ""}`;
 	};
+	const volRows = sim.claimVolumesOf(pod).map((v) => {
+		const st = volumeState(v, !!ip || sim.startups.get(podName)?.at.sandbox !== undefined);
+		return row(`Volume ${esc(v.name)}`, `<b class="st-${st.tone}">${st.text}</b> <span class="dim">· claim ${esc(v.claimName)}${v.mountPath ? ` at ${esc(v.mountPath)}` : ""}</span>`);
+	});
 	const ipRow = row("IP", ip ? `${esc(ip)} <span class="dim">in podCIDR ${esc(nodeName ? podCidrOf(nodeName) : "—")} · held by the pause container${multi ? ", shared by every container" : ""}</span>` : "<span class=\"dim\">not assigned · no sandbox yet</span>");
 	// one container: its rows are the pod's. More: the pod's own rows, then each container's, as kubectl describe lists them
 	const rows = multi
@@ -2040,6 +2207,7 @@ function podInspectorHtml(): string {
 				row("Node", nodeName ? `${esc(nodeName)} <span class="dim">/ ${esc(nodeIpOf(nodeName))}</span>` : `<span class="warnt">&lt;none&gt;</span> <span class="dim">· not bound yet</span>`),
 				row("Controlled By", ownerChainHtml(pod)),
 				ipRow,
+				...volRows,
 				row("Ready", ready ? `True <span class="dim">· every container is ready</span>` : `<span class="warnt">False</span> <span class="dim">· a container is not ready, so the pod is not an endpoint</span>`),
 				row("Endpoint of", svc ? `Service/${esc(svc)}` : `<span class="dim">no Service</span>`),
 				...containers.flatMap((c, k) => {
@@ -2061,6 +2229,7 @@ function podInspectorHtml(): string {
 					row("Controlled By", ownerChainHtml(pod)),
 					row("Image", esc(c?.spec.image ?? "—")),
 					ipRow,
+					...volRows,
 					row("Ready", ready ? `True <span class="dim">· readiness ${esc(c ? rpDescOf(c) : "none")}</span>` : `<span class="warnt">False</span> <span class="dim">· readiness ${esc(c ? rpDescOf(c) : "none")} · not an endpoint</span>`),
 					row("Liveness", c ? livenessOf(c) : `<span class="warnt">container not running</span>`),
 					row("Restart Count", c ? restartsOf(c) : "0"),
@@ -2074,7 +2243,7 @@ function podInspectorHtml(): string {
 		.join("");
 	const deps = wiresHtml(podWires(podName), [
 		!nodeName ? "no node yet · no network" : "",
-		!svc ? "no Service sends traffic here" : "",
+		!svc ? "no Service sends traffic here" : headless(svc) ? `${esc(svc)} is headless: DNS gives out this pod's IP, with no rules in between` : "",
 	]);
 	const chain = ownerTreeHtml(pod);
 	return `
@@ -2516,7 +2685,7 @@ function boardHtml(): string {
 // manager of the rack it is going to.
 // ==========================================================================
 
-type LeadKind = "net" | "fab" | "watch" | "pull" | "ext" | "svc" | "etcd" | "prog";
+type LeadKind = "net" | "fab" | "watch" | "pull" | "ext" | "svc" | "etcd" | "prog" | "vol";
 
 interface Lead {
 	key: string;
@@ -2526,7 +2695,7 @@ interface Lead {
 	tray?: boolean;
 }
 
-const TIER: Record<LeadKind, number> = { fab: 0, watch: 1, pull: 2, ext: 3, net: 0, svc: 0, etcd: 0, prog: 2 };
+const TIER: Record<LeadKind, number> = { fab: 0, watch: 1, pull: 2, ext: 3, net: 0, svc: 0, etcd: 0, prog: 2, vol: 3.5 };
 
 function leads(): Lead[] {
 	const out: Lead[] = [];
@@ -2546,6 +2715,11 @@ function leads(): Lead[] {
 			const name = slots[i];
 			if (!name) continue;
 			out.push({ key: `net:${name}`, from: `nic-${nodeName}-${i}`, to: `tor-${nodeName}-${i}`, kind: "net" });
+		}
+		// a VolumeAttachment, whether or not the node still has power: nobody detaches a disk by unplugging the node
+		for (const pv of attachedDisks(nodeName)) {
+			const name = pv.metadata?.name ?? "";
+			out.push({ key: `vol:${name}:${nodeName}`, from: "stor-p", to: `vol-${nodeName}`, kind: "vol", tray: true });
 		}
 		out.push({ key: `pull:${nodeName}`, from: "reg-p", to: `crt-${nodeName}`, kind: "pull", tray: true });
 		if (powered) {
@@ -3366,6 +3540,7 @@ function jumpTargets(): Array<{ key: string; label: string }> {
 		...(sim.nextNode() ? [{ key: "spare", label: `+ ${sim.nextNode()}` }] : []),
 		{ key: "status", label: "status" },
 		{ key: "out", label: "client · registry" },
+		...(hasStorage() ? [{ key: "storage", label: "storage" }] : []),
 	];
 }
 
@@ -3478,7 +3653,7 @@ function updateJumpActive(): void {
 		const r = picked.getBoundingClientRect();
 		const { w, h } = camera.area();
 		const inSight = vr && r.right > vr.left && r.left < vr.left + w && r.bottom > vr.top && r.top < vr.top + h;
-		const key = picked.closest<HTMLElement>("[data-jump-key]")?.dataset.jumpKey ?? picked.closest<HTMLElement>("[data-node]")?.dataset.node ?? (picked.closest(".wallplate") ? "out" : "");
+		const key = picked.closest<HTMLElement>("[data-jump-key]")?.dataset.jumpKey ?? picked.closest<HTMLElement>("[data-node]")?.dataset.node ?? (picked.closest('[data-box="storage"]') ? "storage" : picked.closest(".wallplate") ? "out" : "");
 		if (inSight && key) {
 			best = key;
 			bestD = -1;
@@ -3943,6 +4118,7 @@ function handleAction(act: string): void {
 			break;
 		case "power": attempt(sim.setNodePower(a, !sim.isPowered(a))); break;
 		case "delete-pod": deletedByHand.add(a); attempt(sim.killPod(a)); break;
+		case "delete-pvc": attempt(sim.deleteClaim(a)); break;
 		case "bind": if (a && b) attempt(sim.bindPod(b, a)); break;
 		case "burst": sim.burst(); break;
 		case "replicas": {

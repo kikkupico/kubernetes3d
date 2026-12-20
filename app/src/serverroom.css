@@ -1473,7 +1473,8 @@ body[data-theme="day"] .dep.ext i{background:#3a3732;}
 .wpfront .exrow{font-size:18px;gap:10px;}
 .wpfront .disp{font-size:18px;padding:2px 8px;}
 .wpfront .exrow .exsz.disp{font-size:15px;}
-.wpfront .pt{zoom:1.5;}
+/* sized, not zoomed: a zoomed element's offsets are in its own scale, and its cable would miss it */
+.wpfront .pt{width:11px;height:8px;}
 
 /* day/night: one crossfade of the whole room (see setTheme) */
 ::view-transition-old(root),::view-transition-new(root){animation-duration:.9s;animation-timing-function:cubic-bezier(.65,0,.35,1);}
@@ -2014,3 +2015,32 @@ body .srv.pod.just.just,body .srv.appl.acted.acted{
     inset 0 0 0 999px rgba(232,105,42,calc(var(--day-t) * .16)),
     0 0 12px rgba(232,105,42,calc(.55 - var(--day-t) * .55));}
 .srv.appl.acted .disp{color:color-mix(in oklab, #b8430e calc(var(--day-t) * 100%), var(--accent));}
+
+/* ==========================================================================
+   disks. A network disk is a drive in a bay of the storage plate: a caddy with
+   a lamp and a latch, lit while some node has it attached. The cable to that
+   node is the attachment. A pod that uses it has a plate for it, with the same
+   drive drawn small.
+   ========================================================================== */
+.iso-stage{--vol:color-mix(in oklab, #6a4c9c calc(var(--day-t) * 100%), #b9a0e0);}
+.rowcab .lead.vol{stroke:var(--vol);stroke-width:2.2;opacity:.85;}
+.dep.vol i,.cablekey .k.vol{background:color-mix(in oklab, #6a4c9c calc(var(--day-t) * 100%), #b9a0e0);}
+.pt.vol.pt.on,body[data-theme="day"] .pt.vol.on{background:color-mix(in srgb, var(--vol) 35%, #14120f);box-shadow:inset 0 0 0 1.5px var(--vol);}
+.wpfront .bays{flex:1;min-width:0;display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+.bay{position:relative;min-width:0;height:54px;display:flex;align-items:center;gap:8px;padding:0 16px 0 9px;border-radius:3px;cursor:pointer;
+  background:linear-gradient(color-mix(in oklab, #e6e1d8 calc(var(--day-t) * 100%), #3a3732), color-mix(in oklab, #cfc9be calc(var(--day-t) * 100%), #2a2824));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14), inset 0 0 0 1px rgba(0,0,0,.35), 0 2px 4px rgba(0,0,0,.25);}
+.bay.empty{cursor:default;background:color-mix(in srgb, #000 calc(22% - var(--day-t) * 12%), transparent);box-shadow:inset 0 2px 5px rgba(0,0,0,.4);}
+.bay.sel{outline:2px solid var(--accent);outline-offset:1px;}
+.bayled{flex:none;width:9px;height:9px;border-radius:50%;background:#57524a;box-shadow:inset 0 0 0 1px rgba(0,0,0,.4);}
+.bay.on .bayled{background:var(--ok);box-shadow:0 0 6.2px var(--ok);}
+.baytx{min-width:0;display:flex;flex-direction:column;font-family:var(--mono);line-height:1.25;}
+.baytx > *{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.baytx b{font-size:17px;font-weight:600;color:var(--ink);}
+.baytx span{font-size:14px;color:var(--ink-dim);}
+.baylatch{position:absolute;right:5px;top:9px;bottom:9px;width:5px;border-radius:2px;background:rgba(0,0,0,.32);box-shadow:1px 0 0 rgba(255,255,255,.16);}
+.dsk{display:inline-block;position:relative;width:13px;height:8px;margin-right:5px;border-radius:1.5px;box-shadow:inset 0 0 0 1px currentColor;opacity:.9;}
+.dsk::after{content:"";position:absolute;right:2.5px;bottom:2.5px;width:3px;height:3px;border-radius:50%;background:currentColor;}
+/* the cable leaves down to the right: from the bottom of the row it passes under the drives, not over them */
+.wpfront .wprow > .pt.vol{align-self:flex-end;margin-bottom:-3px;}
+.carthd:has(> .cartbtns) + .cwhat{margin-top:var(--sp-2);}

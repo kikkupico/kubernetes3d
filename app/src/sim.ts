@@ -7,10 +7,15 @@ import {
 	type V1EndpointSlice,
 	type V1Node,
 	type V1Pod,
+	type V1PersistentVolume,
+	type V1PersistentVolumeClaim,
 	type V1Service,
+	type V1StatefulSet,
+	type V1StorageClass,
+	type V1VolumeAttachment,
 	type CoreV1Event,
 } from "@ngrok/webernetes";
-import { ApiImage, ProxyImage, WebImage127, WebImage128rc, WebImage129 } from "./images";
+import { ApiImage, DbImage, ProxyImage, WebImage127, WebImage128rc, WebImage129 } from "./images";
 import { presets, webDeployment, webService, webSidecarDeployment, webSidecarService } from "./manifests";
 
 /** The web app's own container in a web pod: the one named web, else the first. */
@@ -100,6 +105,8 @@ export type StartupStep = (typeof STARTUP_STEPS)[number];
 
 /** What has been seen of one pod's start, on the cluster's clock (ms). */
 export interface Startup {
+	/** When the attach-detach controller attached the pod's network disk to its node. Unset if it already was. */
+	attachedAt?: number;
 	at: Partial<Record<StartupStep, number>>;
 	/** When containerd began pulling; absent when the image was already on the node. */
 	pullingAt?: number;
@@ -121,6 +128,21 @@ export interface DnsLookup {
 	name: string;
 	tries: DnsTry[];
 	at: number;
+}
+
+/** A pod's volume that comes from a claim. */
+export interface PodVolume {
+	/** Its name in the pod's spec. */
+	name: string;
+	claimName: string;
+	claim: V1PersistentVolumeClaim | undefined;
+	/** The volume the claim is bound to, if it is. */
+	pv: V1PersistentVolume | undefined;
+	mountPath: string | undefined;
+	/** A network disk, which has to be attached to the pod's node first. */
+	network: boolean;
+	/** On the pod's node: attached there, or there all along if it is the node's own. */
+	attached: boolean;
 }
 
 /** What a pod's /etc/resolv.conf says, as the kubelet wrote it. */
@@ -221,6 +243,11 @@ export class Sim {
 	deployments = new Map<string, V1Deployment>();
 	replicaSets = new Map<string, V1ReplicaSet>();
 	services = new Map<string, V1Service>();
+	statefulSets = new Map<string, V1StatefulSet>();
+	storageClasses = new Map<string, V1StorageClass>();
+	claims = new Map<string, V1PersistentVolumeClaim>();
+	volumes = new Map<string, V1PersistentVolume>();
+	attachments = new Map<string, V1VolumeAttachment>();
 	nodes = new Map<string, V1Node>();
 	endpointSlices = new Map<string, V1EndpointSlice>();
 	events: EventLine[] = [];
@@ -473,6 +500,7 @@ export class Sim {
 			}),
 		});
 		for (const image of [WebImage127, WebImage128rc, WebImage129, ApiImage, ProxyImage]) cluster.registerImage(image);
+		for (const image of [WebImage127, WebImage128rc, WebImage129, ApiImage, DbImage]) cluster.registerImage(image);
 		this.cluster = cluster;
 		this.emitChange();
 	}
@@ -667,6 +695,11 @@ export class Sim {
 		this.cluster.informer("deployments", track(this.deployments), { namespace: NS });
 		this.cluster.informer("replicasets", track(this.replicaSets), { namespace: NS });
 		this.cluster.informer("services", track(this.services), { namespace: NS });
+		this.cluster.informer("statefulsets", track(this.statefulSets), { namespace: NS });
+		this.cluster.informer("storageclasses", track(this.storageClasses));
+		this.cluster.informer("persistentvolumeclaims", track(this.claims), { namespace: NS });
+		this.cluster.informer("persistentvolumes", track(this.volumes));
+		this.cluster.informer("volumeattachments", track(this.attachments));
 		this.cluster.informer("nodes", track(this.nodes));
 		this.cluster.informer("endpointslices", track(this.endpointSlices), { namespace: NS });
 		this.cluster.informer("events", (type, ev: CoreV1Event) => {
@@ -825,6 +858,9 @@ export class Sim {
 			case "Scheduled":
 				this.markStartup(s, "scheduled");
 				break;
+			case "SuccessfulAttachVolume":
+				s.attachedAt ??= now;
+				break;
 			case "Pulling":
 				// the kubelet pulls only once the sandbox exists, so it is there by now
 				this.markStartup(s, "sandbox");
@@ -907,6 +943,41 @@ export class Sim {
 		return [...this.pods.values()]
 			.filter((p) => p.spec?.nodeName === nodeName)
 			.sort((a, b) => (a.metadata?.name ?? "").localeCompare(b.metadata?.name ?? ""));
+	}
+
+	/** The network disks: volumes a driver keeps outside the cluster. A node-local volume is not one. */
+	disks(): V1PersistentVolume[] {
+		return [...this.volumes.values()]
+			.filter((pv) => !!pv.spec?.csi)
+			.sort((a, b) => (a.spec?.claimRef?.name ?? "").localeCompare(b.spec?.claimRef?.name ?? ""));
+	}
+
+	/** The nodes a volume is attached to now, from its VolumeAttachments. */
+	attachedTo(pvName: string): string[] {
+		return [...this.attachments.values()]
+			.filter((va) => va.spec.source.persistentVolumeName === pvName && va.status?.attached)
+			.map((va) => va.spec.nodeName)
+			.sort();
+	}
+
+	/** Pods that use a claim, Terminating ones included: until a pod is gone its volume is still its. */
+	podsUsingClaim(claim: string): V1Pod[] {
+		return [...this.pods.values()].filter((p) => p.spec?.volumes?.some((v) => v.persistentVolumeClaim?.claimName === claim));
+	}
+
+	/** The pod's volumes that come from claims, followed to the PersistentVolume each is bound to. */
+	claimVolumesOf(pod: V1Pod | undefined): PodVolume[] {
+		return (pod?.spec?.volumes ?? []).flatMap((v) => {
+			const claimName = v.persistentVolumeClaim?.claimName;
+			if (!claimName) return [];
+			const claim = this.claims.get(claimName);
+			const pv = claim?.spec?.volumeName ? this.volumes.get(claim.spec.volumeName) : undefined;
+			const mountPath = pod?.spec?.containers.flatMap((c) => c.volumeMounts ?? []).find((m) => m.name === v.name)?.mountPath;
+			const node = pod?.spec?.nodeName;
+			const network = !!pv?.spec?.csi;
+			const attached = !!node && !!pv && (!network || this.attachedTo(pv.metadata?.name ?? "").includes(node));
+			return [{ name: v.name, claimName, claim, pv, mountPath, network, attached }];
+		});
 	}
 
 	/** Ready endpoint pod names for a service, from its EndpointSlices. */
@@ -1004,6 +1075,10 @@ export class Sim {
 			try {
 				if (kind === "Deployment") {
 					await this.cluster.api.appsv1.deleteNamespacedDeployment({ name, namespace: NS });
+				} else if (kind === "StatefulSet") {
+					await this.cluster.api.appsv1.deleteNamespacedStatefulSet({ name, namespace: NS });
+				} else if (kind === "StorageClass") {
+					await this.cluster.api.storagev1.deleteStorageClass({ name });
 				} else {
 					await this.cluster.api.corev1.deleteNamespacedService({ name, namespace: NS });
 				}
@@ -1143,6 +1218,15 @@ export class Sim {
 	async killPod(name: string): Promise<void> {
 		try {
 			await this.cluster.api.corev1.deleteNamespacedPod({ name, namespace: NS });
+		} catch {
+			// already gone
+		}
+	}
+
+	/** kubectl delete pvc. A claim a pod still uses stays, Terminating, until no pod does. */
+	async deleteClaim(name: string): Promise<void> {
+		try {
+			await this.cluster.api.corev1.deleteNamespacedPersistentVolumeClaim({ name, namespace: NS });
 		} catch {
 			// already gone
 		}

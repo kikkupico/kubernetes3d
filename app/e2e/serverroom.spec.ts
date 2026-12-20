@@ -185,4 +185,23 @@ test.describe("kubernetes3d server room", () => {
 		await expect(page.locator("#scenariosCap")).toContainText("empty cluster");
 		await expect(page.locator('[data-sel^="web-"]')).toHaveCount(0);
 	});
+
+	test("db.yaml: each db pod gets a disk in storage, cabled to its node, and delete -f keeps the disks", async ({ page }) => {
+		await skipWelcomeModal(page);
+		await page.goto("/");
+		await expect(page.locator('[data-sel^="web-"].up').first()).toBeVisible({ timeout: 20_000 });
+		await expect(page.locator('[data-box="storage"]')).toHaveCount(0);
+
+		await page.locator('[data-act="card|p5"]').click();
+		await page.locator('[data-act="apply"]').first().click();
+		await expect(page.locator('#dcrow [data-sel="db-1"].up')).toBeVisible({ timeout: 20_000 });
+		await expect(page.locator('#dcrow [data-sel="db-0"] .pz.vol')).toContainText("mounted");
+		await expect(page.locator(".bay.on")).toHaveCount(2);
+		await expect(page.locator('path[data-lead^="vol:"]')).toHaveCount(2);
+
+		await page.locator('[data-act="delete-f"]').first().click();
+		await expect(page.locator('#dcrow [data-sel^="db-"]')).toHaveCount(0, { timeout: 20_000 });
+		await expect(page.locator('path[data-lead^="vol:"]')).toHaveCount(0);
+		await expect(page.locator(".bay[data-comp]")).toHaveCount(2);
+	});
 });

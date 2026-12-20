@@ -208,6 +208,8 @@
           bridge, kubelet, kube-proxy and containerd,
           then its pods as units. Empty space is blanking panel. A pod no node has been chosen
           for is <b>Pending</b> and shows on the status display until kube-scheduler binds it.</p>
+          <p>Apply <b>db.yaml</b> for pods with disks. A network disk stays in <b>storage</b>, outside the
+          cluster; its cable is the attachment, to the one node whose pod uses it.</p>
         </section>
         <section>
           <h3>traffic is drawn where it goes</h3>
@@ -236,6 +238,7 @@
         <span><i class="k fab"></i>cni0 → pod network, one route per node podCIDR</span>
         <span><i class="k watch"></i>watch · kubelet, kube-proxy, scheduler, controllers ↔ kube-apiserver</span>
         <span><i class="k pull"></i>containerd ← container registry, image pulls · etcd ↔ kube-apiserver</span>
+        <span><i class="k vol"></i>storage → node, a network disk attached to it</span>
         <span class="pk"><i class="dot ns"></i>request from the client<i class="dot ew"></i>pod to pod<i class="dot rd"></i>image pull</span>
       </div>
       </div>

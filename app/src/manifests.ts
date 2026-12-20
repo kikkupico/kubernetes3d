@@ -166,13 +166,87 @@ export const apiService = {
 	},
 } as const satisfies ClusterApplyResource;
 
+/**
+ * A class of network disk. The driver stands for a cloud's or a storage
+ * array's: the disk is made outside the cluster and attached to a node.
+ * WaitForFirstConsumer makes it only once a pod that uses it has a node.
+ */
+export const diskClass = {
+	apiVersion: "storage.k8s.io/v1",
+	kind: "StorageClass",
+	metadata: { name: "network-disk" },
+	provisioner: "csi.example.com",
+	volumeBindingMode: "WaitForFirstConsumer",
+	reclaimPolicy: "Delete",
+} as const satisfies ClusterApplyResource;
+
+/** Headless: no IP of its own, so each db pod gets a DNS name instead (db-0.db-svc). */
+export const dbService = {
+	apiVersion: "v1",
+	kind: "Service",
+	metadata: { name: "db-svc", namespace: "default" },
+	spec: {
+		clusterIP: "None",
+		selector: { app: "db" },
+		ports: [{ port: 5432, targetPort: 5432, protocol: "TCP" }],
+	},
+} as const satisfies ClusterApplyResource;
+
+/** Two db pods, each with a name and a disk that stay its own: db-0 always gets the claim data-db-0. */
+export function dbStatefulSet(replicas = 2) {
+	return {
+		apiVersion: "apps/v1",
+		kind: "StatefulSet",
+		metadata: { name: "db", namespace: "default", labels: { app: "db" } },
+		spec: {
+			replicas,
+			serviceName: "db-svc",
+			selector: { matchLabels: { app: "db" } },
+			template: {
+				metadata: { labels: { app: "db" } },
+				spec: {
+					containers: [
+						{
+							name: "db",
+							image: "db:1.0",
+							ports: [{ containerPort: 5432 }],
+							volumeMounts: [{ name: "data", mountPath: "/data" }],
+							readinessProbe: {
+								httpGet: { path: "/healthz", port: 5432 },
+								initialDelaySeconds: 1,
+								periodSeconds: 2,
+							},
+							livenessProbe: {
+								exec: { command: ["cat", "/tmp/healthy"] },
+								initialDelaySeconds: 3,
+								periodSeconds: 2,
+								failureThreshold: 2,
+							},
+						},
+					],
+				},
+			},
+			volumeClaimTemplates: [
+				{
+					metadata: { name: "data" },
+					spec: {
+						storageClassName: "network-disk",
+						accessModes: ["ReadWriteOnce"],
+						resources: { requests: { storage: "1Gi" } },
+					},
+				},
+			],
+		},
+	} satisfies ClusterApplyResource;
+}
+
 export interface Preset {
 	id: string;
 	label: string;
 	lcd: string;
 	resources: () => ClusterApplyResource[];
 	/** [kind, name] pairs removed by `delete -f` */
-	owns: Array<["Deployment" | "Service", string]>;
+	owns: Array<["Deployment" | "Service" | "StatefulSet" | "StorageClass", string]>;
 }
 
 export const presets: Preset[] = [
@@ -232,6 +306,18 @@ export const presets: Preset[] = [
 		owns: [
 			["Deployment", "web"],
 			["Service", "web-svc"],
+		],
+	},
+	// deleting it leaves the claims, and so the disks: that is Kubernetes' doing, and the point
+	{
+		id: "p5",
+		label: "p5",
+		lcd: "db.yaml · 3 resources",
+		resources: () => [diskClass, dbService, dbStatefulSet()],
+		owns: [
+			["StorageClass", "network-disk"],
+			["Service", "db-svc"],
+			["StatefulSet", "db"],
 		],
 	},
 ];

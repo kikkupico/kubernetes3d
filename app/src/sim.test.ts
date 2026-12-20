@@ -392,4 +392,40 @@ describe("Sim integration with webernetes", () => {
 		expect(sim.pods.get("second")?.spec?.nodeName).toBe(node);
 		expect((await sim.exec("second", ["cat", "/data/f"])).stdout).toBe("kept\n");
 	}, 40_000);
+
+	it("follows a StatefulSet's disk from pod to pod, and keeps it when the app is deleted", async () => {
+		sim = new Sim();
+		await sim.boot("empty");
+		await sim.applyPreset("p5");
+		const ready = (name: string) => {
+			const pod = sim!.pods.get(name);
+			return !!pod && sim!.podUiState(pod) === "ready";
+		};
+		await waitUntil(() => ready("db-0") && ready("db-1"), 25_000);
+		const volume = () => sim!.claimVolumesOf(sim!.pods.get("db-0"))[0];
+		expect(volume()).toMatchObject({ name: "data", claimName: "data-db-0", mountPath: "/data", network: true, attached: true });
+		expect(sim.disks().map((pv) => pv.spec?.claimRef?.name)).toEqual(["data-db-0", "data-db-1"]);
+		const disk = volume().pv!.metadata!.name!;
+		const first = sim.pods.get("db-0")!;
+		expect(sim.attachedTo(disk)).toEqual([first.spec!.nodeName]);
+
+		// somewhere else, with the same name and the same disk
+		await sim.setCordon(first.spec!.nodeName!, true);
+		await sim.killPod("db-0");
+		await waitUntil(() => ready("db-0") && sim!.pods.get("db-0")!.metadata!.uid !== first.metadata!.uid, 25_000);
+		const node = sim.pods.get("db-0")!.spec!.nodeName!;
+		expect(node).not.toBe(first.spec!.nodeName);
+		expect(volume().pv?.metadata?.name).toBe(disk);
+		expect(sim.attachedTo(disk)).toEqual([node]);
+		expect((await sim.exec("db-0", ["cat", "/data/starts.log"])).stdout).toBe(`start 1: db-0 on ${first.spec!.nodeName}\nstart 2: db-0 on ${node}\n`);
+
+		// delete -f takes the pods; the claims and their disks stay, attached to nothing
+		await sim.deletePreset("p5");
+		await waitUntil(() => sim!.pods.size === 0 && sim!.attachments.size === 0, 25_000);
+		expect(sim.disks().length).toBe(2);
+		expect(sim.statefulSets.size + sim.storageClasses.size).toBe(0);
+		// and a deleted claim takes its disk with it
+		await sim.deleteClaim("data-db-0");
+		await waitUntil(() => sim!.disks().length === 1);
+	}, 90_000);
 });
