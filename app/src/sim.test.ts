@@ -471,4 +471,48 @@ describe("Sim integration with webernetes", () => {
 		await again.run(sim);
 		expect(sim.pods.has("notes")).toBe(false);
 	}, 60_000);
+
+	it("plays \"a StatefulSet keeps names and disks\" as its text tells it", async () => {
+		sim = new Sim();
+		await sim.boot("empty");
+		const sc = scenarios.find((x) => x.id === "statefulset")!;
+		const [apply, remove, lookup, read, down, up, end] = sc.steps;
+		const uid = (name: string) => sim!.pods.get(name)?.metadata?.uid;
+		const diskOf = (name: string) => sim!.claimVolumesOf(sim!.pods.get(name))[0]?.pv?.metadata?.name;
+		// what was there each time something changed: both claims below are about never, not about the end
+		let early = false;
+		const zeros = new Set<string>();
+		sim.onChange(() => {
+			const zero = sim!.pods.get("db-0");
+			if (!zeros.size && sim!.pods.has("db-1") && (!zero || sim!.podUiState(zero) !== "ready")) early = true;
+		});
+
+		await apply.run(sim);
+		expect([...sim.pods.keys()].sort()).toEqual(["db-0", "db-1"]);
+		expect(early).toBe(false);
+		const [first, disk0, disk1] = [uid("db-0")!, diskOf("db-0"), diskOf("db-1")];
+		expect(disk0).not.toBe(disk1);
+
+		zeros.add(first);
+		await remove.run(sim);
+		expect(uid("db-0")).not.toBe(first);
+		expect(diskOf("db-0")).toBe(disk0);
+		expect(sim.podUiState(sim.pods.get("db-0")!)).toBe("ready");
+
+		const ip = sim.pods.get("db-0")!.status!.podIP!;
+		expect(((await lookup.run(sim)) as { stdout: string }).stdout).toContain(`Name:\tdb-0.db-svc.default.svc.cluster.local\nAddress:\t${ip}\n`);
+		expect(((await read.run(sim)) as { stdout: string }).stdout.trim().split("\n").length).toBe(2);
+
+		await down.run(sim);
+		expect([...sim.pods.keys()]).toEqual(["db-0"]);
+		expect(sim.attachedTo(disk1!)).toEqual([]);
+		expect(sim.disks().length).toBe(2);
+
+		const log = ((await up.run(sim)) as { stdout: string }).stdout;
+		expect(diskOf("db-1")).toBe(disk1);
+		expect(log.trim().split("\n").length).toBe(2);
+
+		await end.run(sim);
+		expect([sim.pods.size, sim.claims.size, sim.disks().length, sim.storageClasses.size]).toEqual([0, 0, 0, 0]);
+	}, 60_000);
 });

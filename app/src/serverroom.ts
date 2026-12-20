@@ -103,6 +103,8 @@ let scenarioStepWatch = "";
 let scenarioStepOutput = "";
 /** Where the step wants the camera, when not on the busiest node. */
 let scenarioLook: ScenarioStep["look"];
+/** The pod a phone shows for this step. */
+let scenarioPod: string | undefined;
 let scenarioStepIdx = 0;
 /** A scenario that played to its end: its takeaway stays over the room until dismissed. */
 let scenarioDone: string | null = null;
@@ -3921,6 +3923,7 @@ function stopScenario(): void {
 	scenarioStepWatch = "";
 	scenarioStepOutput = "";
 	scenarioLook = undefined;
+	scenarioPod = undefined;
 	if (interrupted) syncRoute();
 	stopFollow(false);
 	scheduleRender();
@@ -3953,6 +3956,9 @@ async function runScenario(scenario: Scenario): Promise<void> {
 		scenarioStepWatch = step.watch ?? "";
 		scenarioStepOutput = "";
 		scenarioLook = step.look;
+		// another pod to look at is another place to go, even from room to room
+		if (step.pod !== scenarioPod) followKey = "";
+		scenarioPod = step.pod;
 		scheduleRender();
 		try {
 			const result = await step.run(sim);
@@ -3972,6 +3978,7 @@ async function runScenario(scenario: Scenario): Promise<void> {
 	scenarioStepWatch = "";
 	scenarioStepOutput = "";
 	scenarioLook = undefined;
+	scenarioPod = undefined;
 	syncRoute();
 	stopFollow(true);
 	// the takeaway stays a while, long enough to read twice
@@ -4085,7 +4092,7 @@ function lookAt(key: "storage" | "room"): void {
 		return;
 	}
 	if (!narrow.matches) return fitRoom(true);
-	const pod = [...sim.pods.values()].find((p) => sim.claimVolumesOf(p).some((v) => v.network && v.attached))?.metadata?.name;
+	const pod = scenarioPod ?? [...sim.pods.values()].find((p) => sim.claimVolumesOf(p).some((v) => v.network && v.attached))?.metadata?.name;
 	if (!pod || !document.querySelector(podSelector(pod))) {
 		// not on a node yet: look again on the next tick
 		followKey = "";

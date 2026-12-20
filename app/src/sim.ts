@@ -1102,6 +1102,13 @@ export class Sim {
 		await this.cluster.api.appsv1.replaceNamespacedDeployment({ name, namespace: NS, body: dep });
 	}
 
+	/** kubectl scale statefulset. */
+	async scaleStatefulSet(name: string, count: number): Promise<void> {
+		const set = await this.cluster.api.appsv1.readNamespacedStatefulSet({ name, namespace: NS });
+		set.spec!.replicas = Math.max(0, Math.round(count));
+		await this.cluster.api.appsv1.replaceNamespacedStatefulSet({ name, namespace: NS, body: set });
+	}
+
 	async setWebImage(image: string): Promise<void> {
 		const dep = await this.cluster.api.appsv1.readNamespacedDeployment({ name: "web", namespace: NS });
 		// the app's container, by name: with the sidecar there is more than one

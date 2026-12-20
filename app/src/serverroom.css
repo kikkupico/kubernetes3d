@@ -869,7 +869,8 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
   .apphead.scnamed .brandtext{display:none;}
   .scenariosbtn{padding:0 var(--sp-1);font-size:var(--fs-data);letter-spacing:.08em;max-width:100%;}
 
-  .roomchip .sbscen:not(.done) .sbtitle{display:inline;}
+  .roomchip .sbscen:not(.done) .sbtitle{display:block;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .roomchip .sbscen:not(.done) .sbrow > .dim{flex:none;}
 
 
   /* two views behind a tab bar */

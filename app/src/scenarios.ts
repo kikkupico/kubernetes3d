@@ -1,4 +1,4 @@
-import { diskClass, notesClaim, notesPod } from "./manifests";
+import { dbService, dbStatefulSet, diskClass, notesClaim, notesPod } from "./manifests";
 import type { Sim } from "./sim";
 
 export interface ScenarioStep {
@@ -11,6 +11,8 @@ export interface ScenarioStep {
 	watch?: string;
 	/** Where the camera goes for this step, instead of to the busiest node: the storage plate, or the whole room. */
 	look?: "storage" | "room";
+	/** With `look: "room"`, the pod a phone shows, where the whole room is a thumbnail. Otherwise the first with a disk. */
+	pod?: string;
 	/** Show what the step's command printed: `run` resolves to it. */
 	output?: boolean;
 }
@@ -99,6 +101,28 @@ async function applyNotes(sim: Sim): Promise<void> {
 		const pod = sim.pods.get(NOTES);
 		return notesStopped || (!!pod && sim.podUiState(pod) === "ready");
 	});
+}
+
+/** Set when "a StatefulSet keeps its name and disk" is stopped, so a step still under way makes nothing more. */
+let dbStopped = false;
+
+const dbPods = (sim: Sim): string[] => [...sim.pods.keys()].filter((n) => /^db-\d+$/.test(n)).sort();
+const dbClaims = (sim: Sim): string[] => [...sim.claims.keys()].filter((n) => /^data-db-\d+$/.test(n)).sort();
+
+/** Resolves once the db's pods are exactly db-0 up to db-(n-1), all ready. `not` is a pod that has to have been replaced. */
+function dbReady(sim: Sim, n: number, not?: string): Promise<void> {
+	return sim.waitUntil(() => {
+		const pods = dbPods(sim).map((name) => sim.pods.get(name)!);
+		return dbStopped || (pods.length === n && pods.every((p) => sim.podUiState(p) === "ready" && p.metadata?.uid !== not));
+	});
+}
+
+/** The StatefulSet first, then the claims it leaves behind, each with its disk. */
+async function deleteDb(sim: Sim): Promise<void> {
+	await sim.deletePreset("p5");
+	await sim.waitUntil(() => dbPods(sim).length === 0);
+	await Promise.all(dbClaims(sim).map((name) => sim.deleteClaim(name)));
+	await sim.waitUntil(() => dbClaims(sim).length === 0 && !sim.disks().some((pv) => pv.spec?.claimRef?.name?.startsWith("data-db-")));
 }
 
 export const scenarios: Scenario[] = [
@@ -476,6 +500,89 @@ export const scenarios: Scenario[] = [
 		},
 	},
 	{
+		id: "statefulset",
+		title: "a StatefulSet keeps names and disks",
+		blurb: "db-0 and db-1 start in order, each with its own disk; delete one or scale it away, and it comes back as itself",
+		summary: "A Deployment's pods are interchangeable. A StatefulSet's are not: each has a number, and the number keeps its name, its DNS name and its disk.",
+		readout: "pods",
+		steps: [
+			{
+				label: "kubectl apply -f db.yaml",
+				look: "room",
+				watch: "the pods are numbered, not given random names, and start in order: db-1 is created only once db-0 is Ready. The StatefulSet makes a claim for each from its volumeClaimTemplates, data-db-0 and data-db-1, so each pod has a disk of its own",
+				run: async (sim) => {
+					dbStopped = false;
+					await deleteDb(sim);
+					if (!dbStopped) await sim.apply([diskClass, dbService, dbStatefulSet()]);
+					await dbReady(sim, 2);
+				},
+				holdMs: 8000,
+			},
+			{
+				label: "kubectl delete pod db-0",
+				look: "room",
+				watch: "a ReplicaSet would make a pod with a new name. The StatefulSet waits until the old db-0 is completely gone, then makes db-0 again, with the claim data-db-0: never two of them, so never two pods writing to one disk",
+				run: async (sim) => {
+					const old = sim.pods.get("db-0")?.metadata?.uid;
+					await sim.killPod("db-0");
+					if (old) await dbReady(sim, 2, old);
+				},
+				holdMs: 7000,
+			},
+			{
+				label: "kubectl exec db-1 -- nslookup db-0.db-svc",
+				look: "room",
+				watch: "the new db-0 has a new IP, shown on its pause plate, but the same name. db-svc is headless: it has no IP of its own, and CoreDNS answers with the pod's. Other pods find db-0 by name, whatever its IP is now",
+				output: true,
+				run: (sim) => sim.exec("db-1", ["nslookup", "db-0.db-svc"]),
+				holdMs: 9000,
+			},
+			{
+				label: "kubectl exec db-0 -- cat /data/starts.log",
+				look: "room",
+				watch: "a line for each start on this disk: the first db-0's, and this one's",
+				output: true,
+				run: (sim) => sim.exec("db-0", ["cat", "/data/starts.log"]),
+				holdMs: 6500,
+			},
+			{
+				label: "kubectl scale statefulset/db --replicas=1",
+				look: "storage",
+				watch: "scaling down takes the highest number first, so db-1 goes. Its claim and its disk stay, attached to nothing: a StatefulSet doesn't delete data unless it is told to",
+				run: async (sim) => {
+					await sim.scaleStatefulSet("db", 1);
+					await sim.waitUntil(() => dbStopped || (!sim.pods.has("db-1") && sim.disks().filter((pv) => sim.attachedTo(pv.metadata?.name ?? "").length > 0).length <= 1));
+				},
+				holdMs: 7000,
+			},
+			{
+				label: "scale back to 2 · kubectl exec db-1 -- cat /data/starts.log",
+				look: "room",
+				pod: "db-1",
+				watch: "db-1 is made again, finds the claim data-db-1 already there, and carries on with the disk it left",
+				output: true,
+				run: async (sim) => {
+					if (dbStopped) return;
+					await sim.scaleStatefulSet("db", 2);
+					await dbReady(sim, 2);
+					return await sim.exec("db-1", ["cat", "/data/starts.log"]);
+				},
+				holdMs: 7500,
+			},
+			{
+				label: "kubectl delete -f db.yaml · kubectl delete pvc -l app=db",
+				look: "room",
+				watch: "deleting the StatefulSet deletes its pods, but not the claims. Those are deleted here by hand, and only then do the disks go",
+				run: deleteDb,
+				holdMs: 5000,
+			},
+		],
+		restore: (sim) => {
+			dbStopped = true;
+			return deleteDb(sim);
+		},
+	},
+	{
 		id: "nodefail",
 		title: "node failure",
 		blurb: "a node loses power: requests to its pods fail until the cluster notices, then new pods are made on other nodes",
@@ -599,7 +706,7 @@ export const scenarioGroups: ScenarioGroup[] = [
 		id: "storage",
 		title: "Keeping data",
 		intro: "A container's files go when it does. A claim gets a pod a disk that stays, wherever the pod runs next.",
-		scenarios: ["poddisk"],
+		scenarios: ["poddisk", "statefulset"],
 	},
 	{
 		id: "failure",
