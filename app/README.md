@@ -95,6 +95,7 @@ stopped node or a broken image never lingers.
 | a pod shuts down gracefully | a rolling restart at 200 req/s refuses a few requests, because a pod stops before kube-proxy's rules change; with a `preStop` sleep it refuses none |
 | bad rollout | web:1.28-rc goes CrashLoopBackOff; maxUnavailable keeps 1.27 serving; rollout undo |
 | Recreate vs RollingUpdate | the same image change under Recreate (errors), then RollingUpdate (none) |
+| a pod on every node | a DaemonSet's pod comes back to its own node, even a cordoned one; `kubectl drain` leaves it there; an update goes node by node |
 | liveness probe failure | `kubectl exec <api pod> -- rm /tmp/healthy`, then the kubelet restarts it |
 | a pod gets its disk | a claim waits for its first pod, gets a disk, and keeps it when the pod is deleted and comes back on another node; then the claim is deleted and the disk with it |
 | a StatefulSet keeps names and disks | db-0 and db-1 start in order, each with its own disk; deleted or scaled away, each comes back with its name, its DNS name and its disk |

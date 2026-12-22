@@ -385,7 +385,9 @@ describe("Sim integration with webernetes", () => {
 		await waitUntil(() => !sim!.pods.has("first"));
 		await sim.setNodePower(node, false);
 		await waitUntil(() => sim!.isLost(node));
-		expect(sim.nodes.get(node)?.spec?.taints?.map((t) => t.key)).toEqual(["node.kubernetes.io/unreachable"]);
+		// NoSchedule comes first, NoExecute right after it
+		await waitUntil(() => sim!.allTaintsOf(node).length === 2);
+		expect(sim.allTaintsOf(node).sort()).toEqual(["node.kubernetes.io/unreachable:NoExecute", "node.kubernetes.io/unreachable:NoSchedule"]);
 		await sim.cluster.apply([usesClaim("second")]);
 		await waitUntil(() => sim!.events.some((e) => e.object === "second" && e.reason === "FailedScheduling"));
 		expect(sim.pods.get("second")?.spec?.nodeName).toBeUndefined();
@@ -734,6 +736,61 @@ describe("Sim integration with webernetes", () => {
 		await s.waitForRollout("web");
 		await waitUntil(() => web().length === 3 && hooks().size === 1 && hooks().has(1), 20_000);
 	}, 120_000);
+
+	it("plays \"a pod on every node\" as its text tells it, and undoes it when stopped partway", async () => {
+		sim = new Sim();
+		const s = sim;
+		await s.boot("empty");
+		const sc = scenarios.find((x) => x.id === "daemonset")!;
+		const [apply, remove, drain, again, restart, end] = sc.steps;
+		const agents = () => [...s.pods.values()].filter((p) => p.metadata?.labels?.app === "node-agent");
+		const uids = () => new Map(agents().map((p) => [p.spec?.nodeName, p.metadata?.uid]));
+		const everywhere = ["node-1", "node-2", "node-3"];
+		// at every change, for what the text says never happens
+		let crowded = false;
+		let mostMissing = 0;
+		let settled = false;
+		s.onChange(() => {
+			const on = agents().map((p) => p.spec?.nodeName).filter(Boolean);
+			if (new Set(on).size < on.length) crowded = true;
+			if (settled) mostMissing = Math.max(mostMissing, 3 - agents().filter((p) => s.podUiState(p) === "ready").length);
+		});
+
+		await apply.run(s);
+		expect([...uids().keys()].sort()).toEqual(everywhere);
+		expect(s.daemonSets.get("node-agent")?.status).toMatchObject({ desiredNumberScheduled: 3, numberReady: 3 });
+		const first = uids();
+		const out = ((await remove.run(s)) as { stdout: string }).stdout;
+		expect(out.split("\n").map((l) => l.split(/ +/).slice(1).join(" "))).toEqual(["STATUS NODE", ...everywhere.map((n) => `Running ${n}`)]);
+		const second = uids();
+		expect(second.get("node-2")).not.toBe(first.get("node-2"));
+		expect(second.get("node-1")).toBe(first.get("node-1"));
+
+		await drain.run(s);
+		expect(s.isCordoned("node-2")).toBe(true);
+		expect(s.podsOnNode("node-2").map((p) => p.metadata?.uid)).toEqual([second.get("node-2")]);
+		await again.run(s);
+		expect(s.isCordoned("node-2")).toBe(true);
+		expect(uids().get("node-2")).not.toBe(second.get("node-2"));
+
+		const before = new Set(uids().values());
+		settled = true;
+		await restart.run(s);
+		settled = false;
+		expect(s.isCordoned("node-2")).toBe(false);
+		expect([...uids().values()].some((uid) => before.has(uid))).toBe(false);
+		expect(mostMissing).toBe(1);
+		expect(crowded).toBe(false);
+		await end.run(s);
+		expect(agents()).toEqual([]);
+
+		// stopped with the node drained
+		await apply.run(s);
+		await drain.run(s);
+		await sc.restore!(s);
+		expect(agents()).toEqual([]);
+		expect(s.isCordoned("node-2")).toBe(false);
+	}, 60_000);
 
 	it("plays \"a pod no node will take\" as its text tells it, and undoes it when stopped partway", async () => {
 		sim = new Sim();

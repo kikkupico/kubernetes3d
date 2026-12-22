@@ -68,8 +68,8 @@ const MANIFEST: Record<string, { file: string; what: string }> = {
 	p4: { file: "web-sidecar.yaml", what: "web ×3, each with a proxy sidecar · web-svc → :15001" },
 };
 
-/** Every image the registry holds: the web releases, the api, the sidecar proxy, the db, the backup and the ingress controller. */
-const REGISTRY_IMAGES = [...WEB_VERSIONS, "go-api:2.4", PROXY_IMAGE, "db:1.0", "backup:1.0", INGRESS_IMAGE];
+/** Every image the registry holds: the web releases, the api, the sidecar proxy, the db, the backup, the node agent and the ingress controller. */
+const REGISTRY_IMAGES = [...WEB_VERSIONS, "go-api:2.4", PROXY_IMAGE, "db:1.0", "backup:1.0", "node-agent:1.0", INGRESS_IMAGE];
 
 /** "done": it has finished, with exit code 0, and will not run again. */
 type Tone = "up" | "boot" | "fault" | "halt" | "done";
@@ -457,7 +457,7 @@ function noteChanges(): void {
 		// the first look is the starting state, not a change
 		if (!markSeen || !marksOn) continue;
 		const was = markSeen.get(name);
-		const owned = p.metadata?.ownerReferences?.some((o) => ["ReplicaSet", "StatefulSet"].includes(o.kind));
+		const owned = p.metadata?.ownerReferences?.some((o) => ["ReplicaSet", "StatefulSet", "DaemonSet"].includes(o.kind));
 		if (!was) {
 			podMarks.set(name, now + MARK_MS);
 			if (owned) act("controllers", `created ${name}`, now);
@@ -1377,7 +1377,7 @@ function nodeRackHtml(nodeName: string): string {
 		ctl: `
 			<div class="cl">${led(powered ? "g blink" : "")}<span class="lbl">kubelet</span></div>
 			${btn(cordoned ? "uncordon" : "cordon", { act: `cordon|${nodeName}`, on: cordoned, tiny: true, disabled: !sim.apiOk })}
-			${btn("drain", { act: `drain|${nodeName}`, tiny: true, disabled: (count === 0 && cordoned) || !sim.apiOk || !powered })}
+			${btn("drain", { act: `drain|${nodeName}`, tiny: true, disabled: (cordoned && sim.drainablePods(nodeName).length === 0) || !sim.apiOk || !powered })}
 			<span class="disp cidr">${esc(podCidrOf(nodeName))}</span>`,
 		stack: rulesRowHtml(nodeName, powered) + bridge + nodeComponentsHtml(nodeName, powered, cordoned) + units,
 		foot: [
@@ -1952,7 +1952,7 @@ function compInspectorHtml(id: string): string {
 		case "controllers": {
 			title = "kube-controller-manager";
 			sub = "kube-system · control plane";
-			what = "Runs the control loops. Each one compares what is declared with what exists and acts on the difference: Deployments make ReplicaSets, ReplicaSets make or delete pods, the EndpointSlice controller lists a Service's ready pods, the attach-detach controller moves network disks to the nodes whose pods need them, the node lifecycle controller evicts pods from dead nodes.";
+			what = "Runs the control loops. Each one compares what is declared with what exists and acts on the difference: Deployments make ReplicaSets, ReplicaSets make or delete pods, the DaemonSet controller keeps one pod on every node, the EndpointSlice controller lists a Service's ready pods, the attach-detach controller moves network disks to the nodes whose pods need them, the node lifecycle controller evicts pods from dead nodes.";
 			rows = [row("State", state("controllers"))];
 			for (const name of [...sim.deployments.keys()].sort()) {
 				const r = sim.rolloutOf(name);
@@ -1960,6 +1960,7 @@ function compInspectorHtml(id: string): string {
 				rows.push(row(`Deployment/${esc(name)}`, r ? `${r.ready}/${r.desired} ready ${dim(`· ${esc(image)}${r.done ? "" : " · rolling out"}`)}` : "—"));
 			}
 			for (const [name, set] of sim.statefulSets) rows.push(row(`StatefulSet/${esc(name)}`, `${set.status?.readyReplicas ?? 0}/${set.spec?.replicas ?? 1} ready`));
+			for (const [name, set] of sim.daemonSets) rows.push(row(`DaemonSet/${esc(name)}`, `${set.status?.numberReady ?? 0}/${set.status?.desiredNumberScheduled ?? 0} ready ${dim("· one for each node that will have it")}`));
 			for (const va of sim.attachments.values()) {
 				const pv = sim.volumes.get(va.spec.source.persistentVolumeName ?? "");
 				rows.push(row("VolumeAttachment", `${esc(pv ? diskName(pv) : "")} ${dim(`${va.status?.attached ? "attached" : "attaching"} to ${esc(va.spec.nodeName)}`)}`));
@@ -2353,6 +2354,10 @@ function podInspectorHtml(): string {
 		return row(`Volume ${esc(v.name)}`, `<b class="st-${st.tone}">${st.text}</b> <span class="dim">· claim ${esc(v.claimName)}${v.mountPath ? ` at ${esc(v.mountPath)}` : ""}</span>`);
 	});
 	const selector = Object.entries(pod.spec?.nodeSelector ?? {}).map(([k, v]) => `${k}=${v}`);
+	const onlyNodes = (pod.spec?.affinity?.nodeAffinity?.requiredDuringSchedulingIgnoredDuringExecution?.nodeSelectorTerms ?? [])
+		.flatMap((t) => t.matchFields ?? [])
+		.map((f) => `${f.key} ${f.operator} [${(f.values ?? []).join(", ")}]`);
+	const affinityRows = onlyNodes.length ? [row("Node Affinity", `${esc(onlyNodes.join(", "))} <span class="dim">· its controller chose the node; kube-scheduler has no other to pick</span>`)] : [];
 	const selectorRows = selector.length ? [row("Node-Selectors", `${esc(selector.join(", "))} <span class="dim">· only a node with this label will do</span>`)] : [];
 	const asks = (key: "requests" | "limits") => containersOf(pod).flatMap((c) => Object.entries(c.spec.resources?.[key] ?? {}).map(([k, v]) => `${k} ${v}`));
 	if (asks("requests").length) selectorRows.push(row("Requests", `${esc(asks("requests").join(", "))} <span class="dim">· what kube-scheduler counts, whatever the pod really uses</span>`));
@@ -2364,7 +2369,7 @@ function podInspectorHtml(): string {
 		? [
 				row("Status", `<b class="st-${tone}">${esc(podStatus(pod))}</b> <span class="dim">· ${podReadyCol(pod)} containers ready</span>`),
 				row("Node", nodeName ? `${esc(nodeName)} <span class="dim">/ ${esc(nodeIpOf(nodeName))}</span>` : `<span class="warnt">&lt;none&gt;</span> <span class="dim">· not bound yet</span>`),
-				...selectorRows,
+				...selectorRows, ...affinityRows,
 				row("Controlled By", ownerChainHtml(pod)),
 				ipRow,
 				...volRows,
@@ -2392,7 +2397,7 @@ function podInspectorHtml(): string {
 				return [
 					row("Status", `<b class="st-${tone}">${esc(podStatus(pod))}</b>`),
 					row("Node", nodeName ? `${esc(nodeName)} <span class="dim">/ ${esc(nodeIpOf(nodeName))}</span>` : `<span class="warnt">&lt;none&gt;</span> <span class="dim">· not bound yet</span>`),
-					...selectorRows,
+					...selectorRows, ...affinityRows,
 					row("Controlled By", ownerChainHtml(pod)),
 					row("Image", esc(c?.spec.image ?? "—")),
 					ipRow,
@@ -2408,7 +2413,7 @@ function podInspectorHtml(): string {
 		(t) =>
 			`${esc(`${t.key ?? ""}${t.effect ? `:${t.effect}` : ""}${t.operator === "Exists" ? " op=Exists" : t.value ? `=${t.value}` : ""}${t.tolerationSeconds === undefined ? "" : ` for ${t.tolerationSeconds}s`}`)}`,
 	);
-	rows.push(row("Tolerations", tolerations.length ? `${tolerations.join("<br>")} <span class="dim">· on every pod; 300s in a real cluster</span>` : `<span class="dim">none</span>`));
+	rows.push(row("Tolerations", tolerations.length ? `${tolerations.join("<br>")} <span class="dim">· ${pod.spec?.tolerations?.some((t) => t.tolerationSeconds !== undefined) ? "on every pod; 300s in a real cluster" : "with no time limit: these taints never evict it"}</span>` : `<span class="dim">none</span>`));
 	const events = sim.events
 		.filter((e) => e.object === podName)
 		.slice(0, 5)
@@ -4352,7 +4357,7 @@ function handleAction(act: string): void {
 		case "cordon": attempt(sim.setCordon(a, !sim.isCordoned(a))); break;
 		case "drain":
 			// kubectl drain's evictions are the person's, not a controller's
-			for (const p of sim.podsOnNode(a)) if (p.metadata?.name) deletedByHand.add(p.metadata.name);
+			for (const p of sim.drainablePods(a)) if (p.metadata?.name) deletedByHand.add(p.metadata.name);
 			attempt(sim.drainNode(a));
 			break;
 		case "power": attempt(sim.setNodePower(a, !sim.isPowered(a))); break;

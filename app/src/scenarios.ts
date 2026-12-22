@@ -1,6 +1,6 @@
 import type { ClusterApplyResource } from "@ngrok/webernetes";
 import { addressOf, hostsOf } from "./ingress";
-import { backupPod, batchDeployment, pinnedPod, SHOP_HOST, dbService, dbStatefulSet, diskClass, notesClaim, ingressClass, ingressControllerDeployment, ingressControllerService, notesDeployment, notesPod, ordersDbService, reportPod, shopIngress, webDeployment, webService } from "./manifests";
+import { backupPod, batchDeployment, pinnedPod, SHOP_HOST, dbService, dbStatefulSet, diskClass, notesClaim, ingressClass, ingressControllerDeployment, ingressControllerService, nodeAgent, notesDeployment, notesPod, ordersDbService, reportPod, shopIngress, webDeployment, webService } from "./manifests";
 import { containerReason, readyColumn, type Sim } from "./sim";
 
 export interface ScenarioStep {
@@ -231,6 +231,52 @@ function getBackup(sim: Sim): { stdout: string } {
 async function undoOrder(sim: Sim): Promise<void> {
 	await Promise.all([sim.killPod(BACKUP), sim.deleteService(ORDERS_DB)]);
 	await sim.waitUntil(() => !sim.pods.has(BACKUP) && !sim.services.has(ORDERS_DB), 40_000);
+}
+
+/** "a pod on every node". */
+const every = stoppable();
+const AGENT = nodeAgent.metadata.name;
+/** The node drained in it, until it is uncordoned again. */
+let everyCordoned: string | undefined;
+const agentPods = (sim: Sim) => [...sim.pods.values()].filter((p) => p.metadata?.labels?.["app"] === AGENT);
+const agentOn = (sim: Sim, node: string) => agentPods(sim).find((p) => p.spec?.nodeName === node && !p.metadata?.deletionTimestamp);
+/** The node whose agent is deleted, then drained. */
+const agentNode = (sim: Sim) => [...sim.nodes.keys()].sort()[1];
+
+/** Every agent is ready, and none of those named is left. */
+async function agentsReady(sim: Sim, gone: Iterable<string | undefined> = []): Promise<void> {
+	const old = new Set(gone);
+	await sim.waitUntil(() => {
+		const pods = agentPods(sim);
+		return every.stopped || (pods.length === sim.nodes.size && pods.every((p) => !old.has(p.metadata?.uid) && sim.podUiState(p) === "ready"));
+	}, 40_000);
+}
+
+/** What kubectl get pods -o wide prints about the agents, less the columns their plates have. */
+function getAgents(sim: Sim): { stdout: string } {
+	const rows = agentPods(sim)
+		.map((p) => [p.metadata?.name ?? "", containerReason(p) ?? "Pending", p.spec?.nodeName ?? "<none>"])
+		.sort((a, b) => a[2].localeCompare(b[2]));
+	return { stdout: [["NAME", "STATUS", "NODE"], ...rows].map((r) => `${r[0].padEnd(18)}${r[1].padEnd(13)}${r[2]}`).join("\n") };
+}
+
+/** Delete one node's agent, and wait for the next one there. */
+async function replaceAgent(sim: Sim, node: string): Promise<{ stdout: string }> {
+	const old = agentOn(sim, node);
+	if (old) await sim.killPod(old.metadata!.name!);
+	await agentsReady(sim, [old?.metadata?.uid]);
+	return getAgents(sim);
+}
+
+async function uncordonEvery(sim: Sim): Promise<void> {
+	const node = everyCordoned;
+	everyCordoned = undefined;
+	if (node) await sim.setCordon(node, false);
+}
+
+async function undoEvery(sim: Sim): Promise<void> {
+	await Promise.all([sim.deleteDaemonSet(AGENT), uncordonEvery(sim)]);
+	await sim.waitUntil(() => agentPods(sim).length === 0, 40_000);
 }
 
 /** "a pod no node will take". */
@@ -1089,6 +1135,93 @@ export const scenarios: Scenario[] = [
 		},
 	},
 	{
+		id: "daemonset",
+		title: "a pod on every node",
+		blurb: "a DaemonSet gives each node one pod: delete it and it comes back to the same node, even a cordoned one",
+		summary: "A DaemonSet has no replicas to set: it keeps one pod on every node its pods can run on. Log collectors and network plugins run this way, and in most clusters so does kube-proxy.",
+		readout: "pods",
+		steps: [
+			{
+				label: "kubectl apply -f node-agent.yaml",
+				look: "room",
+				pod: (sim) => agentOn(sim, agentNode(sim))?.metadata?.name,
+				watch: "nothing in the manifest says how many pods. There are three nodes, so the DaemonSet controller makes three, each with a node affinity that names one node. kube-scheduler still binds them, but has no choice left to make. A node that joins later gets its pod the same way",
+				output: true,
+				run: async (sim) => {
+					every.begin();
+					await ensureStack(sim);
+					return await every.step(async () => {
+						await sim.apply([nodeAgent]);
+						await agentsReady(sim);
+						return getAgents(sim);
+					});
+				},
+				holdMs: 9000,
+			},
+			{
+				label: "kubectl delete pod <node-agent on node-2>",
+				look: "room",
+				pod: (sim) => agentOn(sim, agentNode(sim))?.metadata?.name,
+				watch: "a ReplicaSet's replacement can go to any node. This one can only go back to node-2: that is the node without a pod. The controller waits for the old one to be gone first, so there are never two on a node",
+				output: true,
+				run: (sim) => every.step(() => replaceAgent(sim, agentNode(sim))),
+				holdMs: 8000,
+			},
+			{
+				label: "kubectl drain node-2 --ignore-daemonsets",
+				look: "room",
+				pod: (sim) => agentOn(sim, agentNode(sim))?.metadata?.name,
+				watch: "drain cordons node-2 and removes its pods, and their ReplicaSets make new ones on other nodes. The agent stays. Without that flag kubectl refuses to drain a node with a DaemonSet's pod on it, because removing the pod is pointless: see the next step",
+				output: true,
+				run: (sim) =>
+					every.step(async () => {
+						const node = agentNode(sim);
+						if (!sim.isCordoned(node)) everyCordoned = node;
+						await sim.drainNode(node);
+						await sim.waitUntil(() => every.stopped || sim.drainablePods(node).length === 0, 40_000);
+						return getAgents(sim);
+					}),
+				holdMs: 8000,
+			},
+			{
+				label: "kubectl delete pod <node-agent on node-2>",
+				look: "room",
+				pod: (sim) => agentOn(sim, agentNode(sim))?.metadata?.name,
+				watch: "node-2 is still cordoned, and the new pod goes there all the same. A cordon is a taint, node.kubernetes.io/unschedulable, and the DaemonSet controller gives all its pods a toleration for it. Click the new pod to see the others: they stay on a node that is NotReady, too",
+				output: true,
+				run: (sim) => every.step(() => replaceAgent(sim, agentNode(sim))),
+				holdMs: 9000,
+			},
+			{
+				label: "kubectl uncordon node-2 · kubectl rollout restart daemonset/node-agent",
+				look: "room",
+				pod: (sim) => agentOn(sim, agentNode(sim))?.metadata?.name,
+				watch: "the update goes one node at a time, and the old pod stops before the new one starts: maxUnavailable is 1 and maxSurge 0. For a moment a node has no agent. A Deployment would start the new pod first",
+				output: true,
+				run: (sim) =>
+					every.step(async () => {
+						await uncordonEvery(sim);
+						const old = agentPods(sim).map((p) => p.metadata?.uid);
+						await sim.restartDaemonSet(AGENT);
+						await agentsReady(sim, old);
+						return getAgents(sim);
+					}),
+				holdMs: 6000,
+			},
+			{
+				label: "kubectl delete daemonset node-agent",
+				look: "room",
+				watch: "its pods go with it: the garbage collector deletes what the DaemonSet owned",
+				run: (sim) => every.step(() => undoEvery(sim)),
+				holdMs: 3000,
+			},
+		],
+		restore: async (sim) => {
+			await every.stop();
+			await undoEvery(sim);
+		},
+	},
+	{
 		id: "statefulset",
 		title: "a StatefulSet keeps names and disks",
 		blurb: "db-0 and db-1 start in order, each with its own disk; delete one or scale it away, and it comes back as itself",
@@ -1367,8 +1500,8 @@ export const scenarioGroups: ScenarioGroup[] = [
 	{
 		id: "owners",
 		title: "Who owns a pod",
-		intro: "A Deployment owns ReplicaSets, a ReplicaSet owns pods, and labels tie each pod to its owner. Open get rs in the kubectl panel to follow along.",
-		scenarios: ["rskeeps", "rsowner"],
+		intro: "A Deployment owns ReplicaSets, a ReplicaSet owns pods, and labels tie each pod to its owner. A DaemonSet owns its pods directly. Open get rs in the kubectl panel to follow along.",
+		scenarios: ["rskeeps", "rsowner", "daemonset"],
 	},
 	{
 		id: "health",

@@ -6,6 +6,7 @@ import {
 	parseQuantity,
 	podRequests,
 	Quantity,
+	type V1DaemonSet,
 	type V1Deployment,
 	type V1ReplicaSet,
 	type V1EndpointSlice,
@@ -22,7 +23,7 @@ import {
 	type V1VolumeAttachment,
 	type CoreV1Event,
 } from "@ngrok/webernetes";
-import { ApiImage, BackupImage, DbImage, IngressControllerImage, ProxyImage, WebImage127, WebImage128rc, WebImage129 } from "./images";
+import { ApiImage, BackupImage, DbImage, IngressControllerImage, NodeAgentImage, ProxyImage, WebImage127, WebImage128rc, WebImage129 } from "./images";
 import { INGRESS_NODE_PORT, SHOP_HOST, presets, webDeployment, webService, webSidecarDeployment, webSidecarService } from "./manifests";
 
 /** The web app's own container in a web pod: the one named web, else the first. */
@@ -232,6 +233,7 @@ const PROCESSES: Record<ProcessId, string[]> = {
 		"namespace-controller",
 		"deployment-controller",
 		"replicaset-controller",
+		"daemonset-controller",
 		"statefulset-controller",
 		"pv-controller",
 		"attach-detach-controller",
@@ -323,6 +325,7 @@ export class Sim {
 	replicaSets = new Map<string, V1ReplicaSet>();
 	services = new Map<string, V1Service>();
 	statefulSets = new Map<string, V1StatefulSet>();
+	daemonSets = new Map<string, V1DaemonSet>();
 	storageClasses = new Map<string, V1StorageClass>();
 	claims = new Map<string, V1PersistentVolumeClaim>();
 	volumes = new Map<string, V1PersistentVolume>();
@@ -583,7 +586,7 @@ export class Sim {
 				clusterNetworkResponseLatency: () => 4 + Math.random() * 22,
 			}),
 		});
-		for (const image of [WebImage127, WebImage128rc, WebImage129, ApiImage, ProxyImage, DbImage, BackupImage, IngressControllerImage]) cluster.registerImage(image);
+		for (const image of [WebImage127, WebImage128rc, WebImage129, ApiImage, ProxyImage, DbImage, BackupImage, NodeAgentImage, IngressControllerImage]) cluster.registerImage(image);
 		this.cluster = cluster;
 		this.emitChange();
 	}
@@ -750,6 +753,7 @@ export class Sim {
 		this.cluster.informer("replicasets", track(this.replicaSets), { namespace: NS });
 		this.cluster.informer("services", track(this.services), { namespace: NS });
 		this.cluster.informer("statefulsets", track(this.statefulSets), { namespace: NS });
+		this.cluster.informer("daemonsets", track(this.daemonSets), { namespace: NS });
 		this.cluster.informer("storageclasses", track(this.storageClasses));
 		this.cluster.informer("persistentvolumeclaims", track(this.claims), { namespace: NS });
 		this.cluster.informer("persistentvolumes", track(this.volumes));
@@ -1335,6 +1339,23 @@ export class Sim {
 		await this.cluster.api.appsv1.replaceNamespacedDeployment({ name, namespace: NS, body: dep });
 	}
 
+	/** kubectl rollout restart daemonset/NAME. */
+	async restartDaemonSet(name: string): Promise<void> {
+		const set = await this.cluster.api.appsv1.readNamespacedDaemonSet({ name, namespace: NS });
+		const tmeta = (set.spec!.template.metadata ??= {});
+		tmeta.annotations = { ...tmeta.annotations, "kubectl.kubernetes.io/restartedAt": new Date().toISOString() };
+		await this.cluster.api.appsv1.replaceNamespacedDaemonSet({ name, namespace: NS, body: set });
+	}
+
+	/** kubectl delete daemonset NAME; its pods go with it. */
+	async deleteDaemonSet(name: string): Promise<void> {
+		try {
+			await this.cluster.api.appsv1.deleteNamespacedDaemonSet({ name, namespace: NS });
+		} catch {
+			// already gone
+		}
+	}
+
 	/** kubectl scale rs: change a ReplicaSet's replicas directly, behind its Deployment's back. */
 	async scaleReplicaSet(name: string, count: number): Promise<void> {
 		const rs = await this.cluster.api.appsv1.readNamespacedReplicaSet({ name, namespace: NS });
@@ -1482,12 +1503,20 @@ export class Sim {
 	}
 
 	/**
-	 * kubectl drain: cordon first, then evict. Without the cordon the ReplicaSet's
-	 * replacements could be scheduled straight back onto the node being drained.
+	 * What kubectl drain --ignore-daemonsets would remove. A DaemonSet's pods stay:
+	 * a cordon doesn't keep them out, so their controller would put them straight back.
+	 */
+	drainablePods(nodeName: string): V1Pod[] {
+		return this.podsOnNode(nodeName).filter((p) => !p.metadata?.ownerReferences?.some((o) => o.controller && o.kind === "DaemonSet"));
+	}
+
+	/**
+	 * kubectl drain --ignore-daemonsets: cordon first, then evict. Without the cordon the
+	 * ReplicaSet's replacements could be scheduled straight back onto the node being drained.
 	 */
 	async drainNode(nodeName: string): Promise<void> {
 		if (!this.isCordoned(nodeName)) await this.setCordon(nodeName, true);
-		for (const pod of this.podsOnNode(nodeName)) {
+		for (const pod of this.drainablePods(nodeName)) {
 			await this.killPod(pod.metadata?.name ?? "");
 		}
 	}

@@ -258,6 +258,28 @@ export class BackupImage extends BaseImage {
 	}
 }
 
+/**
+ * What a DaemonSet is for: a program about the node it runs on, such as a log
+ * shipper or a metrics exporter. This one only says which node that is.
+ */
+export class NodeAgentImage extends BaseImage {
+	static readonly imageName = "node-agent";
+	static readonly imageVersion = "1.0";
+	readonly defaultCommand = ["agent"];
+
+	/** Told to stop, it stops: exit code 0. */
+	signalHandler(ctx: ProcessContext, signal: "SIGTERM" | "SIGKILL"): void {
+		if (signal === "SIGTERM") ctx.setTimeout(() => ctx.exit(0), 0);
+	}
+
+	override async exec(ctx: ProcessContext, argv: readonly string[]): Promise<number> {
+		if (argv[0] !== "agent") return await tools((c, a) => super.exec(c, a), ctx, argv);
+		writeResolvConf(ctx);
+		ctx.writeStdout(`watching ${ctx.pod.config.pod?.spec?.nodeName ?? "?"}\n`);
+		return await ctx.waitUntilKilled();
+	}
+}
+
 /** What an IngressClass names in spec.controller for this controller to take on its Ingresses. */
 export const INGRESS_CONTROLLER = "example.com/ingress-controller";
 /** The label its pods carry: how they find each other's addresses. */

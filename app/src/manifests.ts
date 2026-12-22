@@ -344,6 +344,20 @@ export const backupPod = {
 	},
 } satisfies ClusterApplyResource;
 
+/** One pod for each node. There is no replicas field: the number of nodes is the number of pods. */
+export const nodeAgent = {
+	apiVersion: "apps/v1",
+	kind: "DaemonSet",
+	metadata: { name: "node-agent", namespace: "default", labels: { app: "node-agent" } },
+	spec: {
+		selector: { matchLabels: { app: "node-agent" } },
+		template: {
+			metadata: { labels: { app: "node-agent" } },
+			spec: { containers: [{ name: "agent", image: "node-agent:1.0" }] },
+		},
+	},
+} satisfies ClusterApplyResource;
+
 /** A Deployment whose pods each request so much CPU. What they use of it is another matter: nothing. */
 export function batchDeployment(replicas: number, cpu: string) {
 	return {
