@@ -101,6 +101,7 @@ stopped node or a broken image never lingers.
 | a pod gets its disk | a claim waits for its first pod, gets a disk, and keeps it when the pod is deleted and comes back on another node; then the claim is deleted and the disk with it |
 | a StatefulSet keeps names and disks | db-0 and db-1 start in order, each with its own disk; deleted or scaled away, each comes back with its name, its DNS name and its disk |
 | a node dies holding a disk | the replacement pod can't start while its disk is attached to the dead node; tainting the node `out-of-service` lets the disk move |
+| a drain waits for the budget | a PodDisruptionBudget refuses an eviction with 429; `kubectl drain` asks again every 5 s, and succeeds once a fourth pod is Ready |
 | node failure | a node loses power; its pods are errors, then not endpoints, then replaced elsewhere; then it comes back |
 | routing by host and path | an Ingress alone does nothing; then an ingress controller, a proxy in a pod, follows its rules, and is deleted to show that everything goes through it |
 | load spike | req/s up, a burst of 25, back down |

@@ -338,6 +338,13 @@ let markSeen: Map<string, { node: string; status: string; ready: string }> | nul
 /** Off while the demo sets itself up: a room full of rings on arrival says nothing. */
 let marksOn = false;
 let markTimer = 0;
+/** What the drain button does now. */
+function drainTitle(nodeName: string): string {
+	if (!sim.isDraining(nodeName)) return "kubectl drain: cordon the node, then evict its pods";
+	const refused = [...sim.refusedEvictions(nodeName)].map(([pod, message]) => `${pod}: ${message} Trying again every 5 seconds.`);
+	return ["draining · click to stop, like Ctrl-C", ...refused].join("\n");
+}
+
 /** Pods deleted from the inspector or by kubectl drain: that deletion was the person's, not a controller's. */
 const deletedByHand = new Set<string>();
 
@@ -1377,7 +1384,7 @@ function nodeRackHtml(nodeName: string): string {
 		ctl: `
 			<div class="cl">${led(powered ? "g blink" : "")}<span class="lbl">kubelet</span></div>
 			${btn(cordoned ? "uncordon" : "cordon", { act: `cordon|${nodeName}`, on: cordoned, tiny: true, disabled: !sim.apiOk })}
-			${btn("drain", { act: `drain|${nodeName}`, tiny: true, disabled: (cordoned && sim.drainablePods(nodeName).length === 0) || !sim.apiOk || !powered })}
+			${btn("drain", { act: `drain|${nodeName}`, on: sim.isDraining(nodeName), tiny: true, title: drainTitle(nodeName), disabled: !sim.isDraining(nodeName) && ((cordoned && sim.drainablePods(nodeName).length === 0) || !sim.apiOk || !powered) })}
 			<span class="disp cidr">${esc(podCidrOf(nodeName))}</span>`,
 		stack: rulesRowHtml(nodeName, powered) + bridge + nodeComponentsHtml(nodeName, powered, cordoned) + units,
 		foot: [
@@ -1952,7 +1959,7 @@ function compInspectorHtml(id: string): string {
 		case "controllers": {
 			title = "kube-controller-manager";
 			sub = "kube-system · control plane";
-			what = "Runs the control loops. Each one compares what is declared with what exists and acts on the difference: Deployments make ReplicaSets, ReplicaSets make or delete pods, the DaemonSet controller keeps one pod on every node, the Job controller runs pods until enough have succeeded, the EndpointSlice controller lists a Service's ready pods, the attach-detach controller moves network disks to the nodes whose pods need them, the node lifecycle controller evicts pods from dead nodes.";
+			what = "Runs the control loops. Each one compares what is declared with what exists and acts on the difference: Deployments make ReplicaSets, ReplicaSets make or delete pods, the DaemonSet controller keeps one pod on every node, the Job controller runs pods until enough have succeeded, the disruption controller works out how many pods may be evicted, the EndpointSlice controller lists a Service's ready pods, the attach-detach controller moves network disks to the nodes whose pods need them, the node lifecycle controller evicts pods from dead nodes.";
 			rows = [row("State", state("controllers"))];
 			for (const name of [...sim.deployments.keys()].sort()) {
 				const r = sim.rolloutOf(name);
@@ -1966,6 +1973,7 @@ function compInspectorHtml(id: string): string {
 				rows.push(row(`Job/${esc(name)}`, `${job.status?.succeeded ?? 0}/${job.spec?.completions ?? 1} succeeded ${dim(`${failed}${end ? ` · ${end.type}` : ""}`)}`));
 			}
 			for (const [name, set] of sim.daemonSets) rows.push(row(`DaemonSet/${esc(name)}`, `${set.status?.numberReady ?? 0}/${set.status?.desiredNumberScheduled ?? 0} ready ${dim("· one for each node that will have it")}`));
+			for (const [name, { status }] of sim.budgets) rows.push(row(`PodDisruptionBudget/${esc(name)}`, `${status?.disruptionsAllowed ?? 0} may be evicted ${dim(`· ${status?.currentHealthy ?? 0} healthy, ${status?.desiredHealthy ?? 0} needed`)}`));
 			for (const va of sim.attachments.values()) {
 				const pv = sim.volumes.get(va.spec.source.persistentVolumeName ?? "");
 				rows.push(row("VolumeAttachment", `${esc(pv ? diskName(pv) : "")} ${dim(`${va.status?.attached ? "attached" : "attaching"} to ${esc(va.spec.nodeName)}`)}`));
@@ -4361,6 +4369,10 @@ function handleAction(act: string): void {
 		case "begin": startOver(a as StartMode); break;
 		case "cordon": attempt(sim.setCordon(a, !sim.isCordoned(a))); break;
 		case "drain":
+			if (sim.isDraining(a)) {
+				sim.stopDrain(a);
+				break;
+			}
 			// kubectl drain's evictions are the person's, not a controller's
 			for (const p of sim.drainablePods(a)) if (p.metadata?.name) deletedByHand.add(p.metadata.name);
 			attempt(sim.drainNode(a));

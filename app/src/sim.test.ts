@@ -836,6 +836,50 @@ describe("Sim integration with webernetes", () => {
 		expect([s.jobs.size, s.pods.size]).toEqual([0, 0]);
 	}, 90_000);
 
+	it("plays \"a drain waits for the budget\" as its text tells it, and undoes it when stopped partway", async () => {
+		sim = new Sim();
+		const s = sim;
+		await s.boot("empty");
+		const sc = scenarios.find((x) => x.id === "budget")!;
+		const [apply, drain, scale, end] = sc.steps;
+		const out = async (step: (typeof sc.steps)[number]) => ((await step.run(s)) as { stdout: string }).stdout;
+		const web = () => [...s.pods.values()].filter((p) => p.metadata?.labels?.app === "web");
+		const ready = () => web().filter((p) => s.podUiState(p) === "ready").length;
+		let fewest = Infinity;
+		let watching = false;
+		s.onChange(() => {
+			if (watching) fewest = Math.min(fewest, ready());
+		});
+
+		expect(await out(apply)).toBe("NAME   ALLOWED DISRUPTIONS\nweb    0");
+		watching = true;
+		expect(await out(drain)).toContain("(will retry after 5s): Cannot evict pod as it would violate the pod's disruption budget.");
+		const node = [...s.nodes.keys()].find((n) => s.isDraining(n))!;
+		expect(s.isCordoned(node)).toBe(true);
+		// it asks again, and is refused again
+		await new Promise((r) => setTimeout(r, 6000));
+		const stuck = s.drainablePods(node);
+		expect(stuck.map((p) => p.metadata?.labels?.app)).toEqual(["web"]);
+		expect(s.podUiState(stuck[0])).toBe("ready");
+
+		expect(await out(scale)).toBe(`pod/${stuck[0].metadata!.name} evicted\nnode/${node} drained`);
+		expect(s.drainablePods(node)).toEqual([]);
+		expect(fewest).toBe(3);
+		watching = false;
+		await end.run(s);
+		expect(s.isCordoned(node)).toBe(false);
+		expect(s.budgets.size).toBe(0);
+		expect(ready()).toBe(3);
+
+		// stopped while the drain waits
+		await apply.run(s);
+		await drain.run(s);
+		await sc.restore!(s);
+		await waitUntil(() => s.budgets.size === 0);
+		expect([...s.nodes.keys()].filter((n) => s.isDraining(n) || s.isCordoned(n))).toEqual([]);
+		await waitUntil(() => ready() === 3);
+	}, 120_000);
+
 	it("plays \"a pod no node will take\" as its text tells it, and undoes it when stopped partway", async () => {
 		sim = new Sim();
 		const s = sim;

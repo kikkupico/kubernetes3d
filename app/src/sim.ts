@@ -16,6 +16,7 @@ import {
 	type V1Lease,
 	type V1Node,
 	type V1Pod,
+	type V1PodDisruptionBudget,
 	type V1PersistentVolume,
 	type V1PersistentVolumeClaim,
 	type V1Service,
@@ -236,6 +237,7 @@ const PROCESSES: Record<ProcessId, string[]> = {
 		"replicaset-controller",
 		"daemonset-controller",
 		"job-controller",
+		"disruption-controller",
 		"ttl-after-finished-controller",
 		"statefulset-controller",
 		"pv-controller",
@@ -289,6 +291,15 @@ const UNREACHABLE = "node.kubernetes.io/unreachable";
 type Server = Cluster["servers"][number];
 type SystemPod = NonNullable<Parameters<Cluster["api"]["corev1"]["createNamespacedPod"]>[0]["body"]>;
 
+/** How long kubectl drain waits before it asks again. */
+const EVICTION_RETRY_MS = 5000;
+
+interface Drain {
+	/** By pod: what the API server answered last. */
+	refused: Map<string, string>;
+	stopped: boolean;
+}
+
 const sleep = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
 
 /** The file every image writes at start and the liveness probe reads. Delete it and the kubelet restarts the container. */
@@ -330,6 +341,9 @@ export class Sim {
 	statefulSets = new Map<string, V1StatefulSet>();
 	daemonSets = new Map<string, V1DaemonSet>();
 	jobs = new Map<string, V1Job>();
+	budgets = new Map<string, V1PodDisruptionBudget>();
+	/** The kubectl drain running for a node, if there is one. */
+	private drains = new Map<string, Drain>();
 	storageClasses = new Map<string, V1StorageClass>();
 	claims = new Map<string, V1PersistentVolumeClaim>();
 	volumes = new Map<string, V1PersistentVolume>();
@@ -759,6 +773,7 @@ export class Sim {
 		this.cluster.informer("statefulsets", track(this.statefulSets), { namespace: NS });
 		this.cluster.informer("daemonsets", track(this.daemonSets), { namespace: NS });
 		this.cluster.informer("jobs", track(this.jobs), { namespace: NS });
+		this.cluster.informer("poddisruptionbudgets", track(this.budgets), { namespace: NS });
 		this.cluster.informer("storageclasses", track(this.storageClasses));
 		this.cluster.informer("persistentvolumeclaims", track(this.claims), { namespace: NS });
 		this.cluster.informer("persistentvolumes", track(this.volumes));
@@ -1361,6 +1376,15 @@ export class Sim {
 		}
 	}
 
+	/** kubectl delete pdb NAME */
+	async deleteBudget(name: string): Promise<void> {
+		try {
+			await this.cluster.api.policyv1.deleteNamespacedPodDisruptionBudget({ name, namespace: NS });
+		} catch {
+			// already gone
+		}
+	}
+
 	/** kubectl delete job NAME. kubectl asks for its pods to go too; the API by itself would leave them. */
 	async deleteJob(name: string): Promise<void> {
 		try {
@@ -1527,12 +1551,61 @@ export class Sim {
 	/**
 	 * kubectl drain --ignore-daemonsets: cordon first, then evict. Without the cordon the
 	 * ReplicaSet's replacements could be scheduled straight back onto the node being drained.
+	 * An eviction, unlike a delete, can be refused by a PodDisruptionBudget. kubectl then
+	 * tries again every 5 seconds, for as long as it takes. Resolves when the pods are gone,
+	 * or when the drain is stopped.
 	 */
 	async drainNode(nodeName: string): Promise<void> {
-		if (!this.isCordoned(nodeName)) await this.setCordon(nodeName, true);
-		for (const pod of this.drainablePods(nodeName)) {
-			await this.killPod(pod.metadata?.name ?? "");
+		this.stopDrain(nodeName);
+		const drain: Drain = { refused: new Map(), stopped: false };
+		this.drains.set(nodeName, drain);
+		this.emitChange();
+		try {
+			if (!this.isCordoned(nodeName)) await this.setCordon(nodeName, true);
+			await Promise.all(this.drainablePods(nodeName).map((pod) => this.evictPod(pod, drain)));
+		} finally {
+			if (this.drains.get(nodeName) === drain) this.drains.delete(nodeName);
+			this.emitChange();
 		}
+	}
+
+	/** Ctrl-C on a kubectl drain. The node stays cordoned, and what was evicted stays evicted. */
+	stopDrain(nodeName: string): void {
+		const drain = this.drains.get(nodeName);
+		if (!drain) return;
+		drain.stopped = true;
+		this.drains.delete(nodeName);
+		this.emitChange();
+	}
+
+	isDraining(nodeName: string): boolean {
+		return this.drains.has(nodeName);
+	}
+
+	/** The pods a drain is waiting to evict, and what the API server said about each. */
+	refusedEvictions(nodeName: string): ReadonlyMap<string, string> {
+		return this.drains.get(nodeName)?.refused ?? new Map();
+	}
+
+	private async evictPod(pod: V1Pod, drain: Drain): Promise<void> {
+		const name = pod.metadata?.name ?? "";
+		const isThere = () => this.pods.get(name)?.metadata?.uid === pod.metadata?.uid;
+		while (!drain.stopped && isThere()) {
+			try {
+				await this.cluster.api.corev1.createNamespacedPodEviction({ name, namespace: NS, body: { metadata: { name, namespace: NS } } });
+				break;
+			} catch (err) {
+				const { code, body } = err as { code?: number; body?: { message?: string } };
+				// already gone, or nobody to ask: only "too many requests" is worth another try
+				if (code !== 429) return;
+				drain.refused.set(name, body?.message ?? "");
+				this.emitChange();
+			}
+			const next = Date.now() + EVICTION_RETRY_MS;
+			while (!drain.stopped && isThere() && Date.now() < next) await sleep(100);
+		}
+		if (drain.refused.delete(name)) this.emitChange();
+		while (!drain.stopped && isThere()) await sleep(100);
 	}
 
 	/**

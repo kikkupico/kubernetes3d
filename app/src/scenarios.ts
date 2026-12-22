@@ -1,6 +1,6 @@
 import type { ClusterApplyResource } from "@ngrok/webernetes";
 import { addressOf, hostsOf } from "./ingress";
-import { backupPod, batchDeployment, pinnedPod, SHOP_HOST, dbService, dbStatefulSet, diskClass, notesClaim, ingressClass, ingressControllerDeployment, ingressControllerService, job, nodeAgent, notesDeployment, notesPod, ordersDbService, reportPod, shopIngress, webDeployment, webService } from "./manifests";
+import { backupPod, batchDeployment, pinnedPod, SHOP_HOST, dbService, dbStatefulSet, diskClass, notesClaim, ingressClass, ingressControllerDeployment, ingressControllerService, job, nodeAgent, webBudget, notesDeployment, notesPod, ordersDbService, reportPod, shopIngress, webDeployment, webService } from "./manifests";
 import { containerReason, readyColumn, type Sim } from "./sim";
 
 export interface ScenarioStep {
@@ -268,6 +268,15 @@ async function replaceAgent(sim: Sim, node: string): Promise<{ stdout: string }>
 	return getAgents(sim);
 }
 
+/** Drain the node, unless the scenario is stopped first. */
+async function drainUntil(sim: Sim, node: string, stopped: () => boolean): Promise<void> {
+	let done = false;
+	const draining = sim.drainNode(node).finally(() => (done = true));
+	await sim.waitUntil(() => done || stopped(), 40_000);
+	if (!done) sim.stopDrain(node);
+	await draining;
+}
+
 async function uncordonEvery(sim: Sim): Promise<void> {
 	const node = everyCordoned;
 	everyCordoned = undefined;
@@ -305,6 +314,46 @@ async function runJob(sim: Sim, manifest: ReturnType<typeof job>): Promise<{ std
 async function undoJobs(sim: Sim): Promise<void> {
 	await Promise.all(JOBS.map((name) => sim.deleteJob(name)));
 	await sim.waitUntil(() => JOBS.every((name) => !sim.jobs.has(name) && jobPods(sim, name).length === 0), 40_000);
+}
+
+/** "a drain waits for the budget". */
+const budget = stoppable();
+const BUDGET = webBudget(3).metadata.name;
+/** The node drained in it, the drain itself, and how many web pods there were. */
+let budgetNode: string | undefined;
+let budgetDrain: Promise<void> = Promise.resolve();
+let budgetReplicas = 3;
+const readyWeb = (sim: Sim) => webPods(sim).filter((p) => sim.podUiState(p) === "ready");
+const webOn = (sim: Sim, node: string | undefined) => webPods(sim).find((p) => p.spec?.nodeName === node && !p.metadata?.deletionTimestamp);
+/** The one drained: node-2, or another if it has no web pod. */
+const nodeWithWeb = (sim: Sim) => {
+	const nodes = [...sim.nodes.keys()].sort();
+	return [nodes[1], ...nodes].find((n) => webOn(sim, n)) ?? nodes[1];
+};
+
+/** What kubectl get pdb prints, less the columns that only repeat the manifest. */
+function getBudget(sim: Sim): { stdout: string } {
+	const allowed = sim.budgets.get(BUDGET)?.status?.disruptionsAllowed ?? 0;
+	return { stdout: `NAME   ALLOWED DISRUPTIONS\n${BUDGET.padEnd(7)}${allowed}` };
+}
+
+/** The disruption controller has counted this many healthy pods. */
+async function budgetCounts(sim: Sim, healthy: number): Promise<void> {
+	await sim.waitUntil(() => budget.stopped || sim.budgets.get(BUDGET)?.status?.currentHealthy === healthy, 40_000);
+}
+
+async function scaleWeb(sim: Sim, count: number): Promise<void> {
+	await sim.setReplicas("web", count);
+	await sim.waitUntil(() => budget.stopped || (webPods(sim).length === count && readyWeb(sim).length === count), 40_000);
+}
+
+async function undoBudget(sim: Sim): Promise<void> {
+	const node = budgetNode;
+	budgetNode = undefined;
+	if (node) sim.stopDrain(node);
+	await budgetDrain.catch(() => {});
+	await Promise.all([sim.deleteBudget(BUDGET), node ? sim.setCordon(node, false) : undefined]);
+	if (sim.deployments.has("web")) await sim.setReplicas("web", budgetReplicas);
 }
 
 /** "a pod no node will take". */
@@ -1258,8 +1307,7 @@ export const scenarios: Scenario[] = [
 					every.step(async () => {
 						const node = agentNode(sim);
 						if (!sim.isCordoned(node)) everyCordoned = node;
-						await sim.drainNode(node);
-						await sim.waitUntil(() => every.stopped || sim.drainablePods(node).length === 0, 40_000);
+						await drainUntil(sim, node, () => every.stopped);
 						return getAgents(sim);
 					}),
 				holdMs: 8000,
@@ -1483,6 +1531,81 @@ export const scenarios: Scenario[] = [
 		},
 	},
 	{
+		id: "budget",
+		title: "a drain waits for the budget",
+		blurb: "a PodDisruptionBudget refuses an eviction, and kubectl drain keeps asking until there is a pod to spare",
+		summary: "A drain evicts pods, and an eviction asks the PodDisruptionBudget first. Only evictions do: kubectl delete, a rolling update and a node that loses power never ask it.",
+		readout: "pods",
+		steps: [
+			{
+				label: "kubectl apply -f web-pdb.yaml · minAvailable: 3",
+				look: "room",
+				watch: "a PodDisruptionBudget says how many of the web pods must stay Ready. The disruption controller counts them: three are, three must be, so none may be evicted now. It writes that number into the budget's status and does nothing else",
+				output: true,
+				run: async (sim) => {
+					budget.begin();
+					budgetReplicas = sim.deployments.get("web")?.spec?.replicas ?? 3;
+					await ensureStack(sim);
+					return await budget.step(async () => {
+						await scaleWeb(sim, 3);
+						await sim.apply([webBudget(3)]);
+						await budgetCounts(sim, 3);
+						return getBudget(sim);
+					});
+				},
+				holdMs: 8000,
+			},
+			{
+				label: "kubectl drain node-2 --ignore-daemonsets",
+				look: "room",
+				pod: (sim) => webOn(sim, budgetNode ?? nodeWithWeb(sim))?.metadata?.name,
+				watch: "no budget covers the api pods, so they are evicted. For the web pod the API server answers 429, Too Many Requests: it stays, still serving, and kubectl asks again every 5 seconds",
+				output: true,
+				run: (sim) =>
+					budget.step(async () => {
+						const node = nodeWithWeb(sim);
+						if (!sim.isCordoned(node)) budgetNode = node;
+						const pod = webOn(sim, node)?.metadata?.name ?? "";
+						budgetDrain = sim.drainNode(node);
+						await sim.waitUntil(() => budget.stopped || (sim.refusedEvictions(node).has(pod) && sim.drainablePods(node).length === 1), 40_000);
+						return { stdout: `error when evicting pods/"${pod}" -n "default" (will retry after 5s): ${sim.refusedEvictions(node).get(pod) ?? ""}` };
+					}),
+				holdMs: 9000,
+			},
+			{
+				label: "kubectl scale deployment/web --replicas=4",
+				look: "room",
+				pod: (sim) => webOn(sim, budgetNode)?.metadata?.name,
+				watch: "a fourth web pod starts on another node. Once it is Ready there is one to spare, and the next time kubectl asks, the API server takes one off the number allowed and deletes the pod. The drain is done, and there were never fewer than three Ready",
+				output: true,
+				run: (sim) =>
+					budget.step(async () => {
+						const node = budgetNode ?? nodeWithWeb(sim);
+						const pod = webOn(sim, node)?.metadata?.name ?? "";
+						await sim.setReplicas("web", 4);
+						await sim.waitUntil(() => budget.stopped || !sim.isDraining(node), 60_000);
+						return { stdout: sim.isDraining(node) ? "" : `pod/${pod} evicted\nnode/${node} drained` };
+					}),
+				holdMs: 9000,
+			},
+			{
+				label: "kubectl uncordon node-2 · kubectl delete pdb web",
+				look: "room",
+				watch: "node-2 takes pods again, but nothing moves back by itself: the scheduler places new pods and never moves running ones. web goes back to its number of replicas",
+				run: (sim) =>
+					budget.step(async () => {
+						await undoBudget(sim);
+						await scaleWeb(sim, budgetReplicas);
+					}),
+				holdMs: 3000,
+			},
+		],
+		restore: async (sim) => {
+			await budget.stop();
+			await undoBudget(sim);
+		},
+	},
+	{
 		id: "nodefail",
 		title: "node failure",
 		blurb: "a node loses power: requests to its pods fail until the cluster notices, then new pods are made on other nodes",
@@ -1611,7 +1734,7 @@ export const scenarioGroups: ScenarioGroup[] = [
 	{
 		id: "failure",
 		title: "When things break",
-		intro: "Machines fail and traffic spikes: what the cluster does about it, and what it leaves to you.",
-		scenarios: ["nodefail", "trafficburst"],
+		intro: "Machines fail or need work, and traffic spikes: what the cluster does about it, and what it leaves to you.",
+		scenarios: ["budget", "nodefail", "trafficburst"],
 	},
 ];

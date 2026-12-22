@@ -377,6 +377,16 @@ export function job(name: string, command: string[], spec: { completions?: numbe
 	} satisfies ClusterApplyResource;
 }
 
+/** How many of the web pods must stay Ready when pods are evicted. Only evictions ask it. */
+export function webBudget(minAvailable: number) {
+	return {
+		apiVersion: "policy/v1",
+		kind: "PodDisruptionBudget",
+		metadata: { name: "web", namespace: "default" },
+		spec: { minAvailable, selector: { matchLabels: { app: "web" } } },
+	} satisfies ClusterApplyResource;
+}
+
 /** A Deployment whose pods each request so much CPU. What they use of it is another matter: nothing. */
 export function batchDeployment(replicas: number, cpu: string) {
 	return {
