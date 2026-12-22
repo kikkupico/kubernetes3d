@@ -1,4 +1,13 @@
 import type { ClusterApplyResource } from "@ngrok/webernetes";
+import { INGRESS_CONTROLLER } from "./images";
+
+/**
+ * What a server does when its pod is deleted: go on serving for a second
+ * before SIGTERM. The pod leaves the EndpointSlice and is told to stop at the
+ * same moment, and kube-proxy needs a little time to change its rules, so
+ * without this a request still sent to the pod would be refused.
+ */
+const DRAIN = { preStop: { sleep: { seconds: 1 } } };
 
 export function webDeployment(image = "web:1.27", replicas = 3) {
 	return {
@@ -19,6 +28,7 @@ export function webDeployment(image = "web:1.27", replicas = 3) {
 						{
 							name: "web",
 							image,
+							lifecycle: DRAIN,
 							ports: [{ containerPort: 8080 }],
 							readinessProbe: {
 								httpGet: { path: "/healthz", port: 8080 },
@@ -46,6 +56,8 @@ export function webDeployment(image = "web:1.27", replicas = 3) {
 export const PROXY_PORT = 15001;
 /** The sidecar's image, in the registry beside the app's. */
 export const PROXY_IMAGE = "proxy:1.0";
+/** The ingress controller's image. */
+export const INGRESS_IMAGE = "ingress-controller:1.0";
 
 /**
  * The web Deployment with a classic sidecar: a second container in the same
@@ -71,6 +83,7 @@ export function webSidecarDeployment(image = "web:1.27", replicas = 3) {
 						{
 							name: "proxy",
 							image: PROXY_IMAGE,
+							lifecycle: DRAIN,
 							ports: [{ containerPort: PROXY_PORT }],
 							// the proxy's own health, answered without asking the app:
 							// the app has its own readiness probe for that
@@ -132,6 +145,7 @@ export function apiDeployment(replicas = 2) {
 						{
 							name: "api",
 							image: "go-api:2.4",
+							lifecycle: DRAIN,
 							ports: [{ containerPort: 8080 }],
 							readinessProbe: {
 								httpGet: { path: "/healthz", port: 8080 },
@@ -287,13 +301,93 @@ export function dbStatefulSet(replicas = 2) {
 	} satisfies ClusterApplyResource;
 }
 
+/** The hostname the Ingress answers for. In a real setup DNS points it at the controller's address. */
+export const SHOP_HOST = "shop.example.com";
+/** The NodePort the ingress controller is reached on. */
+export const INGRESS_NODE_PORT = 30080;
+
+/** Rules only: one hostname, /api to the api and everything else to web. Nothing acts on them until a controller for its class runs. */
+export const shopIngress = {
+	apiVersion: "networking.k8s.io/v1",
+	kind: "Ingress",
+	metadata: { name: "shop", namespace: "default" },
+	spec: {
+		ingressClassName: "example",
+		rules: [
+			{
+				host: SHOP_HOST,
+				http: {
+					paths: [
+						{ path: "/api", pathType: "Prefix", backend: { service: { name: "api-svc", port: { number: 8080 } } } },
+						{ path: "/", pathType: "Prefix", backend: { service: { name: "web-svc", port: { number: 80 } } } },
+					],
+				},
+			},
+		],
+	},
+} satisfies ClusterApplyResource;
+
+/** Which controller Ingresses of class "example" are for. */
+export const ingressClass = {
+	apiVersion: "networking.k8s.io/v1",
+	kind: "IngressClass",
+	metadata: { name: "example" },
+	spec: { controller: INGRESS_CONTROLLER },
+} as const satisfies ClusterApplyResource;
+
+/** The controller: an ordinary Deployment. Real ones usually live in a namespace of their own; this room draws only default. */
+export const ingressControllerDeployment = {
+	apiVersion: "apps/v1",
+	kind: "Deployment",
+	metadata: { name: "ingress-controller", namespace: "default", labels: { app: "ingress-controller" } },
+	spec: {
+		replicas: 1,
+		selector: { matchLabels: { app: "ingress-controller" } },
+		template: {
+			metadata: { labels: { app: "ingress-controller" } },
+			spec: {
+				containers: [
+					{
+						name: "controller",
+						image: INGRESS_IMAGE,
+						ports: [{ containerPort: 80 }],
+						readinessProbe: {
+							httpGet: { path: "/healthz", port: 10254 },
+							initialDelaySeconds: 1,
+							periodSeconds: 2,
+						},
+						livenessProbe: {
+							exec: { command: ["cat", "/tmp/healthy"] },
+							initialDelaySeconds: 3,
+							periodSeconds: 2,
+							failureThreshold: 2,
+						},
+					},
+				],
+			},
+		},
+	},
+} satisfies ClusterApplyResource;
+
+/** The one door: the only Service that has to be reachable from outside. */
+export const ingressControllerService = {
+	apiVersion: "v1",
+	kind: "Service",
+	metadata: { name: "ingress-svc", namespace: "default" },
+	spec: {
+		type: "NodePort",
+		selector: { app: "ingress-controller" },
+		ports: [{ port: 80, targetPort: 80, nodePort: INGRESS_NODE_PORT, protocol: "TCP" }],
+	},
+} as const satisfies ClusterApplyResource;
+
 export interface Preset {
 	id: string;
 	label: string;
 	lcd: string;
 	resources: () => ClusterApplyResource[];
 	/** [kind, name] pairs removed by `delete -f` */
-	owns: Array<["Deployment" | "Service" | "StatefulSet" | "StorageClass", string]>;
+	owns: Array<["Deployment" | "Service" | "StatefulSet" | "StorageClass" | "Ingress" | "IngressClass", string]>;
 }
 
 export const presets: Preset[] = [
@@ -365,6 +459,18 @@ export const presets: Preset[] = [
 			["StorageClass", "network-disk"],
 			["Service", "db-svc"],
 			["StatefulSet", "db"],
+		],
+	},
+	{
+		id: "p6",
+		label: "p6",
+		lcd: "ingress.yaml · 4 resources",
+		resources: () => [ingressClass, ingressControllerDeployment, ingressControllerService, shopIngress],
+		owns: [
+			["IngressClass", "example"],
+			["Deployment", "ingress-controller"],
+			["Service", "ingress-svc"],
+			["Ingress", "shop"],
 		],
 	},
 ];

@@ -68,6 +68,9 @@ function createMockSim(): Sim {
 		setNodePower: vi.fn(async (n: string, on: boolean) => {
 			powered.set(n, on);
 		}),
+		ingresses: new Map<string, unknown>(),
+		setFront: vi.fn(),
+		curl: vi.fn(async () => ({ stdout: "" })),
 		claims: new Map<string, unknown>(),
 		statefulSets: new Map<string, unknown>(),
 		apply: vi.fn(async () => {}),

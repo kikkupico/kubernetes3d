@@ -271,7 +271,7 @@ body[data-theme="day"] .wallboard{
 /* ---------- the board's one screen: get pods / get events ---------- */
 .wbscreen{flex:1;min-height:180px;display:flex;flex-direction:column;}
 .wbtabs{display:flex;gap:var(--sp-1);}
-.wbtab{appearance:none;border:none;cursor:pointer;height:var(--ctl);padding:0 var(--sp-3);border-radius:5px 5px 0 0;
+.wbtab{appearance:none;border:none;cursor:pointer;height:var(--ctl);padding:0 var(--sp-2);white-space:nowrap;border-radius:5px 5px 0 0;
   font-family:var(--mono);font-size:var(--fs-data);line-height:var(--lh-ui);color:var(--wb-mute);background:var(--wb-hover);}
 .wbtab.on{background:var(--screen-bg);color:var(--screen-ink);}
 .wallboard .biglcd.wbtable{flex:1;min-height:140px;padding:var(--sp-3);border-top-left-radius:0;font-size:var(--fs-meta);line-height:var(--lh-meta);}

@@ -49,7 +49,7 @@ describe("manifests", () => {
 
 	it("keeps presets resources and owns aligned", () => {
 		const ids = presets.map((p) => p.id);
-		expect(ids).toEqual(["web-deploy", "web-svc", "p1", "p2", "p3", "p4", "p5"]);
+		expect(ids).toEqual(["web-deploy", "web-svc", "p1", "p2", "p3", "p4", "p5", "p6"]);
 
 		for (const p of presets) {
 			const res = p.resources();

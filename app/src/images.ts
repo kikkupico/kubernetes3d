@@ -1,4 +1,18 @@
-import { BaseImage, type ProcessContext } from "@ngrok/webernetes";
+import {
+	BaseImage,
+	makeInformer,
+	type HttpRequest,
+	type HttpResponse,
+	type Informer,
+	type ProcessContext,
+	type V1EndpointSlice,
+	type V1Ingress,
+	type V1IngressBackend,
+	type V1IngressClass,
+	type V1Pod,
+	type V1Service,
+} from "@ngrok/webernetes";
+import { matchIngress } from "./ingress";
 
 /** The api the front end asks for its data — by name, through the Service. */
 const API_URL = "http://api-svc.default.svc.cluster.local:8080/";
@@ -215,5 +229,172 @@ export class DbImage extends BaseImage {
 			return { status: 200, body: `{"db":"1.0","starts":${starts}}\n` };
 		});
 		return await ctx.waitUntilKilled();
+	}
+}
+
+/** What an IngressClass names in spec.controller for this controller to take on its Ingresses. */
+export const INGRESS_CONTROLLER = "example.com/ingress-controller";
+/** The label its pods carry: how they find each other's addresses. */
+const CONTROLLER_LABELS = "app=ingress-controller";
+
+/**
+ * An ingress controller: a reverse proxy that is told what to do by the API.
+ * Kubernetes has none of its own, so this is a program in a pod like any
+ * other. It watches Ingresses, IngressClasses, Services and EndpointSlices,
+ * and for each request finds the rule for its host and path, then sends it
+ * straight to a ready pod's IP from the Service's EndpointSlices. As in
+ * ingress-nginx or Traefik, the backend Service is only looked up: its
+ * ClusterIP, and so kube-proxy's rules, are not in the path.
+ *
+ * In a real cluster it also needs a ServiceAccount allowed to read those
+ * objects; there is no RBAC here.
+ */
+export class IngressControllerImage extends BaseImage {
+	static readonly imageName = "ingress-controller";
+	static readonly imageVersion = "1.0";
+	readonly defaultCommand = ["controller"];
+
+	private ingresses = new Map<string, V1Ingress>();
+	private classes = new Map<string, V1IngressClass>();
+	private services = new Map<string, V1Service>();
+	private slices = new Map<string, V1EndpointSlice>();
+	private pods = new Map<string, V1Pod>();
+	/** Requests sent per Service, for taking its endpoints in turn. */
+	private turns = new Map<string, number>();
+	private syncing = false;
+	private dirty = false;
+
+	override async exec(ctx: ProcessContext, argv: readonly string[]): Promise<number> {
+		if (argv[0] !== "controller") return await tools((c, a) => super.exec(c, a), ctx, argv);
+		ctx.fs.write(LIVENESS_FILE, "ok\n");
+		writeResolvConf(ctx);
+		const { corev1, discoveryv1, networkingv1 } = ctx.api;
+		const changed = () => void this.syncStatus(ctx);
+		const net = "/apis/networking.k8s.io/v1";
+		const informers = [
+			this.follow(this.ingresses, makeInformer(ctx.kubeConfig, `${net}/ingresses`, () => networkingv1.listIngressForAllNamespaces()), changed),
+			this.follow(this.classes, makeInformer(ctx.kubeConfig, `${net}/ingressclasses`, () => networkingv1.listIngressClass()), changed),
+			this.follow(this.services, makeInformer(ctx.kubeConfig, "/api/v1/services", () => corev1.listServiceForAllNamespaces())),
+			this.follow(this.slices, makeInformer(ctx.kubeConfig, "/apis/discovery.k8s.io/v1/endpointslices", () => discoveryv1.listEndpointSliceForAllNamespaces())),
+			this.follow(
+				this.pods,
+				makeInformer(ctx.kubeConfig, "/api/v1/pods", () => corev1.listPodForAllNamespaces({ labelSelector: CONTROLLER_LABELS }), CONTROLLER_LABELS),
+				changed,
+			),
+		];
+		try {
+			for (const informer of informers) await informer.start();
+			// it listens only once it knows the rules, so its readiness probe can't pass before
+			ctx.listenHttp(10254, async () => ({ status: 200, body: "ok\n" }));
+			ctx.listenHttp(80, async (_reqCtx, request) => await this.route(ctx, request));
+			return await ctx.waitUntilKilled();
+		} finally {
+			await Promise.all(informers.map((informer) => informer.stop()));
+		}
+	}
+
+	private follow<T extends { metadata?: { name?: string; namespace?: string } }>(map: Map<string, T>, informer: Informer<T>, changed?: () => void): Informer<T> {
+		const key = (o: T) => `${o.metadata?.namespace ?? ""}/${o.metadata?.name ?? ""}`;
+		const set = (o: T) => {
+			map.set(key(o), o);
+			changed?.();
+		};
+		informer.on("add", set);
+		informer.on("update", set);
+		informer.on("delete", (o) => {
+			map.delete(key(o));
+			changed?.();
+		});
+		return informer;
+	}
+
+	/** The Ingresses whose class names this controller. Any other is somebody else's, or nobody's. */
+	private mine(): V1Ingress[] {
+		return [...this.ingresses.values()].filter((i) => this.classes.get(`/${i.spec?.ingressClassName ?? ""}`)?.spec?.controller === INGRESS_CONTROLLER);
+	}
+
+	private async route(ctx: ProcessContext, request: HttpRequest): Promise<HttpResponse> {
+		const match = matchIngress(this.mine(), request.host, request.url.pathname);
+		if (!match) return { status: 404, body: "404 Not Found: no rule for this host and path\n" };
+		const namespace = match.ingress.metadata?.namespace ?? "default";
+		const endpoints = this.endpointsFor(namespace, match.backend);
+		if (endpoints.length === 0) return { status: 503, body: "503 Service Temporarily Unavailable\n" };
+		const service = `${namespace}/${match.backend.service?.name ?? ""}`;
+		const turn = this.turns.get(service) ?? 0;
+		this.turns.set(service, turn + 1);
+		// an endpoint that refuses the connection is passed over for the next one
+		for (let i = 0; i < endpoints.length; i++) {
+			const to = endpoints[(turn + i) % endpoints.length];
+			try {
+				return await ctx.fetch(`http://${to}${request.url.pathname}${request.url.search}`, {
+					method: request.method,
+					headers: { Host: request.host, "X-Forwarded-Host": request.host },
+					body: request.body,
+				});
+			} catch {
+				// try the next
+			}
+		}
+		return { status: 502, body: "502 Bad Gateway\n" };
+	}
+
+	/** ip:port of each ready endpoint behind a backend, by way of the Service's port name. */
+	private endpointsFor(namespace: string, backend: V1IngressBackend): string[] {
+		const name = backend.service?.name;
+		const want = backend.service?.port;
+		const port = this.services.get(`${namespace}/${name}`)?.spec?.ports?.find((p) => (want?.name ? p.name === want.name : p.port === want?.number));
+		if (!name || !port) return [];
+		return [...this.slices.values()]
+			.filter((s) => s.metadata?.namespace === namespace && s.metadata?.labels?.["kubernetes.io/service-name"] === name)
+			.flatMap((s) => {
+				const target = s.ports?.find((p) => (p.name ?? "") === (port.name ?? ""))?.port;
+				return target ? s.endpoints.filter((e) => e.conditions?.ready !== false).map((e) => `${e.addresses[0]}:${target}`) : [];
+			})
+			.sort();
+	}
+
+	/**
+	 * Write where the controller can be reached into each of its Ingresses: the
+	 * IPs of the nodes its pods run on, the same list from every replica, so
+	 * that they don't overwrite one another. One pass at a time; a change
+	 * during a pass asks for another.
+	 */
+	private async syncStatus(ctx: ProcessContext): Promise<void> {
+		this.dirty = true;
+		if (this.syncing) return;
+		this.syncing = true;
+		try {
+			while (this.dirty && !ctx.err()) {
+				this.dirty = false;
+				try {
+					await this.writeStatus(ctx);
+				} catch {
+					// the API is away, or someone else wrote first: again in a moment
+					await ctx.sleep(1000);
+					this.dirty = true;
+				}
+			}
+		} catch {
+			// killed while it waited
+		} finally {
+			this.syncing = false;
+		}
+	}
+
+	private async writeStatus(ctx: ProcessContext): Promise<void> {
+		const running = [...this.pods.values()].filter((p) => p.status?.phase === "Running" && !p.metadata?.deletionTimestamp);
+		// between two pods the old address stands, as nobody is there to change it
+		if (running.length === 0) return;
+		const ips = [...new Set(running.map((p) => p.status?.hostIP ?? ""))].filter(Boolean).sort();
+		const want = ips.map((ip) => ({ ip }));
+		for (const ingress of this.mine()) {
+			if (JSON.stringify(ingress.status?.loadBalancer?.ingress ?? []) === JSON.stringify(want)) continue;
+			const { name = "", namespace = "default" } = ingress.metadata ?? {};
+			const latest = await ctx.api.networkingv1.readNamespacedIngress({ name, namespace }).catch(() => undefined);
+			// deleted in the meantime
+			if (!latest) continue;
+			latest.status = { loadBalancer: { ingress: want } };
+			await ctx.api.networkingv1.replaceNamespacedIngressStatus({ name, namespace, body: latest });
+		}
 	}
 }

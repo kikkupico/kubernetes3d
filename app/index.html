@@ -219,6 +219,9 @@
           not when a request passes. Amber requests are web
           pods calling api-svc. A request crosses the pod network only when the pod that answers
           is on another node.</p>
+          <p>Apply <b>ingress.yaml</b> to give both apps one hostname. An <b>Ingress</b> is only rules;
+          the ingress controller, a proxy in a pod, follows them, so each request first goes to that
+          pod and from there to a web or api pod's own IP.</p>
         </section>
         <section>
           <h3>things to try</h3>

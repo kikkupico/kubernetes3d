@@ -43,10 +43,12 @@ import "@ambientcss/components/styles.css";
 import "./style.css";
 import "./serverroom.css";
 
-import type { V1PersistentVolume, V1Pod } from "@ngrok/webernetes";
+import type { V1Ingress, V1PersistentVolume, V1Pod } from "@ngrok/webernetes";
 import { buildSteps, takeApart, type BuildStep } from "./build";
-import { NODE_GRACE_MS, NODE_TOLERATION_MS, Sim, STARTUP_STEPS, WEB_VERSIONS, containerReason, containerStatus, containersOf, imagesOf, mainContainer, type ComponentId, type PulseInfo, type StartMode, type StartupStep, type DnsLookup, type PodVolume } from "./sim";
-import { PROXY_IMAGE, presets } from "./manifests";
+import { NODE_GRACE_MS, NODE_TOLERATION_MS, Sim, STARTUP_STEPS, WEB_VERSIONS, containerReason, containerStatus, containersOf, imagesOf, mainContainer, type ComponentId, type PulseInfo, type Front, type StartMode, type StartupStep, type DnsLookup, type PodVolume } from "./sim";
+import { INGRESS_IMAGE, PROXY_IMAGE, SHOP_HOST, presets } from "./manifests";
+import { addressOf, hostsOf } from "./ingress";
+import { INGRESS_CONTROLLER } from "./images";
 import { scenarioGroups, scenarios, type Scenario, type ScenarioStep } from "./scenarios";
 import { btn, esc, holoSwitch, led, mdot, rocker, seg } from "./widgets";
 import { Camera, P, faceMatrix, onFace, rectOf, setOrigin, union, v3, type Face, type Pt, type Rect, type V3 } from "./iso";
@@ -62,11 +64,12 @@ const MANIFEST: Record<string, { file: string; what: string }> = {
 	p2: { file: "api.yaml", what: "Deployment api ×2 · Service api-svc ClusterIP" },
 	p3: { file: "stack.yaml", what: "both: web ×3 · api ×2" },
 	p5: { file: "db.yaml", what: "StatefulSet db ×2, each with its own disk · StorageClass network-disk" },
+	p6: { file: "ingress.yaml", what: "Ingress shop · an ingress controller and its class · ingress-svc NodePort" },
 	p4: { file: "web-sidecar.yaml", what: "web ×3, each with a proxy sidecar · web-svc → :15001" },
 };
 
-/** Every image the registry holds: the web releases, the api, the sidecar proxy and the db. */
-const REGISTRY_IMAGES = [...WEB_VERSIONS, "go-api:2.4", PROXY_IMAGE, "db:1.0"];
+/** Every image the registry holds: the web releases, the api, the sidecar proxy, the db and the ingress controller. */
+const REGISTRY_IMAGES = [...WEB_VERSIONS, "go-api:2.4", PROXY_IMAGE, "db:1.0", INGRESS_IMAGE];
 
 type Tone = "up" | "boot" | "fault" | "halt";
 
@@ -94,7 +97,8 @@ const built = new Set<string>();
 /** Whether requests are drawn riding the cables — off by default, a busy cluster is a lot of dots. */
 let pulsesEnabled = false;
 /** Which output the board's screen shows. */
-let readout: "pods" | "rs" | "events" = "pods";
+type Readout = "pods" | "rs" | "ing" | "events";
+let readout: Readout = "pods";
 /** The scenario playing out, and the step it is on. */
 let scenarioRunning: string | null = null;
 let scenarioStepLabel = "";
@@ -272,7 +276,10 @@ const nodeNames = (): string[] => [...sim.nodes.keys()].sort();
 const serverOf = (nodeName: string) => sim.cluster?.servers?.find((s) => s.name === nodeName);
 const podCidrOf = (nodeName: string): string => serverOf(nodeName)?.podCIDR ?? "—";
 const nodeIpOf = (nodeName: string): string => serverOf(nodeName)?.ipAddresses?.[0] ?? "—";
-const nodePort = (): number | undefined => sim.services.get("web-svc")?.spec?.ports?.[0]?.nodePort;
+/** The NodePort the client calls: web-svc's, or the ingress controller's. */
+const nodePort = (): number | undefined => sim.services.get(sim.frontService)?.spec?.ports?.[0]?.nodePort;
+/** The URL the client asks for, up to its path. */
+const clientUrl = (host: string): string => `http://${sim.front === "ingress" ? SHOP_HOST : host}:${nodePort() ?? ""}`;
 
 function nodeReady(nodeName: string): boolean {
 	return !!sim.nodes.get(nodeName)?.status?.conditions?.some((c) => c.type === "Ready" && c.status === "True");
@@ -938,6 +945,46 @@ function serviceHtml(svcName: string, kind: "web" | "api"): string {
 	);
 }
 
+/** An Ingress's rules, in the order of its spec. */
+const ingressRules = (ing: V1Ingress): Array<{ host: string; path: string; type: string; service: string; port: string }> =>
+	(ing.spec?.rules ?? []).flatMap((r) =>
+		(r.http?.paths ?? []).map((p) => ({
+			host: r.host ?? "*",
+			path: p.path ?? "/",
+			type: p.pathType,
+			service: p.backend.service?.name ?? "",
+			port: String(p.backend.service?.port?.number ?? p.backend.service?.port?.name ?? ""),
+		})),
+	);
+
+/** The class's controller has pods running: something acts on this Ingress. */
+const ingressServed = (ing: V1Ingress): boolean =>
+	sim.ingressClasses.get(ing.spec?.ingressClassName ?? "")?.spec?.controller === INGRESS_CONTROLLER && controllerPods().some((p) => sim.podUiState(p) === "ready");
+const controllerPods = (): V1Pod[] => [...sim.pods.values()].filter((p) => p.metadata?.labels?.app === "ingress-controller");
+
+/** An Ingress: rules, and nothing else. Its lamp is lit only while a controller is there to follow them. */
+function ingressHtml(ing: V1Ingress): string {
+	const name = ing.metadata?.name ?? "";
+	const rules = ingressRules(ing)
+		.map((r) => `<span>${esc(r.path)} <span class="dim">→</span> ${esc(r.service)}</span>`)
+		.join("<br>");
+	return tallUnitHtml(
+		"ing",
+		96,
+		`${esc(name)} <span class="dim">Ingress · class ${esc(ing.spec?.ingressClassName ?? "none")}</span>`,
+		"",
+		`<div class="lcd swroutes"><span class="dim">${esc(hostsOf(ing))}</span><br>${rules}</div>`,
+		ingressServed(ing) ? `address<br>${esc(addressOf(ing) || "—")}` : "no controller<br>follows it",
+		ingressServed(ing) ? "up" : "boot",
+		"",
+		`ing:${name}`,
+		true,
+	);
+}
+
+/** The Services the room has a panel for. */
+const DRAWN_SERVICES: Array<[string, "web" | "api"]> = [["ingress-svc", "web"], ["web-svc", "web"], ["api-svc", "api"], ["db-svc", "api"]];
+
 function clusterNetworkHtml(): string {
 	const cidr = sim.cluster?.serviceCIDR ?? "10.96.0.0/12";
 	const range = sim.cluster?.nodePortRange;
@@ -958,7 +1005,8 @@ function clusterNetworkHtml(): string {
 						? "starting"
 						: "stopped<br>no name resolves",
 			});
-	const svcs = serviceHtml("web-svc", "web") + serviceHtml("api-svc", "api") + serviceHtml("db-svc", "api");
+	const svcs = DRAWN_SERVICES.map(([name, kind]) => serviceHtml(name, kind)).join("");
+	const ings = [...sim.ingresses.values()].map(ingressHtml);
 	return rackShell({
 		cls: "netrack",
 		attrs: `data-jump-key="net"`,
@@ -969,9 +1017,10 @@ function clusterNetworkHtml(): string {
 		// blanking panels fill the rest of the rack, about one unit each: each Service takes about two units' space
 		stack:
 			podNetworkHtml() +
+			ings.join("") +
 			(svcs || blankHtml("", `<span class="blanknote">no Services</span>`)) +
 			dns +
-			Array.from({ length: 7 - ["web-svc", "api-svc", "db-svc"].filter((n) => sim.services.has(n)).length }, () => blankHtml()).join(""),
+			Array.from({ length: Math.max(0, 7 - ings.length - DRAWN_SERVICES.filter(([n]) => sim.services.has(n)).length) }, () => blankHtml()).join(""),
 		foot: [`${sim.services.size} Services`, `${[...sim.services.keys()].reduce((n, s) => n + sim.endpointsOf(s).filter((e) => e.ready).length, 0)} ready endpoints`],
 		roofLabel: "cluster network",
 		jumpKey: "net",
@@ -1117,7 +1166,9 @@ function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: bo
 	// the sandbox is known from the IP, or from the kubelet's events, which come before it posts the IP
 	const sandbox = !!ip || sim.startups.get(podName)?.at.sandbox !== undefined;
 	const step = state === "creating" && powered && ["Pending", "ContainerCreating"].includes(status) ? sim.startupStep(podName) : undefined;
-	const nm = bigName(`${pod.metadata?.labels?.app ?? podName.split("-")[0]} <span class="sname">${esc(podName)}</span>`);
+	const app = pod.metadata?.labels?.app ?? podName.split("-")[0];
+	// beside a long app name there is only room for the part that tells its pods apart
+	const nm = bigName(`${app} <span class="sname">${esc(app.length > LINE_CHARS ? `…-${podName.split("-").at(-1)}` : podName)}</span>`);
 	// every pod has the same face: its name on top, then a window per container
 	// (one line each: state, image, restarts) and the pause container's under them
 	return `
@@ -1411,7 +1462,7 @@ function outsideHtml(): string {
 			<div class="dmfront wpfront ${selComp === "client" ? "sel" : ""}" data-comp="client">
 				<div class="rkhead"><span class="rknm">client</span><span class="dmlab">outside the cluster</span></div>
 				<div class="dmbody">
-					<span class="wprow"><i class="pt wan" id="client-p"></i><span class="disp">${target && np ? `GET http://${esc(target)}:${np}/` : `<span class="dim">no NodePort to call</span>`}</span></span>
+					<span class="wprow"><i class="pt wan" id="client-p"></i><span class="disp">${target && np ? `GET ${esc(clientUrl(target)).replace(/:(?=\d+$)/, "<wbr>:")}/` : `<span class="dim">no NodePort to call</span>`}</span></span>
 					<span class="disp">${sim.rps > 0 ? `${sim.rps} req/s${sim.successRate() === 0 ? ` · <span class="err">connection refused</span>` : ""}` : "idle"}</span>
 				</div>
 			</div>
@@ -1590,6 +1641,22 @@ function wiresHtml(wires: Wire[], notes: string[] = []): string {
 	);
 }
 
+/** The cables between one pod and others: each one's veth, and the pod network where they are on different nodes. */
+function podPaths(podName: string, others: string[]): string[] {
+	const node = sim.pods.get(podName)?.spec?.nodeName;
+	const keys = new Set<string>([`net:${podName}`]);
+	for (const other of others) {
+		const at = sim.pods.get(other)?.spec?.nodeName;
+		if (!at) continue;
+		keys.add(`net:${other}`);
+		if (at !== node) {
+			keys.add(`fab:${node}`);
+			keys.add(`fab:${at}`);
+		}
+	}
+	return [...keys];
+}
+
 /**
  * A pod's cables. Calls between web and api go out of one pod's veth, across
  * the pod network only when the other pod is on another node, and into the
@@ -1602,21 +1669,20 @@ function podWires(podName: string): Wire[] {
 	const svc = serviceOf(podName);
 	const image = imagesOf(pod).join(", ");
 	const peer = podName.startsWith("web") ? "api" : podName.startsWith("api") ? "web" : "";
-	const ew = new Set<string>([`net:${podName}`]);
-	for (const p of sim.pods.values()) {
-		const name = p.metadata?.name;
-		const at = p.spec?.nodeName;
-		if (!peer || !name?.startsWith(`${peer}-`) || !at) continue;
-		ew.add(`net:${name}`);
-		if (at !== node) {
-			ew.add(`fab:${node}`);
-			ew.add(`fab:${at}`);
-		}
-	}
+	const ew = podPaths(podName, peer ? [...sim.pods.keys()].filter((n) => n.startsWith(`${peer}-`)) : []);
 	const wires: Wire[] = [{ id: "net", cls: "net", text: `veth → cni0 on ${esc(node)}`, keys: [`net:${podName}`, `fab:${node}`] }];
-	if (svc && !headless(svc)) wires.push({ id: "svc", cls: "svc", text: `${esc(svc)} → this endpoint, by the node's iptables rules`, keys: [`svc:${node}`, ...(podName.startsWith("web") ? ["ext"] : [])] });
-	if (peer === "api") wires.push({ id: "ew", cls: "ew", text: "calls api-svc over the pod network", keys: [...ew], quiet: true });
-	if (peer === "web") wires.push({ id: "ew", cls: "ew", text: "called by web pods through api-svc", keys: [...ew], quiet: true });
+	if (svc && !headless(svc)) wires.push({ id: "svc", cls: "svc", text: `${esc(svc)} → this endpoint, by the node's iptables rules`, keys: [`svc:${node}`, ...(svc === sim.frontService ? ["ext"] : [])] });
+	if (pod.metadata?.labels?.app === "ingress-controller") {
+		const backends = new Set([...sim.ingresses.values()].filter(ingressServed).flatMap(ingressRules).map((r) => r.service));
+		const eps = [...backends].flatMap((s) => sim.endpointsOf(s).filter((e) => e.ready).map((e) => e.podName));
+		if (eps.length) wires.push({ id: "ew", cls: "ew", text: `sends each request on to a pod of ${esc([...backends].join(" or "))}, by the pod's own IP`, keys: podPaths(podName, eps) });
+	} else if (svc) {
+		const from = controllerPods().map((p) => p.metadata?.name ?? "");
+		if (from.length && [...sim.ingresses.values()].some((i) => ingressServed(i) && ingressRules(i).some((r) => r.service === svc)))
+			wires.push({ id: "ing", cls: "ew", text: "called by the ingress controller, by this pod's own IP", keys: podPaths(podName, from), quiet: true });
+	}
+	if (peer === "api") wires.push({ id: "ew", cls: "ew", text: "calls api-svc over the pod network", keys: ew, quiet: true });
+	if (peer === "web") wires.push({ id: "ew", cls: "ew", text: "called by web pods through api-svc", keys: ew, quiet: true });
 	const disks = sim.claimVolumesOf(pod).filter((v) => v.network && v.attached);
 	if (disks.length) wires.push({ id: "vol", cls: "vol", text: `${esc(disks.map((v) => v.claimName).join(", "))}: a network disk attached to ${esc(node)}, mounted by the kubelet`, keys: disks.map((v) => `vol:${v.pv?.metadata?.name ?? ""}:${node}`) });
 	wires.push({ id: "mg", cls: "mg", text: `kubelet on ${esc(node)} reports its status`, keys: [`watch:kl:${node}`] });
@@ -1667,7 +1733,7 @@ function compWires(id: string): Wire[] {
 			return [
 				{ id: "fab", cls: "fab", text: "each node's cni0 uplinks onto the pod network", keys: nodes.map((n) => `fab:${n}`) },
 				{ id: "prog", cls: "prog", text: "kube-proxy writes the Services into every node's iptables rules", keys: powered.map((n) => `prog:${n}`), quiet: true },
-				{ id: "ext", cls: "ext", text: "the client reaches web-svc's NodePort on a node", keys: ["ext"], quiet: true },
+				{ id: "ext", cls: "ext", text: `the client reaches ${sim.frontService}'s NodePort on a node`, keys: ["ext"], quiet: true },
 			];
 		case "etcd":
 			return [{ id: "etcd", cls: "etcd", text: "only kube-apiserver talks to it", keys: ["etcd"] }];
@@ -1685,9 +1751,19 @@ function compWires(id: string): Wire[] {
 				{ id: "prog", cls: "prog", text: "kube-proxy on every node writes it into the node's iptables rules", keys: powered.map((n) => `prog:${n}`) },
 				{ id: "rules", cls: "svc", text: "the rules DNAT its traffic into cni0", keys: powered.map((n) => `svc:${n}`) },
 			];
-			if (np) w.push({ id: "ext", cls: "ext", text: `the client calls nodePort ${np} on a node`, keys: ["ext"] });
+			if (np && arg === sim.frontService) w.push({ id: "ext", cls: "ext", text: `the client calls nodePort ${np} on a node`, keys: ["ext"] });
 			w.push({ id: "eps", cls: "net", text: `${eps.length} ready endpoint${eps.length === 1 ? "" : "s"}: each a pod's veth`, keys: eps.map((e) => `net:${e.podName}`) });
 			if (!headless(arg)) w.push({ id: "kp", cls: "mg", text: "kube-proxy learns its endpoints by watching kube-apiserver", keys: nodes.map((n) => `watch:kp:${n}`), quiet: true });
+			return w;
+		}
+		case "ing": {
+			const ing = sim.ingresses.get(arg);
+			if (!ing || !ingressServed(ing)) return [];
+			const pods = controllerPods().map((p) => p.metadata?.name ?? "");
+			const eps = [...new Set(ingressRules(ing).map((r) => r.service))].flatMap((s) => sim.endpointsOf(s).filter((e) => e.ready).map((e) => e.podName));
+			const w: Wire[] = [{ id: "ctl", cls: "net", text: "the ingress controller's pod: every request for this host goes through it", keys: pods.map((p) => `net:${p}`) }];
+			if (sim.front === "ingress") w.push({ id: "ext", cls: "ext", text: `the client calls ingress-svc's nodePort ${nodePort()} on a node`, keys: ["ext"] });
+			w.push({ id: "eps", cls: "ew", text: "from there, straight to a pod of the Service its rule names", keys: pods.flatMap((p) => podPaths(p, eps)) });
 			return w;
 		}
 		case "kubelet":
@@ -1911,7 +1987,9 @@ function compInspectorHtml(id: string): string {
 			const selector = Object.entries(svc?.spec?.selector ?? {}).map(([k, v]) => `${k}=${v}`).join(",");
 			title = `service/${arg}`;
 			sub = "namespace default";
-			what = headless(arg)
+			what = arg === "ingress-svc" && svc
+				? "The way in to the ingress controller, and so to every app that has an Ingress. A NodePort here; with a cloud provider, usually a LoadBalancer."
+				: headless(arg)
 				? "A headless Service: no IP of its own, so kube-proxy writes no rules for it. CoreDNS answers its name with the IPs of its ready pods, and gives each StatefulSet pod a name of its own, such as db-0.db-svc."
 				: svc?.spec?.type === "NodePort"
 				? "A stable IP and name in front of a changing set of pods, picked by label. A NodePort Service also opens the same port on every node, so something outside the cluster can call it."
@@ -1922,6 +2000,30 @@ function compInspectorHtml(id: string): string {
 				row("Port", `${port?.port ?? "—"}/TCP → ${esc(String(port?.targetPort ?? "—"))}${port?.nodePort ? ` ${dim(`· NodePort ${port.nodePort}`)}` : ""}`),
 				row("Selector", esc(selector || "—")),
 				row("Endpoints", eps.length ? eps.map((e) => `${esc(e.ip)} ${dim(esc(short(e.podName)))}${e.ready ? "" : ` <span class="warnt">not ready</span>`}`).join("<br>") : dim("none")),
+			];
+			break;
+		}
+		case "ing": {
+			const ing = sim.ingresses.get(arg);
+			title = `ingress/${arg}`;
+			sub = "namespace default";
+			if (!ing) {
+				what = "This Ingress has been deleted.";
+				break;
+			}
+			const cls = ing.spec?.ingressClassName ?? "";
+			const klass = sim.ingressClasses.get(cls);
+			const served = ingressServed(ing);
+			what = "Rules for HTTP requests from outside: which Service gets a request, by its host and path. An Ingress does nothing itself, and Kubernetes has no controller for it. An ingress controller, a proxy running in a pod, watches for Ingresses of its class and does what they say.";
+			rows = [
+				row("Class", `${esc(cls || "none")} ${klass ? dim(`· controller ${esc(klass.spec?.controller ?? "")}`) : `<span class="warnt">no such IngressClass</span>`}`),
+				row("Controller", served ? `<b class="st-up">Running</b> ${dim(`· ${esc(controllerPods().map((p) => p.metadata?.name ?? "").join(", "))}`)}` : `<span class="warnt">none ready</span> ${dim("· nothing follows these rules")}`),
+				row("Address", addressOf(ing) ? `${esc(addressOf(ing))} ${dim("· the node the controller's pod runs on, written here by the controller")}` : dim("none · its controller fills it in")),
+				...ingressRules(ing).map((r, k, all) => row(k === 0 || all[k - 1].host !== r.host ? esc(r.host) : "", `${esc(r.path)} ${dim(esc(r.type))} → ${esc(r.service)}:${esc(r.port)} ${dim(`· ${sim.endpointsOf(r.service).filter((e) => e.ready).length} ready`)}`)),
+			];
+			notes = [
+				served ? "the controller reads the EndpointSlices and picks a pod itself, so the backend Services' ClusterIPs are not in the path" : "",
+				served ? "it learns the rules by watching kube-apiserver, like any controller" : "",
 			];
 			break;
 		}
@@ -2111,9 +2213,9 @@ function compInspectorHtml(id: string): string {
 			const rate = sim.successRate();
 			title = "client";
 			sub = "outside the cluster";
-			what = "Something outside the cluster sending HTTP requests. It can only reach a NodePort on a node's IP; from there kube-proxy's rules take each request to a ready web pod.";
+			what = "Something outside the cluster sending HTTP requests. It can only reach a NodePort on a node's IP; from there kube-proxy's rules take each request to a ready pod: a web pod, or the ingress controller's, which reads the host and path and passes it on.";
 			rows = [
-				row("Calls", target && np ? esc(`GET http://${nodeIpOf(target)}:${np}/`) + ` ${dim(esc(target))}` : dim("no NodePort to call")),
+				row("Calls", target && np ? esc(`GET ${clientUrl(nodeIpOf(target))}/`) + ` ${dim(sim.front === "ingress" ? `and /api, in turn · DNS would point the name at a node, here ${esc(target)}` : esc(target))}` : dim("no NodePort to call")),
 				row("Rate", sim.rps > 0 ? `${sim.rps} req/s` : dim("idle")),
 				row("2xx", rate === undefined ? dim("—") : `${Math.floor(rate * 100)}% ${dim("· last 10s")}`),
 				row("Latency", sim.rps > 0 ? `${Math.round(sim.avgLatency())} ms avg` : dim("—")),
@@ -2629,6 +2731,14 @@ function boardHtml(): string {
 		screen = rows
 			? `<table class="podt"><thead><tr><th>NAME</th><th>DESIRED</th><th>CURRENT</th><th>READY</th><th>IMAGES</th><th>OWNER</th></tr></thead><tbody>${rows}</tbody></table>`
 			: `<span class="dim">No resources found in default namespace.</span>`;
+	} else if (readout === "ing") {
+		// kubectl get ingress, less AGE
+		const rows = [...sim.ingresses.values()]
+			.map((i) => `<tr class="${ingressServed(i) ? "" : "warnt"}" data-comp="ing:${esc(i.metadata?.name ?? "")}"><td>${esc(i.metadata?.name ?? "")}</td><td>${esc(i.spec?.ingressClassName ?? "<none>")}</td><td>${esc(hostsOf(i))}</td><td>${esc(addressOf(i))}</td><td>80</td></tr>`)
+			.join("");
+		screen = rows
+			? `<table class="podt"><thead><tr><th>NAME</th><th>CLASS</th><th>HOSTS</th><th>ADDRESS</th><th>PORTS</th></tr></thead><tbody>${rows}</tbody></table>`
+			: `<span class="dim">No resources found in default namespace.</span>`;
 	} else {
 		const evs = sim.events
 			.slice(0, 30)
@@ -2661,6 +2771,10 @@ function boardHtml(): string {
 		${deploymentHtml()}
 		${fc.open}
 			<div class="wbtitle">${fc.btn}client <span class="dim">· requests to NodePort${np ? ` :${np}` : ""}</span></div>
+			${sim.services.has("ingress-svc") ? `<div class="wbfield"><span class="wbk">calls</span><span class="seg3">
+				<button class="segb ${sim.front === "nodeport" ? "on" : ""}" type="button" data-act="front|nodeport" aria-pressed="${sim.front === "nodeport"}" title="straight to web-svc's own NodePort">web-svc</button>
+				<button class="segb ${sim.front === "ingress" ? "on" : ""}" type="button" data-act="front|ingress" aria-pressed="${sim.front === "ingress"}" title="http://${SHOP_HOST}, / and /api in turn, through the ingress controller">${SHOP_HOST}</button>
+			</span></div>` : ""}
 			<div class="wbfield"><span class="wbk">rate</span>
 				<span class="wbstepper">
 					<button class="wbstep" type="button" data-act="rps|-1" aria-label="fewer requests per second" ${sim.rps <= 0 ? "disabled" : ""}>−</button>
@@ -2676,6 +2790,7 @@ function boardHtml(): string {
 			<div class="wbtabs" role="tablist">
 				<button class="wbtab ${readout === "pods" ? "on" : ""}" type="button" role="tab" aria-selected="${readout === "pods"}" data-act="readout|pods">get pods</button>
 				<button class="wbtab ${readout === "rs" ? "on" : ""}" type="button" role="tab" aria-selected="${readout === "rs"}" data-act="readout|rs">get rs</button>
+				${sim.ingresses.size > 0 || readout === "ing" ? `<button class="wbtab ${readout === "ing" ? "on" : ""}" type="button" role="tab" aria-selected="${readout === "ing"}" data-act="readout|ing">get ingress</button>` : ""}
 				<button class="wbtab ${readout === "events" ? "on" : ""}" type="button" role="tab" aria-selected="${readout === "events"}" data-act="readout|events">get events</button>
 			</div>
 			<div class="biglcd wbtable">${screen}</div>
@@ -2712,7 +2827,7 @@ function leads(): Lead[] {
 	if (api && up("scheduler")) out.push({ key: "watch:sch", from: "sch-p", to: "api-sch", kind: "watch" });
 	if (api && up("controllers")) out.push({ key: "watch:cm", from: "cm-p", to: "api-cm", kind: "watch" });
 	const ingress = sim.ingressNode();
-	if (ingress && sim.services.has("web-svc")) {
+	if (ingress && sim.services.has(sim.frontService)) {
 		out.push({ key: "ext", from: "client-p", to: `np-${ingress}`, kind: "ext", tray: true });
 	}
 	nodeNames().forEach((nodeName, idx) => {
@@ -3510,7 +3625,8 @@ function northSouthHops(info: PulseInfo): Array<[string, boolean]> {
 /**
  * Pod to pod through a Service. It never leaves the cluster: out of the calling
  * pod into its node's cni0, across the pod network only if the endpoint is on
- * another node. Two pods on the same node never leave the bridge.
+ * another node. Two pods on the same node never leave the bridge. An ingress
+ * controller calls the pod's IP itself, along the same cables.
  */
 function eastWestHops(info: PulseInfo): Array<[string, boolean]> {
 	eastWest++;
@@ -3518,8 +3634,8 @@ function eastWestHops(info: PulseInfo): Array<[string, boolean]> {
 	const fromNode = slotOf(from)?.node;
 	const toNode = slotOf(info.podName!)?.node;
 	if (!fromNode || !toNode) return [];
-	// the rule that picked the endpoint is in the calling pod's node's kernel
-	flash(`rules-lamp-${fromNode}`, 260);
+	// the rule that picked the endpoint is in the calling pod's node's kernel; an ingress controller picks its own
+	if (info.serviceName) flash(`rules-lamp-${fromNode}`, 260);
 	const hops: Array<[string, boolean]> = [[`net:${from}`, false]];
 	if (fromNode !== toNode) {
 		hops.push([`fab:${fromNode}`, false]);
@@ -4085,9 +4201,9 @@ function followTick(): void {
 }
 
 /** The whole room; on a phone, where that is a thumbnail, the pod that has the step's disk. */
-function lookAt(key: "storage" | "room"): void {
+function lookAt(key: "storage" | "net" | "room"): void {
 	if (!camera) return;
-	if (key === "storage") {
+	if (key !== "room") {
 		camera.auto = false;
 		focusRack(key, true);
 		return;
@@ -4133,7 +4249,7 @@ function handleAction(act: string): void {
 		case "roll": attempt(sim.rolloutRestart(selDeploy)); break;
 		case "setimg": if (a !== sim.webImage()) attempt(sim.setWebImage(a)); break;
 		case "strategy": if (a !== sim.strategyOf(selDeploy)) attempt(sim.setStrategy(selDeploy, a as "RollingUpdate" | "Recreate")); break;
-		case "readout": readout = a as "pods" | "rs" | "events"; scheduleRender(); break;
+		case "readout": readout = a as Readout; scheduleRender(); break;
 		case "scenario": playScenario(a); break;
 		case "scenario-stop": stopScenario(); break;
 		case "scenarios":
@@ -4178,6 +4294,7 @@ function handleAction(act: string): void {
 		case "delete-pvc": attempt(sim.deleteClaim(a)); break;
 		case "bind": if (a && b) attempt(sim.bindPod(b, a)); break;
 		case "burst": sim.burst(); break;
+		case "front": sim.setFront(a as Front); break;
 		case "replicas": {
 			const cur = sim.deployments.get(selDeploy)?.spec?.replicas ?? 0;
 			attempt(sim.setReplicas(selDeploy, Math.max(0, Math.min(8, cur + Number(a)))));

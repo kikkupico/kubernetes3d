@@ -204,4 +204,25 @@ test.describe("kubernetes3d server room", () => {
 		await expect(page.locator('path[data-lead^="vol:"]')).toHaveCount(0);
 		await expect(page.locator(".bay[data-comp]")).toHaveCount(2);
 	});
+
+	test("ingress.yaml: rules, a controller pod that follows them, and a client that calls the hostname", async ({ page }) => {
+		await skipWelcomeModal(page);
+		await page.goto("/");
+		await expect(page.locator('[data-sel^="web-"].up').first()).toBeVisible({ timeout: 20_000 });
+		await expect(page.locator('[data-act="readout|ing"]')).toHaveCount(0);
+
+		await page.locator('[data-act="card|p6"]').click();
+		await page.locator('[data-act="apply"]').first().click();
+		await expect(page.locator('#dcrow [data-sel^="ingress-controller-"].up')).toBeVisible({ timeout: 20_000 });
+		await expect(page.locator('#dcrow [data-comp="ing:shop"].up')).toContainText("api-svc");
+
+		await page.locator('[data-act="readout|ing"]').click();
+		await expect(page.locator('tr[data-comp="ing:shop"]')).toContainText(/shop\.example\.com\d+\.\d+\.\d+\.\d+/, { timeout: 10_000 });
+		await page.locator('[data-act="front|ingress"]').click();
+		await expect(page.locator('[data-act="front|ingress"]')).toHaveAttribute("aria-pressed", "true");
+
+		await page.locator('[data-act="delete-f"]').first().click();
+		await expect(page.locator('#dcrow [data-comp="ing:shop"]')).toHaveCount(0, { timeout: 20_000 });
+		await expect(page.locator('[data-act="front|ingress"]')).toHaveCount(0);
+	});
 });

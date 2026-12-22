@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClusterApplyResource, V1Pod } from "@ngrok/webernetes";
+import { addressOf } from "./ingress";
+import { SHOP_HOST, shopIngress } from "./manifests";
 import { scenarios } from "./scenarios";
 import { LIVENESS_FILE, Sim, WEB_VERSIONS, containerReason, containerStatus, mainContainer } from "./sim";
 
-async function waitUntil(pred: () => boolean, timeoutMs = 15_000): Promise<void> {
+async function waitUntil(pred: () => boolean | Promise<boolean>, timeoutMs = 15_000): Promise<void> {
 	const t0 = Date.now();
 	while (Date.now() - t0 < timeoutMs) {
-		if (pred()) return;
+		if (await pred()) return;
 		await new Promise((r) => setTimeout(r, 50));
 	}
 	throw new Error("waitUntil timed out");
@@ -566,4 +568,101 @@ describe("Sim integration with webernetes", () => {
 		await waitUntil(() => sim!.pods.size === 0 && sim!.disks().length === 0 && sim!.storageClasses.size === 0);
 		for (const n of sim.nodes.keys()) expect([sim.isPowered(n), sim.isOutOfService(n), sim.isLost(n)]).toEqual([true, false, false]);
 	}, 120_000);
+
+	it("routes by host and path through an ingress controller that is a pod", { timeout: 60_000 }, async () => {
+		sim = new Sim();
+		const s = sim;
+		const direct: string[] = [];
+		s.onPulse((p) => {
+			if (p.internal && !p.serviceName) direct.push(`${p.fromPodName?.startsWith("ingress-controller-")} ${p.podName?.split("-")[0]}`);
+		});
+		await s.boot("empty");
+		await s.applyPreset("p3");
+		await Promise.all([s.waitForEndpoints("web-svc"), s.waitForEndpoints("api-svc")]);
+
+		// rules alone do nothing
+		await s.apply([shopIngress]);
+		expect((await s.curl(SHOP_HOST, "/")).stdout).toContain("Connection refused");
+		expect(addressOf(s.ingresses.get("shop"))).toBe("");
+		s.setFront("ingress");
+		expect(s.front).toBe("nodeport");
+
+		await s.applyPreset("p6");
+		await s.waitForEndpoints("ingress-svc");
+		expect(s.front).toBe("ingress");
+		expect((await s.curl(SHOP_HOST, "/")).stdout).toContain("web 1.27 ok");
+		expect((await s.curl(SHOP_HOST, "/api")).stdout).toBe('{"api":"2.4"}');
+		expect((await s.curl("blog.example.com", "/")).stdout).toContain("404");
+		expect(new Set(direct)).toEqual(new Set(["true web", "true api"]));
+
+		// an Ingress of a class that isn't its own is not its business
+		await s.apply([{ ...shopIngress, metadata: { name: "other", namespace: "default" }, spec: { ingressClassName: "nobody", rules: [{ ...shopIngress.spec.rules[0], host: "other.example.com" }] } }]);
+		await waitUntil(() => s.ingresses.has("other"), 5_000);
+		expect((await s.curl("other.example.com", "/")).stdout).toContain("404");
+
+		// the controller writes the address of the node it runs on, and then leaves the object alone
+		const controller = () => [...s.pods.values()].find((p) => p.metadata?.labels?.app === "ingress-controller" && !p.metadata.deletionTimestamp);
+		const ipOf = (node = "") => s.nodes.get(node)?.status?.addresses?.find((a) => a.type === "InternalIP")?.address;
+		await waitUntil(() => addressOf(s.ingresses.get("shop")) === ipOf(controller()?.spec?.nodeName), 5_000);
+		const settled = s.ingresses.get("shop")?.metadata?.resourceVersion;
+		await new Promise((r) => setTimeout(r, 700));
+		expect(s.ingresses.get("shop")?.metadata?.resourceVersion).toBe(settled);
+
+		expect(addressOf(s.ingresses.get("other"))).toBe("");
+
+		// no endpoints behind the rule: the controller says so itself
+		await retryConflict(() => s.setReplicas("api", 0));
+		await waitUntil(() => s.endpointsOf("api-svc").every((e) => !e.ready), 10_000);
+		await waitUntil(async () => (await s.curl(SHOP_HOST, "/api")).stdout.startsWith("503"), 5_000);
+
+		// it is an ordinary pod: without it nothing gets in, and its replacement carries on
+		const old = controller()!.metadata!.name!;
+		await s.killPod(old);
+		await waitUntil(async () => (await s.curl(SHOP_HOST, "/")).stdout.includes("refused"), 5_000);
+		await waitUntil(async () => (await s.curl(SHOP_HOST, "/")).stdout.includes("web 1.27 ok"), 15_000);
+		expect(controller()?.metadata?.name).not.toBe(old);
+
+		await s.deletePreset("p6");
+		await waitUntil(() => !s.ingresses.has("shop") && !s.ingressClasses.has("example") && !s.services.has("ingress-svc"), 5_000);
+		expect(s.front).toBe("nodeport");
+	});
+
+	it("plays \"routing by host and path\" as its text tells it, and cleans up when stopped partway", async () => {
+		sim = new Sim();
+		const s = sim;
+		await s.boot("empty");
+		const sc = scenarios.find((x) => x.id === "ingress")!;
+		const [stack, rules, install, client, api, blog, kill, end] = sc.steps;
+		const out = async (step: (typeof sc.steps)[number]) => ((await step.run(s)) as { stdout: string }).stdout;
+		const left = () => [s.ingresses.size, s.ingressClasses.size, Number(s.deployments.has("ingress-controller")), Number(s.services.has("ingress-svc"))];
+
+		await stack.run(s);
+		expect((await out(rules)).split("\n")[1]).toMatch(/^shop +example +shop\.example\.com$/);
+		expect((await out(install)).split("\n")[1]).toMatch(/^shop +example +shop\.example\.com +\d+\.\d+\.\d+\.\d+$/);
+		await client.run(s);
+		expect(s.front).toBe("ingress");
+		expect(await out(api)).toBe('{"api":"2.4"}');
+		expect(await out(blog)).toContain("404");
+
+		// requests fail while the controller's pod is replaced, though every app pod stays Ready
+		s.setRps(5);
+		await waitUntil(() => s.stats.ok > 3, 10_000);
+		const failed = s.stats.err;
+		await kill.run(s);
+		await waitUntil(() => s.stats.err > failed, 10_000);
+		expect([...s.pods.values()].filter((p) => p.metadata?.labels?.app !== "ingress-controller").every((p) => s.podUiState(p) === "ready")).toBe(true);
+		const ok = s.stats.ok;
+		await waitUntil(() => s.stats.ok > ok + 3, 15_000);
+		s.setRps(0);
+		await end.run(s);
+		expect(left()).toEqual([0, 0, 0, 0]);
+		expect(s.front).toBe("nodeport");
+
+		// stopped while the controller is still being installed
+		await rules.run(s);
+		const running = install.run(s);
+		await sc.restore!(s);
+		await running;
+		expect(left()).toEqual([0, 0, 0, 0]);
+	}, 60_000);
 });

@@ -1,4 +1,5 @@
-import { dbService, dbStatefulSet, diskClass, notesClaim, notesDeployment, notesPod } from "./manifests";
+import { addressOf, hostsOf } from "./ingress";
+import { SHOP_HOST, dbService, dbStatefulSet, diskClass, notesClaim, ingressClass, ingressControllerDeployment, ingressControllerService, notesDeployment, notesPod, shopIngress } from "./manifests";
 import type { Sim } from "./sim";
 
 export interface ScenarioStep {
@@ -9,8 +10,8 @@ export interface ScenarioStep {
 	holdMs: number;
 	/** What to look at in the room while this step plays out, and why it happens. */
 	watch?: string;
-	/** Where the camera goes for this step, instead of to the busiest node: the storage plate, or the whole room. */
-	look?: "storage" | "room";
+	/** Where the camera goes for this step, instead of to the busiest node: the storage plate, the cluster network rack, or the whole room. */
+	look?: "storage" | "net" | "room";
 	/** With `look: "room"`, the pod a phone shows, where the whole room is a thumbnail. Otherwise the first with a disk. */
 	pod?: string | ((sim: Sim) => string | undefined);
 	/** Show what the step's command printed: `run` resolves to it. */
@@ -31,7 +32,7 @@ export interface Scenario {
 	 */
 	restore?: (sim: Sim) => unknown;
 	/** Which kubectl readout shows it best: the board switches to it while it plays. */
-	readout?: "pods" | "rs" | "events";
+	readout?: "pods" | "rs" | "ing" | "events";
 }
 
 /**
@@ -123,6 +124,35 @@ async function deleteDb(sim: Sim): Promise<void> {
 	await sim.waitUntil(() => dbPods(sim).length === 0);
 	await Promise.all(dbClaims(sim).map((name) => sim.deleteClaim(name)));
 	await sim.waitUntil(() => dbClaims(sim).length === 0 && !sim.disks().some((pv) => pv.spec?.claimRef?.name?.startsWith("data-db-")));
+}
+
+/** Set when "routing by host and path" is stopped, so a step still under way makes nothing more. */
+let shopStopped = false;
+/** The apply under way, which goes through its resources one by one: a clean-up has to wait for the last. */
+let shopApplying: Promise<unknown> = Promise.resolve();
+
+function applyShop(sim: Sim, resources: Parameters<Sim["apply"]>[0]): Promise<unknown> {
+	shopApplying = sim.apply(resources);
+	return shopApplying;
+}
+
+const controllerPod = (sim: Sim): string | undefined => {
+	const pods = [...sim.pods.values()].filter((p) => p.metadata?.labels?.["app"] === "ingress-controller");
+	return (pods.find((p) => !p.metadata?.deletionTimestamp) ?? pods[0])?.metadata?.name;
+};
+
+/** What kubectl get ingress prints. */
+function getIngress(sim: Sim): { stdout: string } {
+	const rows = [["NAME", "CLASS", "HOSTS", "ADDRESS"], ...[...sim.ingresses.values()].map((i) => [i.metadata?.name ?? "", i.spec?.ingressClassName ?? "<none>", hostsOf(i), addressOf(i)])];
+	const widths = [0, 1, 2].map((c) => Math.max(...rows.map((r) => r[c].length)) + 2);
+	return { stdout: rows.map((r) => r.map((cell, c) => cell.padEnd(widths[c] ?? 0)).join("").trimEnd()).join("\n") };
+}
+
+/** The client back on web-svc's NodePort first, so that nothing calls a door that is being taken away. */
+async function deleteShop(sim: Sim): Promise<void> {
+	sim.setFront("nodeport");
+	await sim.deletePreset("p6");
+	await sim.waitUntil(() => !controllerPod(sim) && !sim.ingresses.has(shopIngress.metadata.name));
 }
 
 /** The node "a node dies holding a disk" cut the power of. */
@@ -265,6 +295,93 @@ export const scenarios: Scenario[] = [
 				holdMs: 8000,
 			},
 		],
+	},
+	{
+		id: "ingress",
+		title: "routing by host and path",
+		blurb: "one hostname for two apps: an Ingress has the rules, and a proxy in a pod, the ingress controller, follows them",
+		summary: "An Ingress is only a list of rules. The work is done by an ingress controller, a proxy in an ordinary pod that you install: it watches the Ingresses, and every request goes through it.",
+		readout: "ing",
+		steps: [
+			{ label: "checking the stack is up", run: ensureStack, holdMs: 1200 },
+			{
+				label: "kubectl apply -f shop-ingress.yaml",
+				look: "net",
+				watch: `the rules: for ${SHOP_HOST}, /api goes to api-svc and everything else to web-svc. They are stored in etcd, and that is all that happens. kube-controller-manager has no controller for Ingresses, so nothing reads them and ADDRESS stays empty`,
+				output: true,
+				run: async (sim) => {
+					shopStopped = false;
+					await deleteShop(sim);
+					if (shopStopped) return;
+					await applyShop(sim, [shopIngress]);
+					await sim.waitUntil(() => sim.ingresses.has(shopIngress.metadata.name));
+					return getIngress(sim);
+				},
+				holdMs: 10000,
+			},
+			{
+				label: "kubectl apply -f ingress-controller.yaml",
+				watch: "an ingress controller is a proxy that you install yourself: a Deployment, a Service to reach it by, and an IngressClass that says which Ingresses are its own. Its pod is scheduled and started like any other. Then it watches kube-apiserver, finds the Ingress of its class and writes the address of its node into it",
+				output: true,
+				run: async (sim) => {
+					if (shopStopped) return;
+					await applyShop(sim, [ingressClass, ingressControllerDeployment, ingressControllerService]);
+					await sim.waitUntil(() => shopStopped || sim.endpointsOf("ingress-svc").some((e) => e.ready));
+					await sim.waitUntil(() => shopStopped || !!addressOf(sim.ingresses.get(shopIngress.metadata.name)));
+					return getIngress(sim);
+				},
+				holdMs: 9000,
+			},
+			{
+				label: `client → http://${SHOP_HOST}`,
+				look: "room",
+				pod: controllerPod,
+				watch: "the client now asks for / and /api in turn. Each request arrives at the controller's NodePort and goes to the controller's pod. That reads the host and path, picks the Service, and sends the request on to one of its pods. Turn on requests to see both legs",
+				run: (sim) => {
+					if (!shopStopped) sim.setFront("ingress");
+				},
+				holdMs: 10000,
+			},
+			{
+				label: `curl http://${SHOP_HOST}/api`,
+				look: "room",
+				pod: controllerPod,
+				watch: "the api answers, although api-svc is a ClusterIP Service that can't be reached from outside. The controller is inside. It takes the pod's IP from api-svc's EndpointSlice and calls it directly, so api-svc's ClusterIP and kube-proxy's rules for it are not in the path",
+				output: true,
+				run: (sim) => sim.curl(SHOP_HOST, "/api"),
+				holdMs: 9000,
+			},
+			{
+				label: "curl http://blog.example.com/",
+				look: "room",
+				pod: controllerPod,
+				watch: "the same node, port and pod, but another name in the Host header. No rule has this host, so the controller answers 404 itself and no app sees the request",
+				output: true,
+				run: (sim) => sim.curl("blog.example.com", "/"),
+				holdMs: 8000,
+			},
+			{
+				label: "kubectl delete pod <ingress controller>",
+				watch: "every web and api pod is still Ready, and the rules are still there, but requests fail: the only way in was this pod. Its ReplicaSet makes another, which reads the same Ingress and carries on. Real setups run two or more",
+				run: async (sim) => {
+					const pod = controllerPod(sim);
+					if (pod && !shopStopped) await sim.killPod(pod);
+				},
+				holdMs: 10000,
+			},
+			{
+				label: "kubectl delete -f ingress.yaml",
+				look: "net",
+				watch: "the client goes back to web-svc's own NodePort, and the Ingress, its class and its controller are deleted. web and api never changed",
+				run: deleteShop,
+				holdMs: 4500,
+			},
+		],
+		restore: async (sim) => {
+			shopStopped = true;
+			await shopApplying.catch(() => {});
+			await deleteShop(sim);
+		},
 	},
 	{
 		id: "goodrollout",
@@ -829,8 +946,8 @@ export const scenarioGroups: ScenarioGroup[] = [
 	{
 		id: "network",
 		title: "Finding each other",
-		intro: "Services, EndpointSlices and DNS: how a request finds a pod that can answer it.",
-		scenarios: ["scaleout", "dns"],
+		intro: "Services, EndpointSlices, DNS and Ingress: how a request finds a pod that can answer it.",
+		scenarios: ["scaleout", "dns", "ingress"],
 	},
 	{
 		id: "rollouts",

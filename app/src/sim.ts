@@ -6,6 +6,8 @@ import {
 	type V1Deployment,
 	type V1ReplicaSet,
 	type V1EndpointSlice,
+	type V1Ingress,
+	type V1IngressClass,
 	type V1Node,
 	type V1Pod,
 	type V1PersistentVolume,
@@ -16,8 +18,8 @@ import {
 	type V1VolumeAttachment,
 	type CoreV1Event,
 } from "@ngrok/webernetes";
-import { ApiImage, DbImage, ProxyImage, WebImage127, WebImage128rc, WebImage129 } from "./images";
-import { presets, webDeployment, webService, webSidecarDeployment, webSidecarService } from "./manifests";
+import { ApiImage, DbImage, IngressControllerImage, ProxyImage, WebImage127, WebImage128rc, WebImage129 } from "./images";
+import { INGRESS_NODE_PORT, SHOP_HOST, presets, webDeployment, webService, webSidecarDeployment, webSidecarService } from "./manifests";
 
 /** The web app's own container in a web pod: the one named web, else the first. */
 function webContainer<T extends { name?: string }>(containers: T[] | undefined): T | undefined {
@@ -29,6 +31,7 @@ export type PodUiState = "ready" | "creating" | "crashloop" | "terminating";
 export interface PulseInfo {
 	/** The pod that answered. */
 	podName?: string;
+	/** The Service it was sent to. None when a pod calls another pod's IP itself, as an ingress controller does. */
 	serviceName?: string;
 	/** The node the request entered through — its NodePort is the way in. */
 	nodeName?: string;
@@ -157,6 +160,13 @@ const NS = "default";
 export const WEB_VERSIONS = ["web:1.27", "web:1.28-rc", "web:1.29"];
 export type Strategy = "RollingUpdate" | "Recreate";
 
+/** How the client gets in: web-svc's own NodePort, or the hostname an Ingress has rules for. */
+export type Front = "nodeport" | "ingress";
+/** The Service in front of the ingress controller. */
+const INGRESS_SERVICE = "ingress-svc";
+/** What the client asks the Ingress for, in turn: one path for each of its rules. */
+const SHOP_PATHS = ["/", "/api"];
+
 /** How a cluster begins: nothing at all, a running cluster with no workloads, or the full demo. */
 export type StartMode = "build" | "empty" | "demo";
 
@@ -254,6 +264,8 @@ export class Sim {
 	attachments = new Map<string, V1VolumeAttachment>();
 	nodes = new Map<string, V1Node>();
 	endpointSlices = new Map<string, V1EndpointSlice>();
+	ingresses = new Map<string, V1Ingress>();
+	ingressClasses = new Map<string, V1IngressClass>();
 	events: EventLine[] = [];
 	/**
 	 * pod name → its start, built from what the cluster says: the pod's own
@@ -503,8 +515,7 @@ export class Sim {
 				clusterNetworkResponseLatency: () => 4 + Math.random() * 22,
 			}),
 		});
-		for (const image of [WebImage127, WebImage128rc, WebImage129, ApiImage, ProxyImage]) cluster.registerImage(image);
-		for (const image of [WebImage127, WebImage128rc, WebImage129, ApiImage, DbImage]) cluster.registerImage(image);
+		for (const image of [WebImage127, WebImage128rc, WebImage129, ApiImage, ProxyImage, DbImage, IngressControllerImage]) cluster.registerImage(image);
 		this.cluster = cluster;
 		this.emitChange();
 	}
@@ -706,6 +717,8 @@ export class Sim {
 		this.cluster.informer("volumeattachments", track(this.attachments));
 		this.cluster.informer("nodes", track(this.nodes));
 		this.cluster.informer("endpointslices", track(this.endpointSlices), { namespace: NS });
+		this.cluster.informer("ingresses", track(this.ingresses), { namespace: NS });
+		this.cluster.informer("ingressclasses", track(this.ingressClasses));
 		this.cluster.informer("events", (type, ev: CoreV1Event) => {
 			if (type === "delete") return;
 			const line: EventLine = {
@@ -810,7 +823,8 @@ export class Sim {
 			if (hop.type === "service") info.serviceName = hop.resource.metadata?.name;
 			if (hop.type === "node") info.nodeName = hop.resource.metadata?.name;
 		}
-		if (!info.serviceName) return; // probes and node-only hops stay silent
+		// probes and node-only hops stay silent; a pod calling a pod's IP directly is traffic
+		if (!info.serviceName && !info.fromPodName) return;
 		info.internal = info.fromPodName !== undefined;
 		// Only top-level traffic is counted: east-west calls are a consequence of
 		// the request that caused them, not extra load arriving at the front door.
@@ -1083,6 +1097,10 @@ export class Sim {
 					await this.cluster.api.appsv1.deleteNamespacedStatefulSet({ name, namespace: NS });
 				} else if (kind === "StorageClass") {
 					await this.cluster.api.storagev1.deleteStorageClass({ name });
+				} else if (kind === "Ingress") {
+					await this.cluster.api.networkingv1.deleteNamespacedIngress({ name, namespace: NS });
+				} else if (kind === "IngressClass") {
+					await this.cluster.api.networkingv1.deleteIngressClass({ name });
 				} else {
 					await this.cluster.api.corev1.deleteNamespacedService({ name, namespace: NS });
 				}
@@ -1477,6 +1495,39 @@ export class Sim {
 
 	// ---------------------------------------------------------------- traffic
 
+	/** Which door the client was told to use; see front. */
+	private wantedFront: Front = "nodeport";
+	/** Requests made through the Ingress, to take its paths in turn. */
+	private shopTurn = 0;
+
+	/** Point the client at web-svc's NodePort, or at the Ingress's hostname. */
+	setFront(front: Front): void {
+		this.wantedFront = front;
+		this.emitChange();
+	}
+
+	/** The door the client uses now: the hostname only while there is a Service in front of an ingress controller. */
+	get front(): Front {
+		return this.wantedFront === "ingress" && this.services.has(INGRESS_SERVICE) ? "ingress" : "nodeport";
+	}
+
+	/** The Service the client's requests arrive at. */
+	get frontService(): string {
+		return this.front === "ingress" ? INGRESS_SERVICE : "web-svc";
+	}
+
+	/** curl from outside: DNS would point the hostname at a node, and the Host header says which name was asked for. */
+	async curl(host: string, path: string): Promise<{ stdout: string }> {
+		const target = this.ingressNode();
+		try {
+			if (!target) throw new Error("no node");
+			const res = await this.cluster.fetch(`http://${target}:${INGRESS_NODE_PORT}${path}`, { headers: { Host: host } });
+			return { stdout: res.body.trim() };
+		} catch {
+			return { stdout: `curl: (7) Failed to connect to ${host} port ${INGRESS_NODE_PORT}: Connection refused` };
+		}
+	}
+
 	setRps(rps: number): void {
 		this.rps = Math.max(0, Math.min(20, Math.round(rps)));
 		this.restartTrafficLoop();
@@ -1513,14 +1564,17 @@ export class Sim {
 	private async sendRequest(): Promise<void> {
 		if (this.frozen) return;
 		const target = this.ingressNode();
-		if (!target || !this.services.has("web-svc")) {
+		if (!target || !this.services.has(this.frontService)) {
 			this.stats.err++;
 			this.noteOutcome(false);
 			this.emitChange();
 			return;
 		}
 		try {
-			const res = await this.cluster.fetch(`http://${target}:31000/`);
+			const res =
+				this.front === "ingress"
+					? await this.cluster.fetch(`http://${target}:${INGRESS_NODE_PORT}${SHOP_PATHS[this.shopTurn++ % SHOP_PATHS.length]}`, { headers: { Host: SHOP_HOST } })
+					: await this.cluster.fetch(`http://${target}:31000/`);
 			this.lastBody = res.body?.trim() ?? "";
 		} catch {
 			this.stats.err++;

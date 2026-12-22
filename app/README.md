@@ -61,7 +61,7 @@ state until the API is back.
   - the **build guide**, when building by hand: what the last step changed, the next one
     and why, and the whole list;
   - **scenarios**, while every part of the cluster is running;
-  - **manifests**: `kubectl apply -f` / `delete -f` for web.yaml, api.yaml, stack.yaml, db.yaml, and
+  - **manifests**: `kubectl apply -f` / `delete -f` for web.yaml, api.yaml, stack.yaml, db.yaml, ingress.yaml, and
     outside the demo also web-deployment.yaml and web-service.yaml on their own;
   - **deployment/web|api**: replicas, the web image (`web:1.27` healthy, `web:1.28-rc`
     exits on start, `web:1.29` healthy), strategy RollingUpdate or Recreate, the
@@ -97,6 +97,7 @@ stopped node or a broken image never lingers.
 | a StatefulSet keeps names and disks | db-0 and db-1 start in order, each with its own disk; deleted or scaled away, each comes back with its name, its DNS name and its disk |
 | a node dies holding a disk | the replacement pod can't start while its disk is attached to the dead node; tainting the node `out-of-service` lets the disk move |
 | node failure | a node loses power; its pods are errors, then not endpoints, then replaced elsewhere; then it comes back |
+| routing by host and path | an Ingress alone does nothing; then an ingress controller, a proxy in a pod, follows its rules, and is deleted to show that everything goes through it |
 | load spike | req/s up, a burst of 25, back down |
 
 ## The room
@@ -114,6 +115,13 @@ registry, and etcd ↔ kube-apiserver. Requests (white from the client, amber po
 are drawn along the cables they really take; a request crosses the pod network only
 when the pod that answers is on another node, and the kube-proxy lamp on the node whose
 rules chose the endpoint flashes.
+
+**Ingress.** `ingress.yaml` gives web and api one hostname, `shop.example.com`. The Ingress has a
+unit in the cluster network rack with its rules; its lamp is amber until a controller of its class
+is ready, and the address is what that controller writes into it. The controller is an ordinary pod
+(`IngressControllerImage`), reached at NodePort 30080. It watches the API and sends each request to a
+pod's own IP, so only ingress-svc's ClusterIP and rules are used, not the backends'. The board's
+**calls** switch points the client at either door. There is no TLS, no RBAC and no Gateway API.
 
 **Disks.** `db.yaml` is a StatefulSet of two pods, each with a claim for a network disk. A
 StorageClass brings up the **storage** plate, outside the cluster beside the registry and the
@@ -169,9 +177,11 @@ refuses Bindings from a scheduler that has been stopped but is still shutting do
   drain, node stop, traffic, `exec`.
 - `src/images.ts` — the container images. `web:1.27` and `web:1.29` are healthy and
   call `api-svc` for every page (the east-west traffic). `web:1.28-rc` exits 1, so it
-  crashloops. `go-api:2.4` is the api.
+  crashloops. `go-api:2.4` is the api. `ingress-controller:1.0` is the ingress controller;
+  `src/ingress.ts` has its host and path matching.
 - `src/manifests.ts` — the Deployments, Services and manifest presets, with readiness
-  (`httpGet /healthz`) and liveness (`exec cat /tmp/healthy`) probes.
+  (`httpGet /healthz`) and liveness (`exec cat /tmp/healthy`) probes. web and api also have a
+  one-second `preStop` sleep, so that a pod being deleted serves until kube-proxy's rules change.
 - `src/scenarios.ts` — the scenarios.
 - `src/serverroom.ts` · `src/serverroom.css` — the room, cabling measured off the DOM,
   request animation, the pod inspector and terminal, the kubectl board and the status bar.
