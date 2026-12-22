@@ -813,7 +813,7 @@ function controlPlaneHtml(): string {
 						: actText("scheduler")
 						? esc(actText("scheduler")!)
 						: pending > 0
-						? `${pending} Pending<br>${schedulableNodes().length > 0 ? "binding" : "no node fits"}`
+						? `${pending} Pending<br>${schedulableNodes().length > 0 && !sim.pendingPods().some((p) => sim.schedulingFailure(p.metadata?.name ?? "")) ? "binding" : "no node fits"}`
 						: "no Pending pods"
 					: sim.stateOf("scheduler") === "starting"
 						? "starting"
@@ -1335,7 +1335,7 @@ function nodeRackHtml(nodeName: string): string {
 	return rackShell({
 		cls: `${powered ? "" : "dark"} ${cordoned ? "cordoned" : ""}`,
 		attrs: `data-node="${esc(nodeName)}"`,
-		head: `${mdot(powered && ready ? "var(--ok)" : "var(--ink-mute)")}${esc(nodeName)} <span class="npill ${cordoned || !ready ? "warn" : ""}">${status}</span>`,
+		head: `${mdot(powered && ready ? "var(--ok)" : "var(--ink-mute)")}${esc(nodeName)} <span class="npill ${cordoned || !ready ? "warn" : ""}">${status}</span>${sim.taintsOf(nodeName).map((x) => ` <span class="npill warn" title="taint ${esc(x)}: keeps out pods that don't tolerate it">taint ${esc(x.split(/[=:]/)[0])}</span>`).join("")}`,
 		zone: `<span class="powersw" title="${powered ? "cut the power: everything on this node stops at once, and nobody is told" : "power it back on"}">${rocker(powered, `power|${nodeName}`, "on", "off", `${nodeName} power`)}<span class="lbl">power</span></span>`,
 		ctl: `
 			<div class="cl">${led(powered ? "g blink" : "")}<span class="lbl">kubelet</span></div>
@@ -1345,7 +1345,7 @@ function nodeRackHtml(nodeName: string): string {
 		stack: rulesRowHtml(nodeName, powered) + bridge + nodeComponentsHtml(nodeName, powered, cordoned) + units,
 		foot: [
 			`${count} pod${count === 1 ? "" : "s"} · ${esc(nodeIpOf(nodeName))}`,
-			sim.isOutOfService(nodeName) ? "taint: out-of-service" : !powered ? (sim.isLost(nodeName) ? "no power" : "no power · not noticed yet") : cordoned ? "SchedulingDisabled" : ready ? "schedulable" : "taint: not-ready",
+			sim.isOutOfService(nodeName) ? "taint: out-of-service" : !powered ? (sim.isLost(nodeName) ? "no power" : "no power · not noticed yet") : cordoned ? "SchedulingDisabled" : !ready ? "taint: not-ready" : sim.taintsOf(nodeName).length ? `taint: ${esc(sim.taintsOf(nodeName)[0].split(":")[0])}` : "schedulable",
 		],
 		roofLabel: nodeName,
 		jumpKey: nodeName,
@@ -1510,10 +1510,14 @@ function wallDisplayHtml(): string {
 		.map((p) => `<span class="bq"><i></i>${esc(p.metadata?.name ?? "")}</span>`)
 		.join("");
 	const total = sim.nodes.size;
+	// the scheduler's own words, where it has said why
+	const said = pending.map((p) => sim.schedulingFailure(p.metadata?.name ?? "")).find(Boolean);
 	const why = absent("scheduler")
 		? "no kube-scheduler · nothing picks a node for them"
 		: sim.stateOf("scheduler") === "off"
 			? "kube-scheduler is stopped · bind each one to a node by hand"
+			: said
+				? esc(said)
 			: total === 0
 				? "no nodes available to schedule pods"
 				: !up("cni")
@@ -1526,7 +1530,7 @@ function wallDisplayHtml(): string {
 		? `<div class="bootreq"><span class="bqlab">${trouble}</span><span class="bqnote">what is running keeps running, but nothing can change · this is the last known state</span></div>`
 		: pending.length === 0
 			? `<div class="bootreq quiet"><span class="bqlab">Pending</span><span class="bqnote">no Pending pods · ${schedulable}/${total} nodes schedulable</span></div>`
-			: `<div class="bootreq"><span class="bqlab">Pending · ${pending.length}</span>${chips}${pending.length > 3 ? `<span class="bq more">+${pending.length - 3}</span>` : ""}<span class="bqnote">${why}</span></div>`;
+			: `<div class="bootreq ${said ? "said" : ""}"><span class="bqlab">Pending · ${pending.length}</span>${chips}${pending.length > 3 ? `<span class="bq more">+${pending.length - 3}</span>` : ""}<span class="bqnote">${why}</span></div>`;
 
 	return `
 	<div class="wdscreen">
@@ -1894,12 +1898,14 @@ function compInspectorHtml(id: string): string {
 		case "scheduler": {
 			const pending = sim.pendingPods().map((p) => p.metadata?.name ?? "");
 			const fits = schedulableNodes();
+			const said = pending.map((n) => sim.schedulingFailure(n)).find(Boolean);
 			title = "kube-scheduler";
 			sub = "kube-system · control plane";
 			what = "Watches for pods with no node, picks a node that fits, and writes a Binding. It doesn't start anything: the kubelet on that node does.";
 			rows = [
 				row("State", state("scheduler")),
 				row("Pending pods", pending.length ? esc(pending.join(", ")) : dim("none")),
+				...(said ? [row("FailedScheduling", `<span class="warnt">${esc(said)}</span>`)] : []),
 				row("Schedulable", fits.length ? esc(fits.join(", ")) : `<span class="warnt">no node fits</span>`),
 				row("Last binding", lastActText("scheduler") ? esc(lastActText("scheduler")!) : dim("—")),
 			];
@@ -2114,8 +2120,10 @@ function compInspectorHtml(id: string): string {
 				...(cordoned ? ["node.kubernetes.io/unschedulable:NoSchedule"] : []),
 				...(derived ? [`${derived}:NoSchedule`, `${derived}:NoExecute`] : []),
 				...(sim.isOutOfService(arg) ? ["node.kubernetes.io/out-of-service=nodeshutdown:NoExecute"] : []),
+				...sim.taintsOf(arg),
 			];
 			const conds = (node?.status?.conditions ?? []).map((c) => `${esc(c.type)}=${esc(c.status)}${c.reason ? ` ${dim(esc(c.reason))}` : ""}`);
+			const labels = Object.entries(node?.metadata?.labels ?? {}).map(([k, v]) => `${esc(k)}=${esc(v)}`);
 			title = `node/${arg}`;
 			sub = sim.isPowered(arg) ? "a machine in the cluster" : "a machine in the cluster · no power";
 			what = "A machine running a kubelet, kube-proxy and containerd. kube-scheduler places pods on it; its podCIDR gives them IPs. If its kubelet stops reporting, the node controller marks it NotReady and later evicts its pods.";
@@ -2140,6 +2148,7 @@ function compInspectorHtml(id: string): string {
 					})(),
 				),
 				row("Taints", taints.length ? taints.map(esc).join("<br>") : dim("none")),
+				row("Labels", labels.length ? labels.join("<br>") : dim("none")),
 				row("Conditions", conds.length ? conds.join("<br>") : dim("—")),
 			];
 			if (!sim.isPowered(arg) && !sim.isLost(arg)) notes = ["off, but nobody has noticed yet: it still counts as Ready"];
@@ -2308,12 +2317,15 @@ function podInspectorHtml(): string {
 		const st = volumeState(v, !!ip || sim.startups.get(podName)?.at.sandbox !== undefined);
 		return row(`Volume ${esc(v.name)}`, `<b class="st-${st.tone}">${st.text}</b> <span class="dim">· claim ${esc(v.claimName)}${v.mountPath ? ` at ${esc(v.mountPath)}` : ""}</span>`);
 	});
+	const selector = Object.entries(pod.spec?.nodeSelector ?? {}).map(([k, v]) => `${k}=${v}`);
+	const selectorRows = selector.length ? [row("Node-Selectors", `${esc(selector.join(", "))} <span class="dim">· only a node with this label will do</span>`)] : [];
 	const ipRow = row("IP", ip ? `${esc(ip)} <span class="dim">in podCIDR ${esc(nodeName ? podCidrOf(nodeName) : "—")} · held by the pause container${multi ? ", shared by every container" : ""}</span>` : "<span class=\"dim\">not assigned · no sandbox yet</span>");
 	// one container: its rows are the pod's. More: the pod's own rows, then each container's, as kubectl describe lists them
 	const rows = multi
 		? [
 				row("Status", `<b class="st-${tone}">${esc(podStatus(pod))}</b> <span class="dim">· ${podReadyCol(pod)} containers ready</span>`),
 				row("Node", nodeName ? `${esc(nodeName)} <span class="dim">/ ${esc(nodeIpOf(nodeName))}</span>` : `<span class="warnt">&lt;none&gt;</span> <span class="dim">· not bound yet</span>`),
+				...selectorRows,
 				row("Controlled By", ownerChainHtml(pod)),
 				ipRow,
 				...volRows,
@@ -2335,6 +2347,7 @@ function podInspectorHtml(): string {
 				return [
 					row("Status", `<b class="st-${tone}">${esc(podStatus(pod))}</b>`),
 					row("Node", nodeName ? `${esc(nodeName)} <span class="dim">/ ${esc(nodeIpOf(nodeName))}</span>` : `<span class="warnt">&lt;none&gt;</span> <span class="dim">· not bound yet</span>`),
+					...selectorRows,
 					row("Controlled By", ownerChainHtml(pod)),
 					row("Image", esc(c?.spec.image ?? "—")),
 					ipRow,

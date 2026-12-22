@@ -301,6 +301,17 @@ export function dbStatefulSet(replicas = 2) {
 	} satisfies ClusterApplyResource;
 }
 
+/** A pod that asks for a node with a label no node has, until someone gives it one. */
+export const reportPod = {
+	apiVersion: "v1",
+	kind: "Pod",
+	metadata: { name: "report", namespace: "default", labels: { app: "report" } },
+	spec: {
+		nodeSelector: { disktype: "ssd" },
+		containers: [{ name: "report", image: "web:1.27" }],
+	},
+} satisfies ClusterApplyResource;
+
 /** The hostname the Ingress answers for. In a real setup DNS points it at the controller's address. */
 export const SHOP_HOST = "shop.example.com";
 /** The NodePort the ingress controller is reached on. */

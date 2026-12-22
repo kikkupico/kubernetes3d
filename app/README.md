@@ -88,6 +88,7 @@ stopped node or a broken image never lingers.
 | scenario | what it shows |
 | --- | --- |
 | cold start | empty cluster → full stack: scheduling, image pulls, first readiness |
+| a pod no node will take | a taint, a cordon and a missing label keep a pod Pending; kube-scheduler's own message changes as each is put right |
 | scale out | web 3 → 8 → 3; new pods schedule, start and join the EndpointSlice |
 | good rollout | web:1.27 → web:1.29 one pod at a time, and back |
 | a pod shuts down gracefully | a rolling restart at 200 req/s refuses a few requests, because a pod stops before kube-proxy's rules change; with a `preStop` sleep it refuses none |

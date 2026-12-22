@@ -1459,6 +1459,9 @@ body[data-theme="day"] .dep.ext i{background:#3a3732;}
 .vital .vl{font-size:19px;}
 .bootreq{max-height:70px;padding-top:9px;gap:4px 14px;}
 .bqlab,.bq,.bqnote{font-size:18px;}
+/* the scheduler's message is a long line: smaller, so that all of it fits */
+.bootreq.said{max-height:82px;row-gap:2px;}
+.bootreq.said .bqnote{font-size:15px;}
 .bq i{width:11px;height:11px;}
 .wdstrip{gap:28px;}
 .wdname{font-size:17px;}

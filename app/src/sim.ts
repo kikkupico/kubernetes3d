@@ -1325,6 +1325,35 @@ export class Sim {
 		return this.nodes.get(nodeName)?.spec?.unschedulable === true;
 	}
 
+	/** kubectl label nodes <node> key=value, or key- without a value. */
+	async labelNode(nodeName: string, key: string, value?: string): Promise<void> {
+		await this.updateNode(nodeName, (node) => {
+			const { [key]: _old, ...labels } = node.metadata?.labels ?? {};
+			node.metadata = { ...node.metadata, labels: value === undefined ? labels : { ...labels, [key]: value } };
+		});
+	}
+
+	/** kubectl taint nodes <node> key=value:NoSchedule, or key- without a value. */
+	async taintNode(nodeName: string, key: string, value?: string): Promise<void> {
+		await this.updateNode(nodeName, (node) => {
+			const taints = (node.spec?.taints ?? []).filter((t) => t.key !== key);
+			if (value !== undefined) taints.push({ key, value, effect: "NoSchedule" });
+			node.spec = { ...node.spec, taints: taints.length > 0 ? taints : undefined };
+		});
+	}
+
+	/** Taints put on a node by hand: not those the control plane keeps for its state. */
+	taintsOf(nodeName: string): string[] {
+		return (this.nodes.get(nodeName)?.spec?.taints ?? [])
+			.filter((t) => !t.key.startsWith("node.kubernetes.io/"))
+			.map((t) => `${t.key}${t.value ? `=${t.value}` : ""}:${t.effect}`);
+	}
+
+	/** What kube-scheduler last said about a pod it found no node for, from its FailedScheduling event. */
+	schedulingFailure(podName: string): string | undefined {
+		return this.events.find((e) => e.object === podName && e.reason === "FailedScheduling")?.message;
+	}
+
 	/** kubectl taint nodes <node> node.kubernetes.io/out-of-service=nodeshutdown:NoExecute, or the same with a - to take it off. */
 	async setOutOfService(nodeName: string, on: boolean): Promise<void> {
 		await this.updateNode(nodeName, (node) => {

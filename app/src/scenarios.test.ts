@@ -73,6 +73,8 @@ function createMockSim(): Sim {
 			await during();
 			return { ok: 1, failed: 0, refused: 0 };
 		}),
+		labelNode: vi.fn(async () => {}),
+		taintNode: vi.fn(async () => {}),
 		rolloutRestart: vi.fn(async () => {}),
 		webImage: () => "web:1.27",
 		endpointSlices: new Map<string, unknown>(),

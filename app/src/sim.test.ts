@@ -697,4 +697,49 @@ describe("Sim integration with webernetes", () => {
 		await s.waitForRollout("web");
 		await waitUntil(() => web().length === 3 && hooks().size === 1 && hooks().has(1), 20_000);
 	}, 120_000);
+
+	it("plays \"a pod no node will take\" as its text tells it, and undoes it when stopped partway", async () => {
+		sim = new Sim();
+		const s = sim;
+		await s.boot("empty");
+		const sc = scenarios.find((x) => x.id === "unschedulable")!;
+		const [setup, apply, uncordon, label, untaint, unlabel, end] = sc.steps;
+		const out = async (step: (typeof sc.steps)[number]) => ((await step.run(s)) as { stdout: string }).stdout;
+		const report = () => s.pods.get("report");
+		const failed = "Warning  FailedScheduling  0/3 nodes are available: ";
+		const two = `${failed}1 node(s) had untolerated taint(s), 2 node(s) didn't match Pod's node affinity/selector.`;
+		const clean = () => [...s.nodes.values()].every((n) => !n.spec?.taints && !n.spec?.unschedulable && !n.metadata?.labels?.disktype);
+
+		await setup.run(s);
+		const running = s.podsOnNode("node-1").length + s.podsOnNode("node-2").length;
+		expect(running).toBeGreaterThan(0);
+		expect(await out(apply)).toBe(`${failed}1 node(s) didn't match Pod's node affinity/selector, 1 node(s) had untolerated taint(s), 1 node(s) were unschedulable.`);
+		expect(s.podsOnNode("node-1").length + s.podsOnNode("node-2").length).toBe(running);
+		expect(s.pendingPods().map((p) => p.metadata?.name)).toEqual(["report"]);
+		expect(await out(uncordon)).toBe(two);
+		expect(await out(label)).toBe(two);
+		expect(report()?.spec?.nodeName).toBeUndefined();
+		expect(await out(untaint)).toBe("Normal  Scheduled  Successfully assigned default/report to node-1");
+		await waitUntil(() => !!report() && s.podUiState(report()!) === "ready");
+		await unlabel.run(s);
+		await new Promise((r) => setTimeout(r, 1000));
+		expect(s.podUiState(report()!)).toBe("ready");
+		expect(report()?.spec?.nodeName).toBe("node-1");
+		await end.run(s);
+		expect(report()).toBeUndefined();
+		await waitUntil(clean);
+
+		// stopped while the pod is Pending
+		await setup.run(s);
+		await apply.run(s);
+		await sc.restore!(s);
+		// played again at once, the scheduler says the same again, and the step sees that it did
+		await setup.run(s);
+		const t0 = Date.now();
+		expect(await out(apply)).toContain("were unschedulable");
+		expect(Date.now() - t0).toBeLessThan(5000);
+		await sc.restore!(s);
+		expect(report()).toBeUndefined();
+		await waitUntil(clean);
+	}, 60_000);
 });

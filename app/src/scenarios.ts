@@ -1,6 +1,6 @@
 import type { ClusterApplyResource } from "@ngrok/webernetes";
 import { addressOf, hostsOf } from "./ingress";
-import { SHOP_HOST, dbService, dbStatefulSet, diskClass, notesClaim, ingressClass, ingressControllerDeployment, ingressControllerService, notesDeployment, notesPod, shopIngress, webDeployment, webService } from "./manifests";
+import { SHOP_HOST, dbService, dbStatefulSet, diskClass, notesClaim, ingressClass, ingressControllerDeployment, ingressControllerService, notesDeployment, notesPod, reportPod, shopIngress, webDeployment, webService } from "./manifests";
 import type { Sim } from "./sim";
 
 export interface ScenarioStep {
@@ -127,10 +127,34 @@ async function deleteDb(sim: Sim): Promise<void> {
 	await sim.waitUntil(() => dbClaims(sim).length === 0 && !sim.disks().some((pv) => pv.spec?.claimRef?.name?.startsWith("data-db-")));
 }
 
-/** Set when "a pod shuts down gracefully" is stopped, which also ends a load test under way. */
-let drainStopped = false;
-/** The step under way: a clean-up waits for it. */
-let drainBusy: Promise<unknown> = Promise.resolve();
+/**
+ * For a scenario whose steps wait for things: once stopped, no further step
+ * starts, what is under way can see it, and a clean-up can wait for that.
+ */
+function stoppable() {
+	let stopped = false;
+	let busy: Promise<unknown> = Promise.resolve();
+	return {
+		get stopped() {
+			return stopped;
+		},
+		begin(): void {
+			stopped = false;
+		},
+		step<T>(run: () => Promise<T>): Promise<T | undefined> {
+			const p = stopped ? Promise.resolve(undefined) : run();
+			busy = p;
+			return p;
+		},
+		async stop(): Promise<void> {
+			stopped = true;
+			await busy.catch(() => {});
+		},
+	};
+}
+
+/** "a pod shuts down gracefully": stopping it also ends a load test under way. */
+const drain = stoppable();
 /** How many web pods there were, to go back to. */
 let drainReplicas = 3;
 
@@ -151,7 +175,7 @@ async function replaceWebPods(sim: Sim, change: () => Promise<unknown>): Promise
 	const want = () => sim.deployments.get("web")?.spec?.replicas ?? 0;
 	await sim.waitUntil(() => {
 		const pods = webPods(sim);
-		return drainStopped || (pods.length === want() && pods.every((p) => !old.has(p.metadata?.uid) && sim.podUiState(p) === "ready"));
+		return drain.stopped || (pods.length === want() && pods.every((p) => !old.has(p.metadata?.uid) && sim.podUiState(p) === "ready"));
 	}, 40_000);
 }
 
@@ -173,11 +197,37 @@ function endpointConditions(sim: Sim, service: string): { stdout: string } {
 	return { stdout: [["ADDRESS", "READY", "SERVING", "TERMINATING"], ...rows].map((r) => `${r[0].padEnd(11)}${r[1].padEnd(6)}${r[2].padEnd(8)}${r[3]}`).join("\n") };
 }
 
-/** Run a step so that a clean-up can wait for it. */
-function drainStep<T>(run: () => Promise<T>): Promise<T | undefined> {
-	const p = drainStopped ? Promise.resolve(undefined) : run();
-	drainBusy = p;
-	return p;
+/** "a pod no node will take". */
+const fit = stoppable();
+/** Whether node-2 was cordoned before the scenario did it. */
+let fitWasCordoned = false;
+const DISK_LABEL = "disktype";
+const DEDICATED = "dedicated";
+const REPORT = reportPod.metadata.name;
+const fitNodes = (sim: Sim) => [...sim.nodes.keys()].sort();
+
+/** The last line of kubectl describe pod's events: what the scheduler said about it. */
+const schedulerEvent = (sim: Sim) => sim.events.find((x) => x.object === REPORT && (x.reason === "FailedScheduling" || x.reason === "Scheduled"));
+function schedulerSaid(sim: Sim): { stdout: string } {
+	const e = schedulerEvent(sim);
+	return { stdout: e ? `${e.type}  ${e.reason}  ${e.message}` : "" };
+}
+
+/** Make a change and wait for the scheduler's next event about the pod. */
+async function untilSaidAnew(sim: Sim, change: () => Promise<unknown>): Promise<{ stdout: string }> {
+	const before = schedulerEvent(sim);
+	await change();
+	await sim.waitUntil(() => fit.stopped || schedulerEvent(sim) !== before, 8000);
+	return schedulerSaid(sim);
+}
+
+async function undoFit(sim: Sim): Promise<void> {
+	await sim.killPod(REPORT);
+	const [first, second] = fitNodes(sim);
+	await sim.taintNode(first, DEDICATED);
+	await sim.labelNode(first, DISK_LABEL);
+	if (!fitWasCordoned) await sim.setCordon(second, false);
+	await sim.waitUntil(() => !sim.pods.has(REPORT), 40_000);
 }
 
 /** Set when "routing by host and path" is stopped, so a step still under way makes nothing more. */
@@ -300,6 +350,89 @@ export const scenarios: Scenario[] = [
 			},
 		],
 		restore: (sim) => sim.setReplicas("web", 3),
+	},
+	{
+		id: "unschedulable",
+		title: "a pod no node will take",
+		blurb: "a pod stays Pending, and kube-scheduler says why: how many nodes each of its filters ruled out",
+		summary: "kube-scheduler puts every node through its filters and counts one reason per node: the first filter that said no. Fix that, and the next one may still say no.",
+		readout: "events",
+		steps: [
+			{
+				label: "kubectl taint nodes node-1 dedicated=batch:NoSchedule · kubectl cordon node-2",
+				look: "room",
+				watch: "a taint keeps out every pod that doesn't tolerate it, and a cordon marks the node unschedulable. Both are only about new pods: the ones already running there stay",
+				run: async (sim) => {
+					fit.begin();
+					await ensureStack(sim);
+					const [first, second] = fitNodes(sim);
+					fitWasCordoned = sim.isCordoned(second);
+					await fit.step(async () => {
+						await sim.taintNode(first, DEDICATED, "batch");
+						await sim.setCordon(second, true);
+					});
+				},
+				holdMs: 7000,
+			},
+			{
+				label: "kubectl apply -f report.yaml · nodeSelector: disktype=ssd",
+				look: "room",
+				watch: "the pod is in etcd but on no node: Pending. kube-scheduler put each node through its filters and none was left. It gives one reason per node, from the first filter that said no: node-1 has the taint, node-2 is cordoned, and node-3 has no label disktype=ssd",
+				output: true,
+				run: (sim) => fit.step(() => untilSaidAnew(sim, () => sim.apply([reportPod]))),
+				holdMs: 11000,
+			},
+			{
+				label: "kubectl uncordon node-2",
+				look: "room",
+				watch: "nobody has to try again by hand: kube-scheduler watches the nodes, and a change to one makes it look at the pod again. node-2 gets past the first filter now, and fails a later one: it has no label either",
+				output: true,
+				run: (sim) => fit.step(() => untilSaidAnew(sim, () => sim.setCordon(fitNodes(sim)[1], false))),
+				holdMs: 9000,
+			},
+			{
+				label: "kubectl label nodes node-1 disktype=ssd",
+				look: "room",
+				watch: "node-1 has the label the pod asks for, and still nothing changes. The taint is checked before the label, so for node-1 the reason was the taint all along, and the message said nothing about the label",
+				output: true,
+				run: (sim) =>
+					fit.step(async () => {
+						const node = fitNodes(sim)[0];
+						await sim.labelNode(node, DISK_LABEL, "ssd");
+						// long enough for the scheduler to have looked again, and to have nothing new to say
+						await new Promise((r) => setTimeout(r, 600));
+						return schedulerSaid(sim);
+					}),
+				holdMs: 9000,
+			},
+			{
+				label: "kubectl taint nodes node-1 dedicated-",
+				look: "room",
+				pod: REPORT,
+				watch: "the taint is gone and node-1 passes every filter. The pod is bound to it at once, and the kubelet there starts it. A toleration in the pod would have done too: it lets the pod past the taint, and leaves the taint there for others",
+				output: true,
+				run: (sim) => fit.step(() => untilSaidAnew(sim, () => sim.taintNode(fitNodes(sim)[0], DEDICATED))),
+				holdMs: 9000,
+			},
+			{
+				label: "kubectl label nodes node-1 disktype-",
+				look: "room",
+				pod: REPORT,
+				watch: "node-1 no longer has the label, and the pod runs on. The scheduler decides once, when it binds the pod; nothing checks a nodeSelector again after that",
+				run: (sim) => fit.step(() => sim.labelNode(fitNodes(sim)[0], DISK_LABEL)),
+				holdMs: 7000,
+			},
+			{
+				label: "kubectl delete pod report",
+				watch: "a pod with no controller: nothing replaces it",
+				run: (sim) => fit.step(() => undoFit(sim)),
+				holdMs: 2500,
+			},
+		],
+		restore: async (sim) => {
+			await fit.stop();
+			await undoFit(sim);
+		},
 	},
 	{
 		id: "scaleout",
@@ -470,11 +603,11 @@ export const scenarios: Scenario[] = [
 				label: "kubectl apply -f web.yaml · no preStop hook",
 				watch: "web's manifest has a preStop hook here. This takes it out, which is how most Deployments start. The pod template changed, so the pods are replaced",
 				run: async (sim) => {
-					drainStopped = false;
+					drain.begin();
 					await ensureStack(sim);
 					drainReplicas = sim.deployments.get("web")?.spec?.replicas ?? 3;
 					sim.setFront("nodeport");
-					await drainStep(async () => {
+					await drain.step(async () => {
 						if (webPods(sim).some((p) => p.spec?.containers?.some((c) => c.name === "proxy"))) await sim.apply([webService]);
 						await replaceWebPods(sim, () => sim.apply([webWithPreStop(sim, 0)]));
 					});
@@ -485,13 +618,13 @@ export const scenarios: Scenario[] = [
 				label: "hey http://node:31000/ & kubectl rollout restart deployment/web",
 				watch: "about 200 requests a second while every pod is replaced. A few are usually refused. When a pod is deleted, its kubelet sends SIGTERM and the server exits at once. At the same moment the EndpointSlice controller takes the pod out of the EndpointSlice and each kube-proxy rewrites its rules, but that takes some milliseconds longer. Until then the rules still send requests to a pod that is gone",
 				output: true,
-				run: (sim) => drainStep(() => restartUnderLoad(sim)),
+				run: (sim) => drain.step(() => restartUnderLoad(sim)),
 				holdMs: 11000,
 			},
 			{
 				label: "kubectl apply -f web.yaml · preStop: sleep 5s",
 				watch: "now each container has a preStop hook. The kubelet runs it before it sends SIGTERM, so the server goes on answering for five more seconds",
-				run: (sim) => drainStep(() => replaceWebPods(sim, () => sim.apply([webWithPreStop(sim, 5)]))),
+				run: (sim) => drain.step(() => replaceWebPods(sim, () => sim.apply([webWithPreStop(sim, 5)]))),
 				holdMs: 3000,
 			},
 			{
@@ -501,11 +634,11 @@ export const scenarios: Scenario[] = [
 				pod: (sim) => webPods(sim).find((p) => p.metadata?.deletionTimestamp)?.metadata?.name,
 				look: "room",
 				run: (sim) =>
-					drainStep(async () => {
+					drain.step(async () => {
 						const pod = firstReady(sim, "web");
 						if (!pod) return;
 						await sim.killPod(pod);
-						await sim.waitUntil(() => drainStopped || [...sim.endpointSlices.values()].some((s) => s.metadata?.labels?.["kubernetes.io/service-name"] === "web-svc" && s.endpoints.some((e) => e.conditions?.terminating)), 4000);
+						await sim.waitUntil(() => drain.stopped || [...sim.endpointSlices.values()].some((s) => s.metadata?.labels?.["kubernetes.io/service-name"] === "web-svc" && s.endpoints.some((e) => e.conditions?.terminating)), 4000);
 						return endpointConditions(sim, "web-svc");
 					}),
 				holdMs: 9000,
@@ -514,19 +647,18 @@ export const scenarios: Scenario[] = [
 				label: "hey http://node:31000/ & kubectl rollout restart deployment/web",
 				watch: "the same restart under the same load, and nothing is refused: by the time each old server stops, no rule points at it any more. The price is that each pod takes five seconds longer to go",
 				output: true,
-				run: (sim) => drainStep(() => restartUnderLoad(sim)),
+				run: (sim) => drain.step(() => restartUnderLoad(sim)),
 				holdMs: 9000,
 			},
 			{
 				label: "kubectl apply -f web.yaml",
 				watch: "back to web's own manifest, whose preStop sleep is one second. That is plenty in a cluster this small; real ones often use five to fifteen",
-				run: (sim) => drainStep(() => replaceWebPods(sim, () => sim.apply([webDeployment(sim.webImage(), drainReplicas)]))),
+				run: (sim) => drain.step(() => replaceWebPods(sim, () => sim.apply([webDeployment(sim.webImage(), drainReplicas)]))),
 				holdMs: 3000,
 			},
 		],
 		restore: async (sim) => {
-			drainStopped = true;
-			await drainBusy.catch(() => {});
+			await drain.stop();
 			await sim.apply([webDeployment(sim.webImage(), drainReplicas)]);
 		},
 	},
@@ -1054,7 +1186,7 @@ export const scenarioGroups: ScenarioGroup[] = [
 		id: "pods",
 		title: "Pods come alive",
 		intro: "From a manifest to a running container: who does each part, and in what order.",
-		scenarios: ["coldstart", "podstart"],
+		scenarios: ["coldstart", "podstart", "unschedulable"],
 	},
 	{
 		id: "owners",
