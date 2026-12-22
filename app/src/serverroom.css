@@ -1,3 +1,183 @@
+/* Baked static lighting/theme tokens (replaces 108 runtime color-mix() calls) */
+:root{
+  --bk-1:rgba(19,18,16,0.550);
+  --bk-2:rgba(232,105,42,0.600);
+  --bk-3:#161412;
+  --bk-4:#161412;
+  --bk-5:#1f1c18;
+  --bk-6:#121110;
+  --bk-7:#0d0c0a;
+  --bk-8:rgba(0,0,0,.55);
+  --bk-9:rgba(26,24,21,.88);
+  --bk-10:rgba(0,0,0,.5);
+  --bk-11:rgba(255,255,255,.07);
+  --bk-12:rgba(19,18,16,.75);
+  --bk-13:rgba(255,255,255,.055);
+  --bk-14:rgba(0,0,0,.33);
+  --bk-15:#6e695f;
+  --bk-16:#4d4941;
+  --bk-17:#4a463f;
+  --bk-18:rgba(255,255,255,.12);
+  --bk-19:rgba(0,0,0,.75);
+  --bk-20:rgba(0,0,0,.6);
+  --bk-21:#4a463f;
+  --bk-22:rgba(0,0,0,.8);
+  --bk-23:#57524a;
+  --bk-24:#383530;
+  --bk-25:rgba(0,0,0,.75);
+  --bk-26:rgba(0,0,0,.5);
+  --bk-27:#4c4841;
+  --bk-28:rgba(0,0,0,.55);
+  --bk-29:rgba(0,0,0,.6);
+  --bk-30:rgba(0,0,0,.45);
+  --bk-31:rgba(0,0,0,.7);
+  --bk-32:rgba(0,0,0,.32);
+  --bk-33:rgba(255,255,255,.06);
+  --bk-34:rgba(255,255,255,.035);
+  --bk-35:#8d887e;
+  --bk-36:#3b3832;
+  --bk-37:rgba(0,0,0,.75);
+  --bk-38:rgba(255,255,255,.13);
+  --bk-39:rgba(0,0,0,.65);
+  --bk-40:rgba(255,255,255,.025);
+  --bk-41:rgba(255,255,255,.06);
+  --bk-42:rgba(255,255,255,.14);
+  --bk-43:rgba(255,255,255,.03);
+  --bk-44:rgba(0,0,0,.08);
+  --bk-45:rgba(0,0,0,.6);
+  --bk-46:rgba(0,0,0,.75);
+  --bk-47:rgba(255,255,255,.09);
+  --bk-48:#100f0d;
+  --bk-49:#6d685f;
+  --bk-50:rgba(255,255,255,.08);
+  --bk-51:#241f1c;
+  --bk-52:#3a3222;
+  --bk-53:#3f3c37;
+  --bk-54:rgba(0,0,0,.7);
+  --bk-55:#9cc0de;
+  --bk-56:rgba(22,30,38,.5);
+  --bk-57:rgba(156,192,222,0.550);
+  --bk-58:rgba(156,192,222,0.600);
+  --bk-59:rgba(156,192,222,0.280);
+  --bk-60:rgba(156,192,222,0.160);
+  --bk-61:rgba(0,0,0,.55);
+  --bk-62:#9ab6cc;
+  --bk-63:rgba(156,192,222,0.450);
+  --bk-64:rgba(156,192,222,0.060);
+  --bk-65:rgba(156,192,222,0.850);
+  --bk-66:rgba(156,192,222,0.180);
+  --bk-67:rgba(156,192,222,0.250);
+  --bk-68:#d2e3f0;
+  --bk-69:rgba(156,192,222,0.700);
+  --bk-70:#99b1c3;
+  --bk-71:rgba(156,192,222,0.300);
+  --bk-72:rgba(156,192,222,0.140);
+  --bk-73:rgba(156,192,222,0.350);
+  --bk-74:rgba(255,255,255,.06);
+  --bk-75:rgba(255,255,255,.42);
+  --bk-76:#5a564f;
+  --bk-77:#0c0b0a;
+  --bk-78:#e8c98a;
+  --bk-79:#d6d1c7;
+  --bk-80:#3f3c37;
+  --bk-81:rgba(255,255,255,.4);
+  --bk-82:rgba(0,0,0,.45);
+  --bk-83:rgba(0,0,0,.7);
+  --bk-84:#b9a0e0;
+  --bk-85:#4e4458;
+  --bk-86:#3a3732;
+  --bk-87:#2a2824;
+}
+body[data-theme="day"]{
+  --bk-1:rgba(213,208,198,0.550);
+  --bk-2:rgba(217,90,28,0.600);
+  --bk-3:#d9d3c6;
+  --bk-4:#e4dfd3;
+  --bk-5:#ebe7df;
+  --bk-6:#d3cdc2;
+  --bk-7:#c6c0b4;
+  --bk-8:rgba(30,26,20,.08);
+  --bk-9:rgba(240,236,228,.9);
+  --bk-10:rgba(30,26,20,.14);
+  --bk-11:rgba(0,0,0,.06);
+  --bk-12:rgba(240,236,228,.85);
+  --bk-13:rgba(40,34,26,.13);
+  --bk-14:rgba(40,32,22,.11);
+  --bk-15:#8c8678;
+  --bk-16:#a49e90;
+  --bk-17:#a49e90;
+  --bk-18:rgba(40,34,26,.3);
+  --bk-19:rgba(40,32,22,.42);
+  --bk-20:rgba(0,0,0,.22);
+  --bk-21:#a39d91;
+  --bk-22:rgba(0,0,0,.35);
+  --bk-23:#b9b3a7;
+  --bk-24:#8f897d;
+  --bk-25:rgba(0,0,0,.35);
+  --bk-26:rgba(0,0,0,.18);
+  --bk-27:#9a9488;
+  --bk-28:rgba(0,0,0,.2);
+  --bk-29:rgba(0,0,0,.25);
+  --bk-30:rgba(0,0,0,.12);
+  --bk-31:rgba(0,0,0,.3);
+  --bk-32:rgba(0,0,0,.075);
+  --bk-33:rgba(255,255,255,.55);
+  --bk-34:rgba(0,0,0,.06);
+  --bk-35:#f4f1ea;
+  --bk-36:#a39d90;
+  --bk-37:rgba(0,0,0,.42);
+  --bk-38:rgba(255,255,255,.5);
+  --bk-39:rgba(40,32,22,.32);
+  --bk-40:rgba(255,255,255,.07);
+  --bk-41:rgba(255,255,255,.6);
+  --bk-42:rgba(255,255,255,.7);
+  --bk-43:rgba(255,255,255,.18);
+  --bk-44:rgba(0,0,0,.035);
+  --bk-45:rgba(40,32,22,.3);
+  --bk-46:rgba(30,26,20,.28);
+  --bk-47:rgba(255,255,255,.6);
+  --bk-48:#3a3731;
+  --bk-49:#c9c4ba;
+  --bk-50:rgba(0,0,0,.28);
+  --bk-51:#aba59a;
+  --bk-52:#c9b48a;
+  --bk-53:rgba(0,0,0,.22);
+  --bk-54:rgba(40,32,22,.34);
+  --bk-55:#486985;
+  --bk-56:rgba(246,249,252,.5);
+  --bk-57:rgba(72,105,133,0.550);
+  --bk-58:rgba(72,105,133,0.600);
+  --bk-59:rgba(72,105,133,0.280);
+  --bk-60:rgba(72,105,133,0.160);
+  --bk-61:rgba(40,32,22,.25);
+  --bk-62:#4d677b;
+  --bk-63:rgba(72,105,133,0.450);
+  --bk-64:rgba(72,105,133,0.060);
+  --bk-65:rgba(72,105,133,0.850);
+  --bk-66:rgba(72,105,133,0.180);
+  --bk-67:rgba(72,105,133,0.250);
+  --bk-68:#adbcc8;
+  --bk-69:rgba(72,105,133,0.700);
+  --bk-70:#506676;
+  --bk-71:rgba(72,105,133,0.300);
+  --bk-72:rgba(72,105,133,0.140);
+  --bk-73:rgba(72,105,133,0.350);
+  --bk-74:rgba(0,0,0,.14);
+  --bk-75:rgba(0,0,0,.55);
+  --bk-76:#8f897d;
+  --bk-77:#24211d;
+  --bk-78:#9a6a12;
+  --bk-79:#5a554c;
+  --bk-80:#8f897d;
+  --bk-81:rgba(0,0,0,.55);
+  --bk-82:rgba(0,0,0,.18);
+  --bk-83:rgba(0,0,0,.4);
+  --bk-84:#6a4c9c;
+  --bk-85:#322640;
+  --bk-86:#e6e1d8;
+  --bk-87:#cfc9be;
+}
+
 /* ==========================================================================
    the server room — a live cluster, illustrated: a rack is drawn per node,
    and the units in it are that node's components and pods
@@ -256,12 +436,12 @@ body[data-theme="day"] .wallboard{
 /* 1px border + 7px padding: the text inside lands on the 4px grid */
 .scitem{appearance:none;cursor:pointer;display:flex;flex-direction:column;gap:0;text-align:left;
   padding:calc(var(--sp-2) - 1px) calc(var(--sp-3) - 1px);border-radius:5px;border:1px solid var(--hair);
-  background:color-mix(in srgb, var(--ground) 55%, transparent);color:var(--ink-dim);font-size:var(--fs-ui);line-height:var(--lh-ui);}
+  background:var(--bk-1);color:var(--ink-dim);font-size:var(--fs-ui);line-height:var(--lh-ui);}
 .scitem b{font-size:var(--fs-text);line-height:var(--lh-text);font-weight:600;color:var(--ink);}
 .scitem:hover:not(:disabled){border-color:var(--ink-faint);}
 .scitem.active{border-color:var(--accent);}
 .scitem:disabled{cursor:default;opacity:.45;}
-.scgroup:first-child .scitem{border-color:color-mix(in srgb, var(--accent) 60%, transparent);}
+.scgroup:first-child .scitem{border-color:var(--bk-2);}
 /* starting a cluster: across the sheet, three choices side by side */
 .scgroup.startgrp{grid-column:1/-1;}
 .scgroup.startgrp .sclist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-2);}
@@ -296,7 +476,7 @@ body[data-theme="day"] .wallboard{
 .walldisp{position:absolute;left:0;top:0;width:0;height:0;z-index:4;}
 .wdface{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform;
   width:720px;height:292px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:12px;
-  --amb-shade:.95;background:var(--amb-lit);border-radius:3px;
+  background:var(--lit-front);border-radius:3px;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.10), inset 0 0 0 1px rgba(0,0,0,.35), inset 0 -4px 0 rgba(0,0,0,.35);}
 .wdscreen{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;padding:14px 16px 12px;border-radius:3px;
   background:var(--screen-bg);box-shadow:inset 0 2px 6px rgba(0,0,0,.8), inset 0 0 0 1px rgba(0,0,0,.5);overflow:hidden;}
@@ -339,7 +519,7 @@ body[data-theme="day"] .wallboard{
 .iso-viewport:has(.roomchip .sbscen:not(.sbbuild)) .iso-hint{display:none;}
 .roomchip .sbscen{pointer-events:auto;display:flex;align-items:center;gap:var(--sp-3);min-width:0;
   padding:var(--sp-2) var(--sp-4);border-radius:6px;font-size:var(--fs-ui);line-height:var(--lh-ui);color:var(--ink);
-  background:color-mix(in srgb, var(--panel, #1d1b18) 88%, transparent);backdrop-filter:blur(6px);
+  background:rgba(29,27,24,0.880);backdrop-filter:blur(6px);
   box-shadow:inset 0 0 0 1px rgba(232,105,42,.45), 0 4px 14px rgba(0,0,0,.3);}
 .roomchip .sbscen .dim{color:var(--ink-mute);}
 /* narration: the command on top, what to watch for under it */
@@ -728,7 +908,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
   padding:14px 12px;border-radius:2px;
   /* an open well, not a rack interior: by day a light recessed panel so day ink reads;
      it fades there with the room's light rather than flipping at the midpoint */
-  background:linear-gradient(180deg,color-mix(in oklab, #d9d3c6 calc(var(--day-t) * 100%), #161412),color-mix(in oklab, #e4dfd3 calc(var(--day-t) * 100%), #161412));
+  background:linear-gradient(180deg,var(--bk-3),var(--bk-4));
   box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 14px 26px rgba(0,0,0,.45);}
 .dmlab{font-size:11px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-mute);}
 .dmnote{font-size:12px;line-height:1.5;color:var(--ink-dim);}
@@ -991,11 +1171,11 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
   border-radius:8px;
   background:
     radial-gradient(120% 95% at 38% 30%,
-      color-mix(in oklab, #ebe7df calc(var(--day-t) * 100%), #1f1c18) 0%,
-      color-mix(in oklab, #d3cdc2 calc(var(--day-t) * 100%), #121110) 70%,
-      color-mix(in oklab, #c6c0b4 calc(var(--day-t) * 100%), #0d0c0a) 100%);
+      var(--bk-5) 0%,
+      var(--bk-6) 70%,
+      var(--bk-7) 100%);
   box-shadow:inset 0 0 0 1px var(--hair),
-    inset 0 2px 22px color-mix(in srgb, rgba(30,26,20,.08) calc(var(--day-t) * 100%), rgba(0,0,0,.55));
+    inset 0 2px 22px var(--bk-8);
 }
 .iso-viewport.panning{cursor:grabbing;}
 .iso-viewport.panning *{pointer-events:none !important;}
@@ -1019,19 +1199,19 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 
 .iso-hud{position:absolute;right:var(--edge);bottom:var(--edge);z-index:60;display:flex;align-items:center;gap:var(--sp-1);
   padding:var(--sp-1);border-radius:7px;
-  background:color-mix(in oklab, rgba(240,236,228,.9) calc(var(--day-t) * 100%), rgba(26,24,21,.88));
-  box-shadow:inset 0 0 0 1px var(--hair), 0 6px 18px color-mix(in srgb, rgba(30,26,20,.14) calc(var(--day-t) * 100%), rgba(0,0,0,.5));}
+  background:var(--bk-9);
+  box-shadow:inset 0 0 0 1px var(--hair), 0 6px 18px var(--bk-10);}
 .iso-hud-grp{display:flex;align-items:center;border-radius:4px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--hair);}
 .iso-btn{appearance:none;border:none;background:none;cursor:pointer;height:var(--ctl);padding:0 var(--sp-3);
   font-family:var(--mono);font-size:var(--fs-data);font-weight:500;color:var(--ink-dim);line-height:var(--lh-ui);}
-.iso-btn:hover{background:color-mix(in srgb, rgba(0,0,0,.06) calc(var(--day-t) * 100%), rgba(255,255,255,.07));color:var(--ink);}
+.iso-btn:hover{background:var(--bk-11);color:var(--ink);}
 .iso-zoom-val{min-width:calc(var(--u) * 14);text-align:center;font-variant-numeric:tabular-nums;
   box-shadow:inset 1px 0 0 var(--hair), inset -1px 0 0 var(--hair);}
 /* as tall as a camera button, centred on the bar beside it */
 .iso-hint{position:absolute;left:var(--edge);bottom:calc(var(--edge) + var(--sp-1));z-index:55;pointer-events:none;
   font-family:var(--mono);font-size:var(--fs-meta);line-height:var(--lh-meta);color:var(--ink-mute);
   padding:calc((var(--ctl) - var(--lh-meta)) / 2) var(--sp-2);border-radius:4px;
-  background:color-mix(in oklab, rgba(240,236,228,.85) calc(var(--day-t) * 100%), rgba(19,18,16,.75));
+  background:var(--bk-12);
   box-shadow:inset 0 0 0 1px var(--hair);}
 .jb-overview{border-style:dashed;}
 .jb-overview.on{border-style:solid;}
@@ -1044,13 +1224,13 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .rowpulse{position:absolute;left:0;top:0;pointer-events:none;z-index:501;overflow:visible;}
 
 /* ---------- the floor, the walls, the cluster line ---------- */
-.iso-slab{--amb-shade:.74;fill:var(--amb-lit);}
-.iso-lip.fz{--amb-shade:.52;fill:var(--amb-lit);}
-.iso-lip.fx{--amb-shade:.42;fill:var(--amb-lit);}
+.iso-slab{fill:var(--lit-slab);}
+.iso-lip.fz{fill:var(--lit-lip-fz);}
+.iso-lip.fx{fill:var(--lit-lip-fx);}
 .iso-grid{fill:none;stroke-width:1;
-  stroke:color-mix(in srgb, rgba(40,34,26,.13) calc(var(--day-t) * 100%), rgba(255,255,255,.055));}
+  stroke:var(--bk-13);}
 /* three stacked rings: each a third, ~.7 under the cabinet, fading outward */
-.iso-shadow{fill:color-mix(in srgb, rgba(40,32,22,.11) calc(var(--day-t) * 100%), rgba(0,0,0,.33));}
+.iso-shadow{fill:var(--bk-14);}
 .iso-cluster-zone{fill:rgba(232,105,42,.035);stroke:var(--accent);stroke-opacity:.7;stroke-width:2.5;stroke-dasharray:14 8;}
 .iso-floor-label{font-family:var(--mono);font-size:22px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;}
 .iso-floor-label.accent{fill:var(--accent);}
@@ -1058,9 +1238,9 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 
 /* ---------- the tray ---------- */
 .iso-rail{stroke-width:2.2;stroke-linecap:round;
-  stroke:color-mix(in srgb, #8c8678 calc(var(--day-t) * 100%), #6e695f);}
-.iso-rung{stroke-width:1.4;stroke:color-mix(in srgb, #a49e90 calc(var(--day-t) * 100%), #4d4941);}
-.iso-rod{stroke-width:1.2;stroke:color-mix(in srgb, #a49e90 calc(var(--day-t) * 100%), #4a463f);opacity:.55;}
+  stroke:var(--bk-15);}
+.iso-rung{stroke-width:1.4;stroke:var(--bk-16);}
+.iso-rod{stroke-width:1.2;stroke:var(--bk-17);opacity:.55;}
 
 /* ---------- a cabinet: front, top, one side ---------- */
 .rack,.wallplate{position:absolute;left:0;top:0;width:0;height:0;}
@@ -1074,7 +1254,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .rkfront,.dmfront,.rktop,.dmtop,.rkside,.dmside{position:absolute;left:0;top:0;transform-origin:0 0;}
 
 .rkfront,.dmfront{display:flex;flex-direction:column;padding:12px 12px 10px;
-  --amb-shade:.95;background:var(--amb-lit);border-radius:2px;
+  background:var(--lit-front);border-radius:2px;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.10), inset 1px 0 0 rgba(255,255,255,.05),
     inset -1px 0 0 rgba(0,0,0,.5), inset 0 -5px 0 rgba(0,0,0,.42);}
 .rack .rkfront{width:452px;}
@@ -1084,14 +1264,14 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .rkfront .rkbody{flex:1;}
 .dmfront .dmbody{flex:1;}
 /* light falls from one side; the two rows face different ways */
-[data-row="B"]>.rkfront,[data-row="B"]>.dmfront{--amb-shade:calc(.95 - var(--amb-light-x) * .05);}
-[data-row="L"]>.rkfront,[data-row="L"]>.dmfront{--amb-shade:calc(.95 + var(--amb-light-x) * .05);}
+[data-row="B"]>.rkfront,[data-row="B"]>.dmfront{background:var(--lit-front-b);}
+[data-row="L"]>.rkfront,[data-row="L"]>.dmfront{background:var(--lit-front-l);}
 
 .rktop,.dmtop{display:flex;align-items:center;justify-content:center;gap:14px;padding:14px 18px 18px;overflow:hidden;
-  --amb-shade:1.1;background:var(--amb-lit);cursor:pointer;
+  background:var(--lit-top);cursor:pointer;
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.08), inset 0 -2px 0 rgba(0,0,0,.3);}
-.rktop:hover,.dmtop:hover{--amb-shade:1.2;}
-.rack.dark .rktop{--amb-shade:.92;}
+.rktop:hover,.dmtop:hover{background:var(--lit-top-hover);}
+.rack.dark .rktop{background:var(--lit-top-dark);}
 /* the name on the cabinet is read from across the room, at the size every name in it is */
 .rkfront .rknm{font-size:var(--name);letter-spacing:-.01em;line-height:1.1;}
 .dmfront .rknm{font-size:var(--name);}
@@ -1114,10 +1294,10 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .rack .rkbeacon.amb-led:not(.amb-led-off){background-color:var(--amb-led-color);box-shadow:0 0 var(--ambx-grid-quarter) var(--amb-led-color);}
 
 .rkside,.dmside{display:flex;flex-direction:column;justify-content:space-around;padding:40px 18px;
-  pointer-events:none;--amb-shade:.78;background:var(--amb-lit);
+  pointer-events:none;background:var(--lit-side);
   box-shadow:inset 0 0 0 1px rgba(0,0,0,.35), inset 0 -5px 0 rgba(0,0,0,.5);}
-[data-row="B"]>.rkside{--amb-shade:calc(.76 + var(--amb-light-x) * .1);}
-[data-row="L"]>.rkside,[data-row="L"]>.dmside{--amb-shade:calc(.76 - var(--amb-light-x) * .1);}
+[data-row="B"]>.rkside{background:var(--lit-side-b);}
+[data-row="L"]>.rkside,[data-row="L"]>.dmside{background:var(--lit-side-l);}
 .rklouvers{height:30%;border-radius:2px;
   background:repeating-linear-gradient(180deg, rgba(0,0,0,.45) 0 3px, rgba(255,255,255,.04) 3px 4px, transparent 4px 10px);}
 
@@ -1130,32 +1310,25 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 
 /* ---------- server blades, bridges, posts & cable managers lit natively by ambientcss ---------- */
 .rkpost{
-  --amb-shade:.76;
-  background-color:var(--amb-lit);
+  background-color:var(--lit-post);
 }
 .rkmgr{
-  --amb-shade:.72;
-  background-color:var(--amb-lit);
+  background-color:var(--lit-mgr);
 }
 .tor,.rkpdu{
-  --amb-shade:.92;
-  background:var(--amb-lit);
+  background:var(--lit-tor);
 }
 .srv,.srv.appl.kp,.srv.appl.kl,.srv.appl.ctr,.srv.appl.cpc{
-  --amb-shade:calc(1.02 - var(--amb-light-x) * .04);
-  background:var(--amb-lit);
+  background:var(--lit-srv);
 }
 .srv.off,.rack.dark .srv.appl.kp,.rack.dark .srv.appl.kl,.rack.dark .srv.appl.ctr{
-  --amb-shade:.84;
-  background:var(--amb-lit);
+  background:var(--lit-srv-off);
 }
 .srv.blank{
-  --amb-shade:.88;
-  background:repeating-linear-gradient(90deg, rgba(0,0,0,.05) 0 6px, rgba(255,255,255,.05) 6px 7px), var(--amb-lit);
+  background:repeating-linear-gradient(90deg, rgba(0,0,0,.05) 0 6px, rgba(255,255,255,.05) 6px 7px), var(--lit-blank-slot);
 }
 .srv .ear{
-  --amb-shade:.88;
-  background:var(--amb-lit);
+  background:var(--lit-ear);
 }
 .rowcab .lead{transition:stroke .45s ease, opacity .25s ease;}
 
@@ -1251,7 +1424,7 @@ body[data-theme="day"] .rkpdu{
   box-shadow:inset 0 1px 0 rgba(255,255,255,.75), inset 0 -1px 0 rgba(0,0,0,.14), 0 1px 2px rgba(0,0,0,.10);
 }
 body[data-theme="day"] .tor.bridge.bare{
-  background:repeating-linear-gradient(90deg, rgba(0,0,0,.05) 0 6px, rgba(255,255,255,.12) 6px 7px), var(--amb-lit);
+  background:repeating-linear-gradient(90deg, rgba(0,0,0,.05) 0 6px, rgba(255,255,255,.12) 6px 7px), var(--lit-tor);
 }
 body[data-theme="day"] .srv,
 body[data-theme="day"] .srv.appl.kp,
@@ -1265,21 +1438,18 @@ body[data-theme="day"] .srv::before{
   opacity:.5;
 }
 body[data-theme="day"] .srv .ear{
-  --amb-shade:.88;
-  background:var(--amb-lit);
+  background:var(--lit-ear);
   box-shadow:inset 0 0 0 1px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.55);
 }
 body[data-theme="day"] .srv.off,
 body[data-theme="day"] .rack.dark .srv.appl.kp,
 body[data-theme="day"] .rack.dark .srv.appl.kl,
 body[data-theme="day"] .rack.dark .srv.appl.ctr{
-  --amb-shade:.86;
-  background:var(--amb-lit);
+  background:var(--lit-srv-off);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.45), inset 0 -1px 0 rgba(0,0,0,.14);
 }
 body[data-theme="day"] .srv.blank{
-  --amb-shade:.89;
-  background:repeating-linear-gradient(90deg, rgba(0,0,0,.04) 0 6px, rgba(255,255,255,.16) 6px 7px), var(--amb-lit);
+  background:repeating-linear-gradient(90deg, rgba(0,0,0,.04) 0 6px, rgba(255,255,255,.16) 6px 7px), var(--lit-blank-slot);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.5), inset 0 -1px 0 rgba(0,0,0,.12);
 }
 body[data-theme="day"] .srv.blank.slot{
@@ -1496,19 +1666,19 @@ body[data-theme="day"] .dep.ext i{background:#3a3732;}
    ========================================================================== */
 /* --- floor: perforated cold-aisle tiles in front of each cabinet --- */
 .iso-perf{fill:url(#isoPerfHoles);
-  stroke:color-mix(in srgb, rgba(40,34,26,.3) calc(var(--day-t) * 100%), rgba(255,255,255,.12));stroke-width:1.5;}
-.iso-perf-hole{fill:color-mix(in srgb, rgba(40,32,22,.42) calc(var(--day-t) * 100%), rgba(0,0,0,.75));}
+  stroke:var(--bk-18);stroke-width:1.5;}
+.iso-perf-hole{fill:var(--bk-19);}
 
 /* --- a cabinet's own hardware --- */
 .rkfront{position:absolute;}
 /* the kick plate it stands on: vent slots, and two levelling feet under it */
 .rkplinth{position:relative;flex:none;height:16px;margin:8px -12px -10px;border-radius:0 0 2px 2px;
-  --amb-shade:.62;background:
-    repeating-linear-gradient(90deg, transparent 0 10px, color-mix(in srgb, rgba(0,0,0,.22) calc(var(--day-t) * 100%), rgba(0,0,0,.6)) 10px 13px) 50% 50%/62% 6px no-repeat,
-    var(--amb-lit);
+  background:
+    repeating-linear-gradient(90deg, transparent 0 10px, var(--bk-20) 10px 13px) 50% 50%/62% 6px no-repeat,
+    var(--lit-plinth);
   box-shadow:inset 0 1px 0 rgba(0,0,0,.3);}
 .rkplinth i{position:absolute;bottom:-5px;width:22px;height:6px;border-radius:0 0 3px 3px;
-  --amb-shade:.5;background:var(--amb-lit);}
+  background:var(--lit-plinth-foot);}
 .rkplinth i:first-child{left:16px;}
 .rkplinth i:last-child{right:16px;}
 /* the front door's hinges on the left post, its swing handle and lock on the right:
@@ -1517,37 +1687,37 @@ body[data-theme="day"] .dep.ext i{background:#3a3732;}
   background:
     linear-gradient(var(--hw), var(--hw)) 0 0/100% 34px no-repeat,
     linear-gradient(var(--hw), var(--hw)) 0 100%/100% 34px no-repeat;
-  --hw:color-mix(in oklab, #a39d91 calc(var(--day-t) * 100%), #4a463f);border-radius:2px;}
+  --hw:var(--bk-21);border-radius:2px;}
 .rkhandle{position:absolute;right:2px;top:calc(50% - 46px);width:8px;height:92px;pointer-events:none;border-radius:4px;
   background:
-    radial-gradient(circle at 50% 74%, color-mix(in srgb, rgba(0,0,0,.35) calc(var(--day-t) * 100%), rgba(0,0,0,.8)) 0 1.6px, transparent 2px),
-    linear-gradient(90deg, color-mix(in oklab, #b9b3a7 calc(var(--day-t) * 100%), #57524a), color-mix(in oklab, #8f897d calc(var(--day-t) * 100%), #383530));
+    radial-gradient(circle at 50% 74%, var(--bk-22) 0 1.6px, transparent 2px),
+    linear-gradient(90deg, var(--bk-23), var(--bk-24));
   box-shadow:inset 0 0 0 1px rgba(0,0,0,.3), 0 1px 2px rgba(0,0,0,.3);}
 /* roof: a brush grommet where the cables leave for the tray, and lifting eyes */
 .rktop{position:absolute;}
 .rkbrush{position:absolute;right:14px;top:14px;bottom:20px;width:14px;border-radius:3px;
-  background:repeating-linear-gradient(90deg, color-mix(in srgb, rgba(0,0,0,.35) calc(var(--day-t) * 100%), rgba(0,0,0,.75)) 0 1px, transparent 1px 2.5px),
-    color-mix(in srgb, rgba(0,0,0,.18) calc(var(--day-t) * 100%), rgba(0,0,0,.5));
+  background:repeating-linear-gradient(90deg, var(--bk-25) 0 1px, transparent 1px 2.5px),
+    var(--bk-26);
   box-shadow:inset 0 0 0 1.5px rgba(0,0,0,.35);}
 .rkeye{position:absolute;top:10px;width:9px;height:9px;border-radius:50%;
-  box-shadow:inset 0 0 0 2px color-mix(in oklab, #9a9488 calc(var(--day-t) * 100%), #4c4841), 0 1px 1px rgba(0,0,0,.4);}
+  box-shadow:inset 0 0 0 2px var(--bk-27), 0 1px 1px rgba(0,0,0,.4);}
 .rkeye.a{left:10px;}
 .rkeye.b{left:10px;top:auto;bottom:14px;}
 /* side panel: a seam down the middle and its latch */
 .rkside{position:absolute;}
 .rkside::before{content:"";position:absolute;top:8px;bottom:12px;left:50%;width:1px;
-  background:color-mix(in srgb, rgba(0,0,0,.2) calc(var(--day-t) * 100%), rgba(0,0,0,.55));}
+  background:var(--bk-28);}
 .rklatch{align-self:center;width:12px;height:30px;border-radius:2px;flex:none;
-  --amb-shade:.6;background:var(--amb-lit);box-shadow:inset 0 0 0 1px rgba(0,0,0,.35);}
+  background:var(--lit-latch);box-shadow:inset 0 0 0 1px rgba(0,0,0,.35);}
 /* finger duct in the cable manager: the comb the cables are dressed through */
 .rack .rkbody .rkmgr{background-image:
-    repeating-linear-gradient(180deg, transparent 0 9px, color-mix(in srgb, rgba(0,0,0,.25) calc(var(--day-t) * 100%), rgba(0,0,0,.6)) 9px 12px),
-    linear-gradient(90deg, transparent 0 5px, color-mix(in srgb, rgba(0,0,0,.12) calc(var(--day-t) * 100%), rgba(0,0,0,.45)) 5px calc(100% - 5px), transparent calc(100% - 5px));}
+    repeating-linear-gradient(180deg, transparent 0 9px, var(--bk-29) 9px 12px),
+    linear-gradient(90deg, transparent 0 5px, var(--bk-30) 5px calc(100% - 5px), transparent calc(100% - 5px));}
 /* rack ears carry a captive screw top and bottom */
 .rkstack .srv .ear.l,.rkstack .srv .ear.r{width:7px;background:
-    radial-gradient(circle at 50% 4px, color-mix(in srgb, rgba(0,0,0,.3) calc(var(--day-t) * 100%), rgba(0,0,0,.7)) 0 1.6px, transparent 2px),
-    radial-gradient(circle at 50% calc(100% - 4px), color-mix(in srgb, rgba(0,0,0,.3) calc(var(--day-t) * 100%), rgba(0,0,0,.7)) 0 1.6px, transparent 2px),
-    var(--amb-lit);}
+    radial-gradient(circle at 50% 4px, var(--bk-31) 0 1.6px, transparent 2px),
+    radial-gradient(circle at 50% calc(100% - 4px), var(--bk-31) 0 1.6px, transparent 2px),
+    var(--lit-ear);}
 
 /* ==========================================================================
    one grammar for every face, pod or component, 1U or tall:
@@ -1611,15 +1781,14 @@ body[data-theme="day"] .dep.ext i{background:#3a3732;}
    latches, the ones you squeeze to pull it out. Darker than a server and
    quiet, so the machines read first. Colours ride the light, as everywhere. */
 .rkstack .srv.blank:not(.slot){
-  --amb-shade:.74;
-  --bp-rib:color-mix(in srgb, rgba(0,0,0,.075) calc(var(--day-t) * 100%), rgba(0,0,0,.32));
-  --bp-hi:color-mix(in srgb, rgba(255,255,255,.55) calc(var(--day-t) * 100%), rgba(255,255,255,.06));
-  --bp-sh:color-mix(in srgb, rgba(0,0,0,.2) calc(var(--day-t) * 100%), rgba(0,0,0,.55));
+  --bp-rib:var(--bk-32);
+  --bp-hi:var(--bk-33);
+  --bp-sh:var(--bk-28);
   padding:0 26px;border-radius:2px;
   background:
     repeating-linear-gradient(180deg, transparent 0 4px, var(--bp-rib) 4px 5px) 50% 50% / calc(100% - 56px) 58% no-repeat,
     linear-gradient(180deg, var(--bp-hi), transparent 22%, transparent 78%, var(--bp-sh)),
-    var(--amb-lit);
+    var(--lit-blank);
   box-shadow:inset 0 0 0 1px var(--bp-sh), 0 1px 1px rgba(0,0,0,.2);}
 /* the two latches: a raised tab with a finger notch, one at each end */
 .rkstack .srv.blank:not(.slot)::before,.rkstack .srv.blank:not(.slot)::after{
@@ -1627,7 +1796,7 @@ body[data-theme="day"] .dep.ext i{background:#3a3732;}
   background:
     linear-gradient(var(--bp-sh), var(--bp-sh)) 50% 50% / 4px 38% no-repeat,
     linear-gradient(180deg, var(--bp-hi), transparent 40%),
-    color-mix(in srgb, rgba(0,0,0,.06) calc(var(--day-t) * 100%), rgba(255,255,255,.035));
+    var(--bk-34);
   box-shadow:inset 0 0 0 1px var(--bp-sh), 1px 1px 0 var(--bp-hi);}
 .rkstack .srv.blank:not(.slot)::before{left:8px;}
 .rkstack .srv.blank:not(.slot)::after{right:8px;}
@@ -1636,9 +1805,9 @@ body[data-theme="day"] .dep.ext i{background:#3a3732;}
    things hung on the walls: screwed on, standing off the wall, under glass
    ========================================================================== */
 .scr{position:absolute;width:11px;height:11px;border-radius:50%;pointer-events:none;z-index:2;
-  --scr-hi:color-mix(in oklab, #f4f1ea calc(var(--day-t) * 100%), #8d887e);
-  --scr-lo:color-mix(in oklab, #a39d90 calc(var(--day-t) * 100%), #3b3832);
-  --scr-slot:color-mix(in srgb, rgba(0,0,0,.42) calc(var(--day-t) * 100%), rgba(0,0,0,.75));
+  --scr-hi:var(--bk-35);
+  --scr-lo:var(--bk-36);
+  --scr-slot:var(--bk-37);
   background:
     linear-gradient(135deg, transparent 42%, var(--scr-slot) 42% 58%, transparent 58%),
     radial-gradient(circle at 35% 30%, var(--scr-hi), var(--scr-lo) 78%);
@@ -1650,14 +1819,14 @@ body[data-theme="day"] .dep.ext i{background:#3a3732;}
 .wdface .scr.tl,.wdface .scr.tr{top:7px;} .wdface .scr.bl,.wdface .scr.br{bottom:7px;}
 
 /* the status display: a monitor in a heavy moulded bezel */
-.walldisp .wdface{height:352px;padding:20px 22px 16px;border-radius:10px;--amb-shade:.6;
-  --wd-hi:color-mix(in srgb, rgba(255,255,255,.5) calc(var(--day-t) * 100%), rgba(255,255,255,.13));
+.walldisp .wdface{height:352px;padding:20px 22px 16px;border-radius:10px;
+  --wd-hi:var(--bk-38);
   box-shadow:
-    0 20px 32px -8px color-mix(in srgb, rgba(40,32,22,.32) calc(var(--day-t) * 100%), rgba(0,0,0,.65)),
+    0 20px 32px -8px var(--bk-39),
     inset 0 1.5px 0 var(--wd-hi),
     inset 0 -3px 0 rgba(0,0,0,.38),
     inset 0 0 0 1px rgba(0,0,0,.45),
-    inset 0 0 0 6px color-mix(in srgb, rgba(255,255,255,.07) calc(var(--day-t) * 100%), rgba(255,255,255,.025));}
+    inset 0 0 0 6px var(--bk-40);}
 /* the glass: deep in the bezel, a sheen across it, the faint lines of the panel behind */
 .walldisp .wdscreen{position:relative;border-radius:5px;
   box-shadow:inset 0 3px 12px rgba(0,0,0,.9), inset 0 0 0 2px rgba(0,0,0,.7), 0 1px 0 var(--wd-hi);}
@@ -1666,30 +1835,30 @@ body[data-theme="day"] .dep.ext i{background:#3a3732;}
     linear-gradient(115deg, rgba(255,255,255,.07) 0 33%, rgba(255,255,255,.015) 33.2% 60%, transparent 60.2%),
     repeating-linear-gradient(180deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px);}
 /* a lit figure blooms the way ambientcss's emitters do: 6.2px, its own colour */
-.walldisp .vital .vv{text-shadow:0 0 6.2px color-mix(in srgb, currentColor 55%, transparent);}
+.walldisp .vital .vv{text-shadow:0 0 6.2px rgba(226,189,112,.55);}
 /* its controls on a brushed-metal strip set into the bezel */
-.walldisp .wdstrip{padding:7px 14px;border-radius:5px;--amb-shade:.98;
-  background:repeating-linear-gradient(90deg, rgba(255,255,255,.04) 0 1px, rgba(0,0,0,.03) 1px 2px, transparent 2px 4px), var(--amb-lit);
+.walldisp .wdstrip{padding:7px 14px;border-radius:5px;
+  background:repeating-linear-gradient(90deg, rgba(255,255,255,.04) 0 1px, rgba(0,0,0,.03) 1px 2px, transparent 2px 4px), var(--lit-wdstrip);
   box-shadow:inset 0 1px 0 var(--wd-hi), inset 0 -1px 0 rgba(0,0,0,.3), 0 0 0 1px rgba(0,0,0,.4);}
 .walldisp .wdname{display:flex;align-items:center;gap:10px;
-  text-shadow:0 1px 0 color-mix(in srgb, rgba(255,255,255,.6) calc(var(--day-t) * 100%), rgba(255,255,255,.06));}
+  text-shadow:0 1px 0 var(--bk-41);}
 .wdled{width:10px;height:10px;flex:none;}
 
 /* the client and the registry: brushed steel plates, screwed to the wall, a window in each */
-.outcol .wallplate .dmfront.wpfront{padding:20px 24px 18px;border-radius:7px;--amb-shade:1.02;
-  --wp-hi:color-mix(in srgb, rgba(255,255,255,.7) calc(var(--day-t) * 100%), rgba(255,255,255,.14));
+.outcol .wallplate .dmfront.wpfront{padding:20px 24px 18px;border-radius:7px;
+  --wp-hi:var(--bk-42);
   background:repeating-linear-gradient(90deg,
-      color-mix(in srgb, rgba(255,255,255,.18) calc(var(--day-t) * 100%), rgba(255,255,255,.03)) 0 1px,
-      color-mix(in srgb, rgba(0,0,0,.035) calc(var(--day-t) * 100%), rgba(0,0,0,.08)) 1px 2px, transparent 2px 4px),
-    var(--amb-lit);
+      var(--bk-43) 0 1px,
+      var(--bk-44) 1px 2px, transparent 2px 4px),
+    var(--lit-front);
   box-shadow:
-    0 16px 26px -8px color-mix(in srgb, rgba(40,32,22,.3) calc(var(--day-t) * 100%), rgba(0,0,0,.6)),
+    0 16px 26px -8px var(--bk-45),
     inset 0 1.5px 0 var(--wp-hi), inset 1px 0 0 var(--wp-hi),
     inset 0 -2.5px 0 rgba(0,0,0,.28), inset -1px 0 0 rgba(0,0,0,.22), inset 0 0 0 1px rgba(0,0,0,.3);}
 /* the lettering is engraved */
 .outcol .wpfront .rknm,.outcol .wpfront .rkhead .dmlab{text-shadow:0 1px 0 var(--wp-hi);}
 .outcol .wallplate .wpfront .dmbody{border-radius:5px;position:relative;
-  box-shadow:inset 0 3px 9px color-mix(in srgb, rgba(30,26,20,.28) calc(var(--day-t) * 100%), rgba(0,0,0,.75)),
+  box-shadow:inset 0 3px 9px var(--bk-46),
     inset 0 0 0 1px rgba(0,0,0,.4), 0 1px 0 var(--wp-hi);}
 .outcol .wallplate .wpfront .dmbody::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
   background:var(--glass-sheen);}
@@ -1700,8 +1869,10 @@ body[data-theme="day"] .dep.ext i{background:#3a3732;}
    back row it falls from the top left, on the left row from the top right
    (mirrored), and it slides a little as the light moves between night and day.
    ========================================================================== */
-[data-row="B"],.walldisp{--sheen-ang:115deg;--sheen-at:calc(31% + var(--amb-light-x) * 6%);--sheen-a:.075;}
-[data-row="L"]{--sheen-ang:245deg;--sheen-at:calc(27% - var(--amb-light-x) * 6%);--sheen-a:.06;}
+[data-row="B"],.walldisp{--sheen-ang:115deg;--sheen-at:35.32%;--sheen-a:.075;}
+[data-row="L"]{--sheen-ang:245deg;--sheen-at:22.68%;--sheen-a:.06;}
+body[data-theme="day"] [data-row="B"],body[data-theme="day"] .walldisp{--sheen-at:25%;}
+body[data-theme="day"] [data-row="L"]{--sheen-at:33%;}
 :root{--glass-sheen:linear-gradient(var(--sheen-ang,115deg),
   rgba(255,255,255,var(--sheen-a,.07)) 0 var(--sheen-at,30%),
   rgba(255,255,255,calc(var(--sheen-a,.07) * .22)) calc(var(--sheen-at,30%) + .2%) calc(var(--sheen-at,30%) + 26%),
@@ -1716,16 +1887,16 @@ body[data-theme="day"] .dep.ext i{background:#3a3732;}
    cni0, drawn as the 1U switch it stands in for: rack ears, a recessed bank
    of RJ45 jacks each with its link lamp over it, and two SFP cages
    ========================================================================== */
-.rack .tor.bridge{position:relative;height:50px;gap:10px;padding:0 14px;border-radius:2px;--amb-shade:.9;
-  --sw-hi:color-mix(in srgb, rgba(255,255,255,.6) calc(var(--day-t) * 100%), rgba(255,255,255,.09));
-  --sw-well:color-mix(in oklab, #3a3731 calc(var(--day-t) * 100%), #100f0d);
-  --sw-metal:color-mix(in oklab, #c9c4ba calc(var(--day-t) * 100%), #6d685f);
-  --sw-lamp-off:color-mix(in srgb, rgba(0,0,0,.28) calc(var(--day-t) * 100%), rgba(255,255,255,.08));
-  background:var(--amb-lit);
+.rack .tor.bridge{position:relative;height:50px;gap:10px;padding:0 14px;border-radius:2px;
+  --sw-hi:var(--bk-47);
+  --sw-well:var(--bk-48);
+  --sw-metal:var(--bk-49);
+  --sw-lamp-off:var(--bk-50);
+  background:var(--lit-tor);
   box-shadow:inset 0 1px 0 var(--sw-hi), inset 0 -1px 0 rgba(0,0,0,.35), 0 1px 2px rgba(0,0,0,.3);}
 /* rack ears with a screw each */
 .rack .tor.bridge::before,.rack .tor.bridge::after{content:"";position:absolute;top:5px;bottom:5px;width:6px;border-radius:1px;
-  background:radial-gradient(circle at 50% 50%, rgba(0,0,0,.55) 0 1.6px, transparent 2px), var(--amb-lit);
+  background:radial-gradient(circle at 50% 50%, rgba(0,0,0,.55) 0 1.6px, transparent 2px), var(--lit-tor);
   box-shadow:inset 0 0 0 1px rgba(0,0,0,.25);}
 .rack .tor.bridge::before{left:3px;} .rack .tor.bridge::after{right:3px;}
 /* the jack bank */
@@ -1755,12 +1926,12 @@ body[data-theme="day"] .rack .tor.bridge .uplinkport,body[data-theme="day"] .rac
    Each state rule above names a colour (--amb-led-color); .amb-led paints
    the lamp in it and blooms it. A lamp with no colour is an unlit lens. */
 .rkstack .srv .lamps i.amb-led{
-  --lamp-off:color-mix(in oklab, #aba59a calc(var(--day-t) * 100%), #241f1c);
+  --lamp-off:var(--bk-51);
   background-color:var(--amb-led-color, var(--lamp-off));
   box-shadow:0 0 var(--ambx-grid-quarter) var(--amb-led-color, transparent),
     inset 0 -2px 3px rgba(0,0,0,.28), inset 0 1px 1px rgba(255,255,255,.25);}
-.rkstack .srv.appl.idle .lamps .pwr.amb-led{--lamp-off:color-mix(in oklab, #c9b48a calc(var(--day-t) * 100%), #3a3222);}
-.rkstack .srv.off .lamps .pwr.amb-led{box-shadow:inset 0 0 0 1px color-mix(in srgb, rgba(0,0,0,.22) calc(var(--day-t) * 100%), #3f3c37);}
+.rkstack .srv.appl.idle .lamps .pwr.amb-led{--lamp-off:var(--bk-52);}
+.rkstack .srv.off .lamps .pwr.amb-led{box-shadow:inset 0 0 0 1px var(--bk-53);}
 
 /* ==========================================================================
    the status monitor: a flat panel on a wall mount. Thin black bezel, a chin
@@ -1769,7 +1940,7 @@ body[data-theme="day"] .rack .tor.bridge .uplinkport,body[data-theme="day"] .rac
 .walldisp .wdface{height:306px;padding:10px 10px 0;gap:0;border-radius:6px;
   background:linear-gradient(180deg,#2b2926,#161513);
   box-shadow:
-    0 22px 34px -12px color-mix(in srgb, rgba(40,32,22,.34) calc(var(--day-t) * 100%), rgba(0,0,0,.7)),
+    0 22px 34px -12px var(--bk-54),
     inset 0 1px 0 rgba(255,255,255,.16), inset 0 0 0 1px rgba(0,0,0,.65);}
 .walldisp .wdscreen{border-radius:2px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.85), inset 0 0 18px rgba(0,0,0,.35);}
 .walldisp .wdscreen::after{background:var(--glass-sheen);}
@@ -1780,43 +1951,43 @@ body[data-theme="day"] .rack .tor.bridge .uplinkport,body[data-theme="day"] .rac
    client and the registry, a halo on the wall rather than hardware in the room */
 .wcface{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform;box-sizing:border-box;
   width:300px;display:flex;flex-direction:column;align-items:flex-start;gap:14px;padding:22px 26px 24px;border-radius:16px;
-  --halo:color-mix(in oklab, #486985 calc(var(--day-t) * 100%), #9cc0de);
+  --halo:var(--bk-55);
   --wp-hi:transparent;
-  background:color-mix(in srgb, rgba(246,249,252,.5) calc(var(--day-t) * 100%), rgba(22,30,38,.5));
+  background:var(--bk-56);
   box-shadow:
-    0 0 0 1.5px color-mix(in srgb, var(--halo) 55%, transparent),
-    0 0 6.2px color-mix(in srgb, var(--halo) 60%, transparent),
-    0 0 26px color-mix(in srgb, var(--halo) 28%, transparent),
-    inset 0 0 28px color-mix(in srgb, var(--halo) 16%, transparent),
-    0 46px 40px -30px color-mix(in srgb, rgba(40,32,22,.25) calc(var(--day-t) * 100%), rgba(0,0,0,.55));}
+    0 0 0 1.5px var(--bk-57),
+    0 0 6.2px var(--bk-58),
+    0 0 26px var(--bk-59),
+    inset 0 0 28px var(--bk-60),
+    0 46px 40px -30px var(--bk-61);}
 .iso-stage.repaint .wcface{will-change:auto;}
-.wcface .wdname{margin:0;font-size:15px;color:color-mix(in srgb, var(--halo) 80%, var(--ink-mute));text-shadow:none;}
+.wcface .wdname{margin:0;font-size:15px;color:var(--bk-62);text-shadow:none;}
 /* the card is set like the client and registry halos beside it: its name at
    the size of every name in the room, labels in their small caps, values in their row size */
 .wcface .wdname.wcname{font-size:var(--name);font-weight:600;line-height:1.1;letter-spacing:-.01em;
-  text-transform:none;color:var(--ink);text-shadow:0 0 6.2px color-mix(in srgb, var(--halo) 55%, transparent);}
+  text-transform:none;color:var(--ink);text-shadow:0 0 6.2px var(--bk-57);}
 .wcface .sbsw{gap:14px;}
 /* the holographic switch: a track drawn in light, a dot that glows when on */
 .holosw{appearance:none;flex:none;position:relative;width:58px;height:28px;padding:0;border:none;cursor:pointer;
   background:none;border-radius:14px;}
 .holosw .hstrack{position:absolute;inset:0;border-radius:inherit;
-  border:1.5px solid color-mix(in srgb, var(--halo) 45%, transparent);
-  background:color-mix(in srgb, var(--halo) 6%, transparent);
+  border:1.5px solid var(--bk-63);
+  background:var(--bk-64);
   transition:border-color .2s, background-color .2s, box-shadow .2s;}
 .holosw .hsdot{position:absolute;top:6px;left:6px;width:16px;height:16px;border-radius:50%;box-sizing:border-box;
-  border:1.5px solid color-mix(in srgb, var(--halo) 60%, transparent);background:transparent;
+  border:1.5px solid var(--bk-58);background:transparent;
   transition:left .2s ease, background-color .2s, box-shadow .2s;}
-.holosw.on .hstrack{border-color:color-mix(in srgb, var(--halo) 85%, transparent);
-  background:color-mix(in srgb, var(--halo) 18%, transparent);
-  box-shadow:0 0 8px color-mix(in srgb, var(--halo) 45%, transparent), inset 0 0 10px color-mix(in srgb, var(--halo) 25%, transparent);}
+.holosw.on .hstrack{border-color:var(--bk-65);
+  background:var(--bk-66);
+  box-shadow:0 0 8px var(--bk-63), inset 0 0 10px var(--bk-67);}
 .holosw.on .hsdot{left:36px;border-color:transparent;
-  background:color-mix(in srgb, #fff 55%, var(--halo));
-  box-shadow:0 0 6px var(--halo), 0 0 16px color-mix(in srgb, var(--halo) 70%, transparent);}
+  background:var(--bk-68);
+  box-shadow:0 0 6px var(--halo), 0 0 16px var(--bk-69);}
 .holosw:hover .hstrack{border-color:var(--halo);}
 .holosw:focus-visible{outline:2px solid var(--halo);outline-offset:3px;}
 @media (prefers-reduced-motion:reduce){.holosw .hsdot,.holosw .hstrack{transition:none;}}
 .wcface .sbsw .lbl{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px;line-height:1.2;font-size:15px;
-  color:color-mix(in srgb, var(--halo) 70%, var(--ink-mute));text-transform:uppercase;letter-spacing:.1em;}
+  color:var(--bk-70);text-transform:uppercase;letter-spacing:.1em;}
 .wcface .sbsw .lbl b{font-size:18px;letter-spacing:.02em;text-transform:none;}
 
 /* ==========================================================================
@@ -1824,21 +1995,21 @@ body[data-theme="day"] .rack .tor.bridge .uplinkport,body[data-theme="day"] .rac
    the wall where their cables come in. No frame, no screws, a lit edge
    ========================================================================== */
 .outcol .wallplate .dmfront.wpfront{padding:18px 22px 16px;border-radius:16px;
-  --halo:color-mix(in oklab, #486985 calc(var(--day-t) * 100%), #9cc0de);
-  background:color-mix(in srgb, rgba(246,249,252,.5) calc(var(--day-t) * 100%), rgba(22,30,38,.5));
+  --halo:var(--bk-55);
+  background:var(--bk-56);
   box-shadow:
-    0 0 0 1.5px color-mix(in srgb, var(--halo) 55%, transparent),
-    0 0 6.2px color-mix(in srgb, var(--halo) 60%, transparent),
-    0 0 26px color-mix(in srgb, var(--halo) 28%, transparent),
-    inset 0 0 28px color-mix(in srgb, var(--halo) 16%, transparent),
-    0 46px 40px -30px color-mix(in srgb, rgba(40,32,22,.25) calc(var(--day-t) * 100%), rgba(0,0,0,.55));}
-.outcol .wpfront .rknm{text-shadow:0 0 6.2px color-mix(in srgb, var(--halo) 55%, transparent);}
-.outcol .wpfront .rkhead .dmlab{text-shadow:none;color:color-mix(in srgb, var(--halo) 80%, var(--ink-mute));}
+    0 0 0 1.5px var(--bk-57),
+    0 0 6.2px var(--bk-58),
+    0 0 26px var(--bk-59),
+    inset 0 0 28px var(--bk-60),
+    0 46px 40px -30px var(--bk-61);}
+.outcol .wpfront .rknm{text-shadow:0 0 6.2px var(--bk-57);}
+.outcol .wpfront .rkhead .dmlab{text-shadow:none;color:var(--bk-62);}
 .outcol .wallplate .wpfront .dmbody{background:transparent;border-radius:10px;
-  box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--halo) 30%, transparent);}
+  box-shadow:inset 0 0 0 1px var(--bk-71);}
 .outcol .wallplate .wpfront .dmbody::after{content:none;}
-.outcol .wpfront .disp{background:color-mix(in srgb, var(--halo) 14%, transparent);color:var(--ink);
-  box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--halo) 35%, transparent);}
+.outcol .wpfront .disp{background:var(--bk-72);color:var(--ink);
+  box-shadow:inset 0 0 0 1px var(--bk-73);}
 .outcol .wpfront .disp .dim{color:var(--ink-mute);}
 .walldisp .wdface,.wcface{cursor:pointer;}
 
@@ -1849,7 +2020,7 @@ body[data-theme="day"] .rack .tor.bridge .uplinkport,body[data-theme="day"] .rac
    here, and kube-proxy's unit is ringed only when it rewrites them.
    ========================================================================== */
 .rack .tor.nfrules{position:relative;height:34px;gap:9px;padding:0 14px;border-radius:2px;cursor:pointer;
-  background:var(--amb-lit, #211f1c);box-shadow:inset 0 1px 0 rgba(255,255,255,.06), inset 0 -1px 0 rgba(0,0,0,.35);}
+  background:var(--lit-tor);box-shadow:inset 0 1px 0 rgba(255,255,255,.06), inset 0 -1px 0 rgba(0,0,0,.35);}
 .rack .tor.nfrules .brname{flex:1;min-width:0;}
 .rack .tor.nfrules .disp{font-size:11px;padding:0 5px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .rack .tor.nfrules .pt.wan{width:13px;height:11px;}
@@ -1892,18 +2063,12 @@ body:has(#modalBackdrop:not([hidden])) :is(.iso-hud,.iso-hint){visibility:hidden
 /* light and dark: the cabinet is a dark matte frame, the units are lighter
    anodised fronts. At night the step is wide (the room is dark, the fronts
    catch what light there is); by day the frame is only a little darker. */
-.rkfront,.dmfront{--amb-shade:calc(.74 + var(--day-t) * .14);}
-[data-row="B"]>.rkfront{--amb-shade:calc(.74 + var(--day-t) * .14 - var(--amb-light-x) * .04);}
-[data-row="L"]>.rkfront{--amb-shade:calc(.74 + var(--day-t) * .14 + var(--amb-light-x) * .04);}
-.srv,.srv.appl.kp,.srv.appl.kl,.srv.appl.ctr,.srv.appl.cpc{
-  --amb-shade:calc(1.24 - var(--day-t) * .2 - var(--amb-light-x) * .04);}
-.srv.off,.rack.dark .srv.appl.kp,.rack.dark .srv.appl.kl,.rack.dark .srv.appl.ctr{--amb-shade:calc(.98 - var(--day-t) * .1);}
-.tor,.rkpdu,.rack .tor.bridge,.rack .tor.nfrules{--amb-shade:calc(1.1 - var(--day-t) * .16);}
+/* surface shades baked into --lit-* tokens in ambient-baked.css */
 
 /* the cabinet head: a name plate, then one control strip on one line */
 .rack .rkhead{align-items:center;min-height:48px;padding:0 2px 6px;}
 .rack .rkctl{align-items:center;gap:8px;min-height:0;height:40px;padding:0 2px;margin:0 0 8px;
-  border-top:1px solid color-mix(in srgb, rgba(0,0,0,.14) calc(var(--day-t) * 100%), rgba(255,255,255,.06));
+  border-top:1px solid var(--bk-74);
   padding-top:8px;height:48px;}
 /* the kubelet's heartbeat lamp sits on the line, lamp then word, like every other lamp in the room */
 .rack .rkctl .cl{flex-direction:row;align-items:center;gap:6px;margin-right:6px;}
@@ -1915,7 +2080,7 @@ body:has(#modalBackdrop:not([hidden])) :is(.iso-hud,.iso-hint){visibility:hidden
    numbers are printed on the left post, beside the unit, as a real rack's are */
 .rkstack .ru{position:relative;}
 .rkstack .ru > .ulab{position:absolute;left:-16px;top:0;bottom:0;width:13px;z-index:1;
-  font-size:10.5px;color:color-mix(in srgb, rgba(0,0,0,.55) calc(var(--day-t) * 100%), rgba(255,255,255,.42));}
+  font-size:10.5px;color:var(--bk-75);}
 /* status lamps sit level with the name, whatever height the unit is */
 .srv.appl.two > .lamps,.srv.appl.cols > .lamps{align-self:flex-start;margin-top:12px;}
 .ru.tall .srv.appl > .lamps{align-self:flex-start;margin-top:12px;}
@@ -1933,22 +2098,22 @@ body:has(#modalBackdrop:not([hidden])) :is(.iso-hud,.iso-hint){visibility:hidden
    with nothing live on it keeps a plain metal ring. */
 .rkstack .srv .ports3{gap:6px;}
 .rkstack .srv .ports3 > i,.rack .tor.nfrules > .pt,.rack .tor.nfrules > .progport{
-  --jack:color-mix(in oklab, #8f897d calc(var(--day-t) * 100%), #5a564f);
-  --hole:color-mix(in oklab, #24211d calc(var(--day-t) * 100%), #0c0b0a);
+  --jack:var(--bk-76);
+  --hole:var(--bk-77);
   position:relative;flex:none;width:11px;height:11px;border-radius:3px;opacity:1;
   background:radial-gradient(circle at 50% 40%, rgba(255,255,255,.08) 0 1px, transparent 1.6px), var(--hole);
-  box-shadow:inset 0 0 0 2px var(--jack), inset 0 0 0 3px rgba(0,0,0,.5), 0 1px 0 color-mix(in srgb, rgba(255,255,255,.6) calc(var(--day-t) * 100%), rgba(255,255,255,.06));}
+  box-shadow:inset 0 0 0 2px var(--jack), inset 0 0 0 3px rgba(0,0,0,.5), 0 1px 0 var(--bk-41);}
 /* round jacks for a lead that programs or watches, square for a data path */
 .rkstack .srv .ports3 > .mgport,.rkstack .srv .ports3 > .progport,.rack .tor.nfrules > .progport{border-radius:50%;}
 .rkstack .srv .ports3 > .mgport{--jack:var(--accent);}
-.rkstack .srv .ports3 > .progport,.rack .tor.nfrules > .progport{--jack:color-mix(in oklab, #9a6a12 calc(var(--day-t) * 100%), #e8c98a);}
+.rkstack .srv .ports3 > .progport,.rack .tor.nfrules > .progport{--jack:var(--bk-78);}
 .rkstack .srv .ports3 > .pt.hba{--jack:var(--steel);}
-.rack .tor.nfrules > .pt.wan{--jack:color-mix(in oklab, #5a554c calc(var(--day-t) * 100%), #d6d1c7);}
+.rack .tor.nfrules > .pt.wan{--jack:var(--bk-79);}
 .rkstack .srv.up .ports3 > .pt.nic{--jack:var(--ok);}
 .rkstack .srv:is(.boot,.fault,.halt) .ports3 > .pt.nic{--jack:var(--warn);}
 /* a dark unit's jacks are cold metal, whatever they take */
 .rkstack .srv.off .ports3 > i,.rack.dark .rkstack .srv .ports3 > i,.rack.dark .tor.nfrules > :is(.pt,.progport){
-  --jack:color-mix(in oklab, #8f897d calc(var(--day-t) * 100%), #3f3c37);}
+  --jack:var(--bk-80);}
 
 /* ---------- whole rack units ----------
    Every unit is a whole number of U (32px a U, the 2px seam included):
@@ -1965,13 +2130,13 @@ body:has(#modalBackdrop:not([hidden])) :is(.iso-hud,.iso-hint){visibility:hidden
   background-image:none;padding:0;}
 .rack .rkbody .rkpost.l i{flex:none;height:32px;display:grid;place-items:center;font-style:normal;
   font-family:var(--mono);font-size:9.5px;letter-spacing:-.04em;line-height:1;
-  color:color-mix(in srgb, rgba(0,0,0,.55) calc(var(--day-t) * 100%), rgba(255,255,255,.4));
-  box-shadow:inset 0 -1px 0 color-mix(in srgb, rgba(0,0,0,.18) calc(var(--day-t) * 100%), rgba(0,0,0,.45));}
+  color:var(--bk-81);
+  box-shadow:inset 0 -1px 0 var(--bk-82);}
 /* the right post: the square holes the cage nuts go in, three to a U */
 .rack .rkbody .rkpost.r{background-image:
   linear-gradient(180deg, transparent 0 5px, var(--hole-c) 5px 9px, transparent 9px 14px, var(--hole-c) 14px 18px, transparent 18px 23px, var(--hole-c) 23px 27px, transparent 27px);
   background-size:5px 32px;background-repeat:repeat-y;background-position:50% 0;
-  --hole-c:color-mix(in srgb, rgba(0,0,0,.4) calc(var(--day-t) * 100%), rgba(0,0,0,.7));}
+  --hole-c:var(--bk-83);}
 /* eth0 and its rules: the name over the readout, so "stale" is never cut off */
 .rack .tor.nfrules{height:auto;padding-top:6px;padding-bottom:6px;}
 .rack .tor.nfrules{padding:0 10px;gap:6px;}
@@ -2019,12 +2184,11 @@ body:has(#modalBackdrop:not([hidden])) :is(.iso-hud,.iso-hint){visibility:hidden
    not flipped. The selector outranks the day bezel's
    body[data-theme="day"] .srv.appl.cpc (0,4,1), which would otherwise win. */
 body .srv.pod.just.just,body .srv.appl.acted.acted{
-  --ring:color-mix(in oklab, #b8430e calc(var(--day-t) * 100%), var(--accent));
-  box-shadow:
-    inset 0 0 0 calc(2px + var(--day-t) * 1px) var(--ring),
-    inset 0 0 0 999px rgba(232,105,42,calc(var(--day-t) * .16)),
-    0 0 12px rgba(232,105,42,calc(.55 - var(--day-t) * .55));}
-.srv.appl.acted .disp{color:color-mix(in oklab, #b8430e calc(var(--day-t) * 100%), var(--accent));}
+  box-shadow:inset 0 0 0 2px var(--accent), 0 0 12px rgba(232,105,42,.55);}
+body[data-theme="day"] .srv.pod.just.just,body[data-theme="day"] .srv.appl.acted.acted{
+  box-shadow:inset 0 0 0 3px #b8430e, inset 0 0 0 999px rgba(232,105,42,.16);}
+.srv.appl.acted .disp{color:var(--accent);}
+body[data-theme="day"] .srv.appl.acted .disp{color:#b8430e;}
 
 /* ==========================================================================
    disks. A network disk is a drive in a bay of the storage plate: a caddy with
@@ -2032,16 +2196,17 @@ body .srv.pod.just.just,body .srv.appl.acted.acted{
    node is the attachment. A pod that uses it has a plate for it, with the same
    drive drawn small.
    ========================================================================== */
-.iso-stage{--vol:color-mix(in oklab, #6a4c9c calc(var(--day-t) * 100%), #b9a0e0);}
+.iso-stage{--vol:var(--bk-84);}
 .rowcab .lead.vol{stroke:var(--vol);stroke-width:2.2;opacity:.85;}
-.dep.vol i,.cablekey .k.vol{background:color-mix(in oklab, #6a4c9c calc(var(--day-t) * 100%), #b9a0e0);}
-.pt.vol.pt.on,body[data-theme="day"] .pt.vol.on{background:color-mix(in srgb, var(--vol) 35%, #14120f);box-shadow:inset 0 0 0 1.5px var(--vol);}
+.dep.vol i,.cablekey .k.vol{background:var(--bk-84);}
+.pt.vol.pt.on,body[data-theme="day"] .pt.vol.on{background:var(--bk-85);box-shadow:inset 0 0 0 1.5px var(--vol);}
 .wpfront .wprow:has(> .bays){width:100%;}
 .wpfront .bays{flex:1;min-width:0;display:grid;grid-template-columns:1fr 1fr;gap:6px;}
 .bay{position:relative;min-width:0;height:54px;display:flex;align-items:center;gap:8px;padding:0 16px 0 9px;border-radius:3px;cursor:pointer;
-  background:linear-gradient(color-mix(in oklab, #e6e1d8 calc(var(--day-t) * 100%), #3a3732), color-mix(in oklab, #cfc9be calc(var(--day-t) * 100%), #2a2824));
+  background:linear-gradient(var(--bk-86), var(--bk-87));
   box-shadow:inset 0 1px 0 rgba(255,255,255,.14), inset 0 0 0 1px rgba(0,0,0,.35), 0 2px 4px rgba(0,0,0,.25);}
-.bay.empty{cursor:default;background:color-mix(in srgb, #000 calc(22% - var(--day-t) * 12%), transparent);box-shadow:inset 0 2px 5px rgba(0,0,0,.4);}
+.bay.empty{cursor:default;background:rgba(0,0,0,.22);box-shadow:inset 0 2px 5px rgba(0,0,0,.4);}
+body[data-theme="day"] .bay.empty{background:rgba(0,0,0,.10);}
 .bay.sel{outline:2px solid var(--accent);outline-offset:1px;}
 .bayled{flex:none;width:9px;height:9px;border-radius:50%;background:#57524a;box-shadow:inset 0 0 0 1px rgba(0,0,0,.4);}
 .bay.on .bayled{background:var(--ok);box-shadow:0 0 6.2px var(--ok);}

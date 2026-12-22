@@ -38,8 +38,7 @@
 // not told, and shows its last known state until it notices, as a real one does.
 // ==========================================================================
 
-import "@ambientcss/css/ambient.css";
-import "@ambientcss/components/styles.css";
+import "./ambient-baked.css";
 import "./style.css";
 import "./serverroom.css";
 
@@ -145,57 +144,17 @@ type ThemeMode = "night" | "day";
 let themeMode: ThemeMode = "night";
 /** True once ?theme= or the switch has picked the lighting; until then it follows the system. */
 let themeChosen = false;
-/** Continuous lighting progress: 0 = night, 1 = day. Drives ambientcss lighting smoothly. */
-let lightT = 0;
-let lightRaf = 0;
 let themeFade: ViewTransition | null = null;
 
 /**
- * Apply ambientcss's physical lighting model for any continuous t in [0, 1]
- * (0 = night, 1 = daylight). Sweeps light direction (--amb-light-x/y),
- * intensity (key/fill) and albedo. Only brightness moves: the colour of the
- * light stays put, so nothing turns orange on the way between the two.
+ * Switch baked theme lighting (night / day) via body[data-theme] — no runtime
+ * CSS custom property sweeps or universal-selector recalculations.
  */
-function applyLighting(t: number): void {
-	const c = Math.max(0, Math.min(1, t));
-	lightT = c;
-	const arc = Math.sin(Math.PI * c); // peaks at 1.0 during twilight midpoint
-
-	// Light direction sweeps overhead from upper-right (+0.72, -0.82) at night
-	// through high zenith at twilight to upper-left (-1.0, -1.0) in daylight.
-	const lx = 0.72 + (-1.0 - 0.72) * c;
-	const ly = -0.82 - 0.18 * c - 0.28 * arc;
-
-	// Key & fill intensity (crosses ambientcss's 0.5 lume threshold smoothly)
-	const key = 0.46 + (0.92 - 0.46) * c;
-	const fill = 0.30 + (0.76 - 0.30) * c;
-
-	// the same warm-neutral light all the way: no twilight tint
-	const hue = 34 + (40 - 34) * c;
-	const sat = 4 + (6 - 4) * c;
-
-	// Perceptual sRGB interpolation converted to srgb-linear for --amb-albedo
-	// Night graphite: linear (0.0465, 0.0427, 0.0373) -> sRGB (~0.249, 0.239, 0.225)
-	// Day Braun stone-grey: linear (0.65, 0.625, 0.585) -> sRGB (~0.822, 0.808, 0.784)
-	const sr = 0.249 + (0.822 - 0.249) * c;
-	const sg = 0.239 + (0.808 - 0.239) * c;
-	const sb = 0.225 + (0.784 - 0.225) * c;
-	const toLin = (v: number) => Math.pow(v, 2.2);
-
-	const root = document.documentElement.style;
-	root.setProperty("--amb-light-x", lx.toFixed(3));
-	root.setProperty("--amb-light-y", ly.toFixed(3));
-	root.setProperty("--amb-key-light-intensity", key.toFixed(3));
-	root.setProperty("--amb-fill-light-intensity", fill.toFixed(3));
-	root.setProperty("--amb-light-hue", hue.toFixed(1));
-	root.setProperty("--amb-light-saturation", `${sat.toFixed(1)}%`);
-	root.setProperty("--amb-albedo", `color(srgb-linear ${toLin(sr).toFixed(4)} ${toLin(sg).toFixed(4)} ${toLin(sb).toFixed(4)})`);
-	root.setProperty("--day-t", c.toFixed(4));
-
-	const wantTheme: ThemeMode = c >= 0.5 ? "day" : "night";
-	if (document.body.dataset.theme !== wantTheme) {
-		document.body.dataset.theme = wantTheme;
+function applyLighting(next: ThemeMode): void {
+	if (document.body.dataset.theme !== next) {
+		document.body.dataset.theme = next;
 	}
+	document.documentElement.classList.toggle("day", next === "day");
 }
 
 function renderThemeToggle(): void {
@@ -225,36 +184,17 @@ function setTheme(next: ThemeMode, persist = true, animate = true): void {
 		}
 	}
 	renderThemeToggle();
-	const target = next === "day" ? 1 : 0;
-	if (lightRaf) {
-		cancelAnimationFrame(lightRaf);
-		lightRaf = 0;
-	}
 	if (!animate || reduceMotion) {
-		applyLighting(target);
+		applyLighting(next);
 		return;
 	}
-	// Re-lighting the room repaints every face; done frame by frame, each panel's layer
-	// catches up at its own pace and the room shimmers. A view transition paints the new
-	// lighting once and crossfades the two pictures on the compositor, all of it in step.
 	if (typeof document.startViewTransition === "function") {
 		themeFade?.skipTransition();
-		themeFade = document.startViewTransition(() => applyLighting(target));
+		themeFade = document.startViewTransition(() => applyLighting(next));
 		themeFade.finished.finally(() => { themeFade = null; });
 		return;
 	}
-	const start = lightT;
-	const dur = 1050;
-	const t0 = performance.now();
-	const step = (now: number) => {
-		const p = Math.min(1, (now - t0) / dur);
-		// Smooth cubic in-out so light accelerates across the sky and settles gently
-		const ease = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
-		applyLighting(start + (target - start) * ease);
-		if (p < 1) lightRaf = requestAnimationFrame(step);
-		else lightRaf = 0;
-	};
-	lightRaf = requestAnimationFrame(step);
+	applyLighting(next);
 }
 
 /** Every cabinet in the room, by its jump key, as last laid out. */
