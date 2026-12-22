@@ -305,8 +305,8 @@ function podStatus(p: V1Pod): string {
 
 const podReadyCol = readyColumn;
 
-/** No sandbox and so no network: the kubelet refused the pod, or stopped its sandbox once it was done. */
-const noSandbox = (p: V1Pod): boolean => sim.refused(p) || sim.podUiState(p) === "completed";
+/** No sandbox and so no network: the kubelet refused the pod, or stopped its sandbox once every container had ended for good. */
+const noSandbox = (p: V1Pod): boolean => ["Succeeded", "Failed"].includes(p.status?.phase ?? "");
 
 function toneOf(p: V1Pod): Tone {
 	const st = sim.podUiState(p);
@@ -457,7 +457,7 @@ function noteChanges(): void {
 		// the first look is the starting state, not a change
 		if (!markSeen || !marksOn) continue;
 		const was = markSeen.get(name);
-		const owned = p.metadata?.ownerReferences?.some((o) => ["ReplicaSet", "StatefulSet", "DaemonSet"].includes(o.kind));
+		const owned = p.metadata?.ownerReferences?.some((o) => ["ReplicaSet", "StatefulSet", "DaemonSet", "Job"].includes(o.kind));
 		if (!was) {
 			podMarks.set(name, now + MARK_MS);
 			if (owned) act("controllers", `created ${name}`, now);
@@ -1191,7 +1191,7 @@ function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: bo
 	// while it starts, the display shows how far it has got instead of the READY column
 	const state = sim.podUiState(pod);
 	// the sandbox is known from the IP, or from the kubelet's events, which come before it posts the IP
-	const sandbox = state !== "completed" && (!!ip || sim.startups.get(podName)?.at.sandbox !== undefined);
+	const sandbox = !noSandbox(pod) && (!!ip || sim.startups.get(podName)?.at.sandbox !== undefined);
 	const step = state === "creating" && powered && ["Pending", "ContainerCreating", "PodInitializing"].includes(status) ? sim.startupStep(podName) : undefined;
 	const app = pod.metadata?.labels?.app ?? podName.split("-")[0];
 	// beside a long app name there is only room for the part that tells its pods apart
@@ -1209,7 +1209,7 @@ function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: bo
 			<div class="srvface">
 				${containersOf(pod).map((c) => containerLcdHtml(pod, c, lamp, c.spec === mainContainer(pod) ? step : undefined)).join("")}
 				${sim.claimVolumesOf(pod).map((v) => volumeLcdHtml(v, lamp, sandbox)).join("")}
-				<div class="pz ${sandbox && lamp !== "off" ? "lit" : ""}" title="${state === "completed" ? "every container is done, so the kubelet stopped the sandbox too" : ip ? `pause container: it holds the pod's network namespace and its IP, ${esc(ip)}. ${multi ? "Every container joins it, so they share one localhost, and a restart keeps the IP" : "The app container joins it, so a restart keeps the IP"}` : sandbox ? "the sandbox is up; the kubelet has not posted its IP to the API yet" : "no sandbox yet: the pause container, and with it the IP, comes before the app container"}"><i>pause</i><span class="disp">${state === "completed" ? '<span class="dim">stopped</span>' : ip ? esc(ip) : sandbox ? '<span class="dim">&lt;none&gt;</span>' : '<span class="dim">no sandbox</span>'}</span></div>
+				<div class="pz ${sandbox && lamp !== "off" ? "lit" : ""}" title="${noSandbox(pod) && ip ? "no container will run again, so the kubelet stopped the sandbox too" : ip ? `pause container: it holds the pod's network namespace and its IP, ${esc(ip)}. ${multi ? "Every container joins it, so they share one localhost, and a restart keeps the IP" : "The app container joins it, so a restart keeps the IP"}` : sandbox ? "the sandbox is up; the kubelet has not posted its IP to the API yet" : "no sandbox yet: the pause container, and with it the IP, comes before the app container"}"><i>pause</i><span class="disp">${noSandbox(pod) && ip ? '<span class="dim">stopped</span>' : ip ? esc(ip) : sandbox ? '<span class="dim">&lt;none&gt;</span>' : '<span class="dim">no sandbox</span>'}</span></div>
 			</div>
 			</div>
 			<div class="ports3"><i class="pt nic" id="nic-${esc(nodeName)}-${i}" title="veth · from the pause container's network namespace into cni0"></i></div>
@@ -1952,7 +1952,7 @@ function compInspectorHtml(id: string): string {
 		case "controllers": {
 			title = "kube-controller-manager";
 			sub = "kube-system · control plane";
-			what = "Runs the control loops. Each one compares what is declared with what exists and acts on the difference: Deployments make ReplicaSets, ReplicaSets make or delete pods, the DaemonSet controller keeps one pod on every node, the EndpointSlice controller lists a Service's ready pods, the attach-detach controller moves network disks to the nodes whose pods need them, the node lifecycle controller evicts pods from dead nodes.";
+			what = "Runs the control loops. Each one compares what is declared with what exists and acts on the difference: Deployments make ReplicaSets, ReplicaSets make or delete pods, the DaemonSet controller keeps one pod on every node, the Job controller runs pods until enough have succeeded, the EndpointSlice controller lists a Service's ready pods, the attach-detach controller moves network disks to the nodes whose pods need them, the node lifecycle controller evicts pods from dead nodes.";
 			rows = [row("State", state("controllers"))];
 			for (const name of [...sim.deployments.keys()].sort()) {
 				const r = sim.rolloutOf(name);
@@ -1960,6 +1960,11 @@ function compInspectorHtml(id: string): string {
 				rows.push(row(`Deployment/${esc(name)}`, r ? `${r.ready}/${r.desired} ready ${dim(`· ${esc(image)}${r.done ? "" : " · rolling out"}`)}` : "—"));
 			}
 			for (const [name, set] of sim.statefulSets) rows.push(row(`StatefulSet/${esc(name)}`, `${set.status?.readyReplicas ?? 0}/${set.spec?.replicas ?? 1} ready`));
+			for (const [name, job] of sim.jobs) {
+				const end = job.status?.conditions?.find((c) => ["Complete", "Failed"].includes(c.type) && c.status === "True");
+				const failed = job.status?.failed ? ` · ${job.status.failed} failed` : "";
+				rows.push(row(`Job/${esc(name)}`, `${job.status?.succeeded ?? 0}/${job.spec?.completions ?? 1} succeeded ${dim(`${failed}${end ? ` · ${end.type}` : ""}`)}`));
+			}
 			for (const [name, set] of sim.daemonSets) rows.push(row(`DaemonSet/${esc(name)}`, `${set.status?.numberReady ?? 0}/${set.status?.desiredNumberScheduled ?? 0} ready ${dim("· one for each node that will have it")}`));
 			for (const va of sim.attachments.values()) {
 				const pv = sim.volumes.get(va.spec.source.persistentVolumeName ?? "");

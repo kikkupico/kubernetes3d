@@ -1,6 +1,6 @@
 import type { ClusterApplyResource } from "@ngrok/webernetes";
 import { addressOf, hostsOf } from "./ingress";
-import { backupPod, batchDeployment, pinnedPod, SHOP_HOST, dbService, dbStatefulSet, diskClass, notesClaim, ingressClass, ingressControllerDeployment, ingressControllerService, nodeAgent, notesDeployment, notesPod, ordersDbService, reportPod, shopIngress, webDeployment, webService } from "./manifests";
+import { backupPod, batchDeployment, pinnedPod, SHOP_HOST, dbService, dbStatefulSet, diskClass, notesClaim, ingressClass, ingressControllerDeployment, ingressControllerService, job, nodeAgent, notesDeployment, notesPod, ordersDbService, reportPod, shopIngress, webDeployment, webService } from "./manifests";
 import { containerReason, readyColumn, type Sim } from "./sim";
 
 export interface ScenarioStep {
@@ -277,6 +277,34 @@ async function uncordonEvery(sim: Sim): Promise<void> {
 async function undoEvery(sim: Sim): Promise<void> {
 	await Promise.all([sim.deleteDaemonSet(AGENT), uncordonEvery(sim)]);
 	await sim.waitUntil(() => agentPods(sim).length === 0, 40_000);
+}
+
+/** "a Job runs until it is done". */
+const work = stoppable();
+const JOBS = ["resize", "import", "retry"];
+const jobPods = (sim: Sim, name: string) => [...sim.pods.values()].filter((p) => p.metadata?.labels?.["job-name"] === name);
+const jobEnd = (sim: Sim, name: string) => sim.jobs.get(name)?.status?.conditions?.find((c) => ["Complete", "Failed"].includes(c.type) && c.status === "True");
+
+/** What kubectl get job prints, less DURATION and AGE, and with why it failed from kubectl describe. */
+function getJob(sim: Sim, name: string): { stdout: string } {
+	const job = sim.jobs.get(name);
+	const end = jobEnd(sim, name);
+	const rows = [["NAME", "STATUS", "COMPLETIONS"], [name, end?.type ?? "Running", `${job?.status?.succeeded ?? 0}/${job?.spec?.completions ?? 1}`]];
+	const table = rows.map((r) => `${r[0].padEnd(9)}${r[1].padEnd(11)}${r[2]}`);
+	return { stdout: [...table, ...(end?.type === "Failed" ? [`Warning  ${end.reason}  ${end.message}`] : [])].join("\n") };
+}
+
+/** Apply a Job and follow it to its end. */
+async function runJob(sim: Sim, manifest: ReturnType<typeof job>): Promise<{ stdout: string }> {
+	const { name } = manifest.metadata;
+	await sim.apply([manifest]);
+	await sim.waitUntil(() => work.stopped || !!jobEnd(sim, name), 60_000);
+	return getJob(sim, name);
+}
+
+async function undoJobs(sim: Sim): Promise<void> {
+	await Promise.all(JOBS.map((name) => sim.deleteJob(name)));
+	await sim.waitUntil(() => JOBS.every((name) => !sim.jobs.has(name) && jobPods(sim, name).length === 0), 40_000);
 }
 
 /** "a pod no node will take". */
@@ -1135,6 +1163,59 @@ export const scenarios: Scenario[] = [
 		},
 	},
 	{
+		id: "job",
+		title: "a Job runs until it is done",
+		blurb: "four pods' worth of work, two at a time; then a Job that keeps failing, tried again by its controller or by the kubelet",
+		summary: "A Deployment keeps pods running; a Job wants them to end. It counts the pods that exit with 0, tries again after a failure, waiting longer each time, and gives up at backoffLimit.",
+		readout: "pods",
+		steps: [
+			{
+				label: "kubectl apply -f resize.yaml · completions: 4 · parallelism: 2",
+				look: "room",
+				pod: (sim) => jobPods(sim, "resize")[0]?.metadata?.name,
+				watch: "each pod works for 4 seconds and exits with 0, and that is what the Job counts. It wants four, and never has more than two running: when a pair is done, the next pair starts. The finished pods stay, so that you can still read their logs",
+				output: true,
+				run: async (sim) => {
+					work.begin();
+					return await work.step(async () => {
+						await undoJobs(sim);
+						return await runJob(sim, job("resize", ["sleep", "4"], { completions: 4, parallelism: 2 }));
+					});
+				},
+				holdMs: 8000,
+			},
+			{
+				label: "kubectl apply -f import.yaml · restartPolicy: Never",
+				look: "room",
+				pod: (sim) => jobPods(sim, "import")[0]?.metadata?.name,
+				watch: "this one exits with 1. With restartPolicy Never the kubelet leaves it at that, and the Job controller makes another pod: after 10 seconds here, then it would be 20, then 40. backoffLimit is 1, so the second failure is the last. Both pods stay, to look into",
+				output: true,
+				run: (sim) => work.step(() => runJob(sim, job("import", ["sh", "-c", "sleep 1 && false"], { backoffLimit: 1 }))),
+				holdMs: 9000,
+			},
+			{
+				label: "kubectl apply -f retry.yaml · restartPolicy: OnFailure",
+				look: "room",
+				pod: (sim) => jobPods(sim, "retry")[0]?.metadata?.name,
+				watch: "the same failure, but now the kubelet tries again, inside the same pod: watch RESTARTS go up. The Job controller only adds up the restarts. At backoffLimit, 2 here, it gives up and deletes the pod, and its logs go with it",
+				output: true,
+				run: (sim) => work.step(() => runJob(sim, job("retry", ["sh", "-c", "sleep 1 && false"], { backoffLimit: 2 }, "OnFailure"))),
+				holdMs: 9000,
+			},
+			{
+				label: "kubectl delete job resize import retry",
+				look: "room",
+				watch: "nothing else would clean up: a finished Job stays, with its pods, until someone deletes it, or until ttlSecondsAfterFinished has passed if it has one",
+				run: (sim) => work.step(() => undoJobs(sim)),
+				holdMs: 3000,
+			},
+		],
+		restore: async (sim) => {
+			await work.stop();
+			await undoJobs(sim);
+		},
+	},
+	{
 		id: "daemonset",
 		title: "a pod on every node",
 		blurb: "a DaemonSet gives each node one pod: delete it and it comes back to the same node, even a cordoned one",
@@ -1500,8 +1581,8 @@ export const scenarioGroups: ScenarioGroup[] = [
 	{
 		id: "owners",
 		title: "Who owns a pod",
-		intro: "A Deployment owns ReplicaSets, a ReplicaSet owns pods, and labels tie each pod to its owner. A DaemonSet owns its pods directly. Open get rs in the kubectl panel to follow along.",
-		scenarios: ["rskeeps", "rsowner", "daemonset"],
+		intro: "A Deployment owns ReplicaSets, a ReplicaSet owns pods, and labels tie each pod to its owner. A DaemonSet and a Job own theirs directly. Open get rs in the kubectl panel to follow along.",
+		scenarios: ["rskeeps", "rsowner", "daemonset", "job"],
 	},
 	{
 		id: "health",

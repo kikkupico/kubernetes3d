@@ -53,6 +53,8 @@ function createMockSim(): Sim {
 		deleteDeployment: vi.fn(async () => {}),
 		deleteService: vi.fn(async () => {}),
 		deleteDaemonSet: vi.fn(async () => {}),
+		deleteJob: vi.fn(async () => {}),
+		jobs: new Map<string, unknown>(),
 		restartDaemonSet: vi.fn(async () => {}),
 		drainNode: vi.fn(async () => {}),
 		drainablePods: vi.fn(() => []),

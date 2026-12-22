@@ -792,6 +792,50 @@ describe("Sim integration with webernetes", () => {
 		expect(s.isCordoned("node-2")).toBe(false);
 	}, 60_000);
 
+	it("plays \"a Job runs until it is done\" as its text tells it, and undoes it when stopped partway", async () => {
+		sim = new Sim();
+		const s = sim;
+		await s.boot("empty");
+		const sc = scenarios.find((x) => x.id === "job")!;
+		const [apply, fails, restarts, end] = sc.steps;
+		const out = async (step: (typeof sc.steps)[number]) => ((await step.run(s)) as { stdout: string }).stdout;
+		const podsOf = (name: string) => [...s.pods.values()].filter((p) => p.metadata?.labels?.["job-name"] === name);
+		let most = 0;
+		let mostRestarts = 0;
+		const retried = new Set<string>();
+		s.onChange(() => {
+			most = Math.max(most, podsOf("resize").filter((p) => p.status?.phase === "Running").length);
+			for (const p of podsOf("retry")) {
+				retried.add(p.metadata!.name!);
+				mostRestarts = Math.max(mostRestarts, p.status?.containerStatuses?.[0]?.restartCount ?? 0);
+			}
+		});
+
+		expect(await out(apply)).toMatch(/^NAME.*\nresize {3}Complete {3}4\/4$/);
+		expect(most).toBe(2);
+		expect(podsOf("resize").map((p) => s.podUiState(p))).toEqual(Array(4).fill("completed"));
+
+		expect(await out(fails)).toContain("Warning  BackoffLimitExceeded  Job has reached the specified backoff limit");
+		expect(podsOf("import").map((p) => p.status?.phase)).toEqual(["Failed", "Failed"]);
+		const born = podsOf("import").map((p) => p.metadata!.creationTimestamp!.getTime());
+		expect(Math.abs(born[0] - born[1])).toBeGreaterThanOrEqual(10_000);
+
+		expect(await out(restarts)).toContain("BackoffLimitExceeded");
+		expect(retried.size).toBe(1);
+		expect(mostRestarts).toBe(2);
+		// Failed is written once the pod has stopped; the pod itself goes just after
+		await waitUntil(() => podsOf("retry").length === 0);
+		await end.run(s);
+		expect([s.jobs.size, s.pods.size]).toEqual([0, 0]);
+
+		// stopped while the first pair is at work
+		const under = apply.run(s);
+		await waitUntil(() => podsOf("resize").length === 2);
+		await sc.restore!(s);
+		await under;
+		expect([s.jobs.size, s.pods.size]).toEqual([0, 0]);
+	}, 90_000);
+
 	it("plays \"a pod no node will take\" as its text tells it, and undoes it when stopped partway", async () => {
 		sim = new Sim();
 		const s = sim;

@@ -12,6 +12,7 @@ import {
 	type V1EndpointSlice,
 	type V1Ingress,
 	type V1IngressClass,
+	type V1Job,
 	type V1Lease,
 	type V1Node,
 	type V1Pod,
@@ -234,6 +235,8 @@ const PROCESSES: Record<ProcessId, string[]> = {
 		"deployment-controller",
 		"replicaset-controller",
 		"daemonset-controller",
+		"job-controller",
+		"ttl-after-finished-controller",
 		"statefulset-controller",
 		"pv-controller",
 		"attach-detach-controller",
@@ -326,6 +329,7 @@ export class Sim {
 	services = new Map<string, V1Service>();
 	statefulSets = new Map<string, V1StatefulSet>();
 	daemonSets = new Map<string, V1DaemonSet>();
+	jobs = new Map<string, V1Job>();
 	storageClasses = new Map<string, V1StorageClass>();
 	claims = new Map<string, V1PersistentVolumeClaim>();
 	volumes = new Map<string, V1PersistentVolume>();
@@ -754,6 +758,7 @@ export class Sim {
 		this.cluster.informer("services", track(this.services), { namespace: NS });
 		this.cluster.informer("statefulsets", track(this.statefulSets), { namespace: NS });
 		this.cluster.informer("daemonsets", track(this.daemonSets), { namespace: NS });
+		this.cluster.informer("jobs", track(this.jobs), { namespace: NS });
 		this.cluster.informer("storageclasses", track(this.storageClasses));
 		this.cluster.informer("persistentvolumeclaims", track(this.claims), { namespace: NS });
 		this.cluster.informer("persistentvolumes", track(this.volumes));
@@ -1351,6 +1356,15 @@ export class Sim {
 	async deleteDaemonSet(name: string): Promise<void> {
 		try {
 			await this.cluster.api.appsv1.deleteNamespacedDaemonSet({ name, namespace: NS });
+		} catch {
+			// already gone
+		}
+	}
+
+	/** kubectl delete job NAME. kubectl asks for its pods to go too; the API by itself would leave them. */
+	async deleteJob(name: string): Promise<void> {
+		try {
+			await this.cluster.api.batchv1.deleteNamespacedJob({ name, namespace: NS, propagationPolicy: "Background" });
 		} catch {
 			// already gone
 		}

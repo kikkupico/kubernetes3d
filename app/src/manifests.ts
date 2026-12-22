@@ -358,6 +358,25 @@ export const nodeAgent = {
 	},
 } satisfies ClusterApplyResource;
 
+/**
+ * Work that ends. A Job counts the pods that succeeded, up to completions,
+ * and never has more than parallelism of them at once.
+ */
+export function job(name: string, command: string[], spec: { completions?: number; parallelism?: number; backoffLimit?: number }, restartPolicy: "Never" | "OnFailure" = "Never") {
+	return {
+		apiVersion: "batch/v1",
+		kind: "Job",
+		metadata: { name, namespace: "default" },
+		spec: {
+			...spec,
+			template: {
+				metadata: { labels: { app: name } },
+				spec: { restartPolicy, containers: [{ name, image: "backup:1.0", command }] },
+			},
+		},
+	} satisfies ClusterApplyResource;
+}
+
 /** A Deployment whose pods each request so much CPU. What they use of it is another matter: nothing. */
 export function batchDeployment(replicas: number, cpu: string) {
 	return {
