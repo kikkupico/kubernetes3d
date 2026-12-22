@@ -146,10 +146,12 @@ kubelet restarts the container (exit 143, restarts +1), and the new container wr
 the file again.
 
 **Power.** The switch at the top of a node's rack cuts its power: its kubelet and every
-container end at once and nobody is told. webernetes has no node controller, so `Sim` plays
-that part, only while kube-controller-manager and the API are up: after 5s the node goes
-NotReady and its pods stop being endpoints, 10s later they are evicted, and they stay
-Terminating until the node is back. A real cluster takes 40s and 5 minutes.
+container end at once and nobody is told. The rest is webernetes' own node controllers, translated from
+kube-controller-manager and quickened. Each kubelet renews its Lease every second; 5s after
+the last renewal the node goes NotReady, is tainted `unreachable`, and its pods stop being
+endpoints. The pods tolerate that taint for 10s and are then evicted, and they stay Terminating
+until the node is back or is tainted `out-of-service`. A real cluster takes 50s and 5 minutes. As
+there, if every node goes quiet nothing is evicted: it is likelier that the control plane is cut off.
 
 The rack units a pod is drawn in are the page's own layout; nothing in Kubernetes picks a
 unit.

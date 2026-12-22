@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClusterApplyResource, V1Pod } from "@ngrok/webernetes";
 import { addressOf } from "./ingress";
-import { SHOP_HOST, shopIngress } from "./manifests";
+import { SHOP_HOST, shopIngress, webDeployment } from "./manifests";
 import { scenarios } from "./scenarios";
-import { LIVENESS_FILE, Sim, WEB_VERSIONS, containerReason, containerStatus, mainContainer, readyColumn } from "./sim";
+import { LIVENESS_FILE, NODE_GRACE_MS, Sim, WEB_VERSIONS, containerReason, containerStatus, mainContainer, readyColumn } from "./sim";
 
 async function waitUntil(pred: () => boolean | Promise<boolean>, timeoutMs = 15_000): Promise<void> {
 	const t0 = Date.now();
@@ -568,6 +568,43 @@ describe("Sim integration with webernetes", () => {
 		await waitUntil(() => sim!.pods.size === 0 && sim!.disks().length === 0 && sim!.storageClasses.size === 0);
 		for (const n of sim.nodes.keys()) expect([sim.isPowered(n), sim.isOutOfService(n), sim.isLost(n)]).toEqual([true, false, false]);
 	}, 120_000);
+
+	it("finds out about a dead node from its Lease, and only while kube-controller-manager runs", async () => {
+		sim = new Sim();
+		await sim.boot("empty");
+		await sim.apply([webDeployment(sim.webImage(), 3)]);
+		const web = () => [...sim!.pods.values()].filter((p) => p.metadata?.labels?.["app"] === "web");
+		await waitUntil(() => web().length === 3 && web().every((p) => sim!.podUiState(p) === "ready"));
+		const dead = web()[0].spec!.nodeName!;
+		const old = web().filter((p) => p.spec?.nodeName === dead).map((p) => p.metadata!.name!);
+		expect(sim.allTaintsOf(dead)).toEqual([]);
+
+		// stopped, nobody is counting
+		await sim.stop("controllers");
+		await waitUntil(() => sim!.stateOf("controllers") === "off");
+		await sim.setNodePower(dead, false);
+		await new Promise((r) => setTimeout(r, NODE_GRACE_MS + 2000));
+		expect([sim.isLost(dead), sim.silence.get(dead)]).toEqual([false, undefined]);
+
+		// started, it counts from the beginning
+		await sim.start("controllers");
+		await waitUntil(() => sim!.silence.has(dead));
+		expect(sim.isLost(dead)).toBe(false);
+		await waitUntil(() => sim!.isLost(dead));
+		await waitUntil(() => sim!.allTaintsOf(dead).length === 2);
+		expect(sim.allTaintsOf(dead)).toEqual(["node.kubernetes.io/unreachable:NoSchedule", "node.kubernetes.io/unreachable:NoExecute"]);
+		expect(sim.evictsIn(dead)).toBeGreaterThan(5000);
+		expect(sim.pods.get(old[0])?.metadata?.deletionTimestamp).toBeUndefined();
+
+		await waitUntil(() => old.every((n) => sim!.pods.get(n)?.metadata?.deletionTimestamp));
+		expect(sim.evictsIn(dead)).toBe(0);
+		await waitUntil(() => web().filter((p) => sim!.podUiState(p) === "ready").length === 3);
+
+		// the node is back: its kubelet says that the old pods have stopped
+		await sim.setNodePower(dead, true);
+		await waitUntil(() => old.every((n) => !sim!.pods.has(n)) && sim!.allTaintsOf(dead).length === 0);
+		expect([sim.isLost(dead), sim.silence.has(dead)]).toEqual([false, false]);
+	}, 60_000);
 
 	it("routes by host and path through an ingress controller that is a pod", { timeout: 60_000 }, async () => {
 		sim = new Sim();

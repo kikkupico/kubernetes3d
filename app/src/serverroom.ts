@@ -1043,10 +1043,14 @@ function heartbeat(nodeName: string): { silent: number; next: string } | undefin
 	const ms = sim.silence.get(nodeName);
 	if (ms === undefined) return undefined;
 	const silent = Math.floor(ms / 1000);
-	const unknown = NODE_GRACE_MS / 1000;
-	const evict = (NODE_GRACE_MS + NODE_TOLERATION_MS) / 1000;
-	const next =
-		silent < unknown ? `NotReady in ${unknown - silent}s` : silent < evict ? `NotReady · evict in ${evict - silent}s` : "NotReady · pods evicted";
+	const evict = sim.evictsIn(nodeName);
+	const next = !sim.isLost(nodeName)
+		? `NotReady in ${Math.max(1, NODE_GRACE_MS / 1000 - silent)}s`
+		: evict === undefined
+			? "NotReady"
+			: evict > 0
+				? `NotReady · evict in ${Math.ceil(evict / 1000)}s`
+				: "NotReady · pods evicted";
 	return { silent, next };
 }
 
@@ -2146,21 +2150,12 @@ function compInspectorHtml(id: string): string {
 			const node = sim.nodes.get(arg);
 			const cordoned = sim.isCordoned(arg);
 			const ready = nodeReady(arg);
-			// the taints the node lifecycle controller would set, from the Ready condition (and cordon's)
-			const readyStatus = node?.status?.conditions?.find((c) => c.type === "Ready")?.status;
-			const derived =
-				readyStatus === "Unknown" ? "node.kubernetes.io/unreachable" : readyStatus === "False" ? "node.kubernetes.io/not-ready" : "";
-			const taints = [
-				...(cordoned ? ["node.kubernetes.io/unschedulable:NoSchedule"] : []),
-				...(derived ? [`${derived}:NoSchedule`, `${derived}:NoExecute`] : []),
-				...(sim.isOutOfService(arg) ? ["node.kubernetes.io/out-of-service=nodeshutdown:NoExecute"] : []),
-				...sim.taintsOf(arg),
-			];
+			const taints = sim.allTaintsOf(arg);
 			const conds = (node?.status?.conditions ?? []).map((c) => `${esc(c.type)}=${esc(c.status)}${c.reason ? ` ${dim(esc(c.reason))}` : ""}`);
 			const labels = Object.entries(node?.metadata?.labels ?? {}).map(([k, v]) => `${esc(k)}=${esc(v)}`);
 			title = `node/${arg}`;
 			sub = sim.isPowered(arg) ? "a machine in the cluster" : "a machine in the cluster · no power";
-			what = "A machine running a kubelet, kube-proxy and containerd. kube-scheduler places pods on it; its podCIDR gives them IPs. If its kubelet stops reporting, the node controller marks it NotReady and later evicts its pods.";
+			what = "A machine running a kubelet, kube-proxy and containerd. kube-scheduler places pods on it; its podCIDR gives them IPs. Its kubelet renews a Lease to show that it is alive. If that stops, the node lifecycle controller marks the node NotReady and taints it, and later the taint eviction controller evicts its pods.";
 			rows = [
 				row("Status", `${ready ? `<b class="st-up">Ready</b>` : `<b class="st-fault">NotReady</b>`}${cordoned ? ",SchedulingDisabled" : ""}`),
 				row("InternalIP", esc(nodeIpOf(arg))),
@@ -2174,7 +2169,7 @@ function compInspectorHtml(id: string): string {
 					"Heartbeat",
 					(() => {
 						const hb = heartbeat(arg);
-						const rule = dim(`· a silent node is marked NotReady after ${NODE_GRACE_MS / 1000}s and its pods evicted ${NODE_TOLERATION_MS / 1000}s later (40s and 5m in a real cluster)`);
+						const rule = dim(`· a silent node is marked NotReady after ${NODE_GRACE_MS / 1000}s and its pods evicted ${NODE_TOLERATION_MS / 1000}s later (50s and 5m in a real cluster)`);
 						if (hb) return `<span class="warnt">no status from the kubelet for ${hb.silent}s</span> · ${esc(hb.next)}<br>${rule}`;
 						if (!sim.isPowered(arg))
 							return `<span class="warnt">kubelet silent</span> ${dim(
@@ -2408,6 +2403,12 @@ function podInspectorHtml(): string {
 					row("Endpoint of", svc ? `Service/${esc(svc)}` : `<span class="dim">no Service</span>`),
 				];
 			})();
+	// as kubectl describe writes them; admission adds the first two to every pod
+	const tolerations = (pod.spec?.tolerations ?? []).map(
+		(t) =>
+			`${esc(`${t.key ?? ""}${t.effect ? `:${t.effect}` : ""}${t.operator === "Exists" ? " op=Exists" : t.value ? `=${t.value}` : ""}${t.tolerationSeconds === undefined ? "" : ` for ${t.tolerationSeconds}s`}`)}`,
+	);
+	rows.push(row("Tolerations", tolerations.length ? `${tolerations.join("<br>")} <span class="dim">· on every pod; 300s in a real cluster</span>` : `<span class="dim">none</span>`));
 	const events = sim.events
 		.filter((e) => e.object === podName)
 		.slice(0, 5)

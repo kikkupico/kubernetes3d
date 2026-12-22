@@ -1286,13 +1286,13 @@ export const scenarios: Scenario[] = [
 			},
 			{
 				label: "NotReady · its pods leave the EndpointSlices",
-				watch: "its kubelet's heartbeats have stopped: the node controller marks the node NotReady and its pods not ready, and Services stop sending them traffic",
+				watch: "its kubelet has stopped renewing its Lease: the node lifecycle controller marks the node NotReady, taints it unreachable, and marks its pods not ready, so Services stop sending them traffic",
 				run: () => undefined,
 				holdMs: 10000,
 			},
 			{
 				label: "its pods are evicted · replacements start elsewhere",
-				watch: "the node controller evicts its pods; their ReplicaSets create replacements, and kube-scheduler puts them on the nodes that are still up",
+				watch: "every pod tolerates that taint for a while. When the time is up, the taint eviction controller deletes the node's pods; their ReplicaSets create replacements, and kube-scheduler puts them on the nodes that are still up",
 				run: () => undefined,
 				holdMs: 7000,
 			},

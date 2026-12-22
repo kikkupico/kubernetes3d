@@ -11,6 +11,7 @@ import {
 	type V1EndpointSlice,
 	type V1Ingress,
 	type V1IngressClass,
+	type V1Lease,
 	type V1Node,
 	type V1Pod,
 	type V1PersistentVolume,
@@ -236,6 +237,9 @@ const PROCESSES: Record<ProcessId, string[]> = {
 		"attach-detach-controller",
 		"garbage-collector",
 		"endpointslice-controller",
+		"node-lifecycle-controller",
+		"taint-eviction-controller",
+		"pod-garbage-collector",
 	],
 	scheduler: ["kube-scheduler"],
 	proxy: ["kube-proxy"],
@@ -255,13 +259,27 @@ const NO_CNI = "cni plugin not initialized";
 
 /**
  * How long a silent node goes unnoticed, and how long its pods are then left
- * alone. Real clusters take 40s and 5m; a room you watch is quicker.
+ * alone. Real clusters take 50s and 5m; a room you watch is quicker.
  */
 export const NODE_GRACE_MS = 5_000;
 export const NODE_TOLERATION_MS = 10_000;
+/** The rest of what looks after nodes, quickened to match. */
+const NODE_CONTROLLERS = {
+	nodeMonitorPeriodMs: 1_000,
+	nodeMonitorGracePeriodMs: NODE_GRACE_MS,
+	nodeStartupGracePeriodMs: NODE_GRACE_MS + 1_000,
+	// one failed node's pods, then the next one's: 10s apart in a real cluster
+	nodeEvictionRate: 0.5,
+	podGCPeriodMs: 2_000,
+	// the control plane's pods run on a machine that is no Node, and would be taken for orphans
+	podGCQuarantineMs: Infinity,
+};
 
 /** Put on a node by a person, who has made sure that it is off. */
 const OUT_OF_SERVICE = "node.kubernetes.io/out-of-service";
+/** Kept on a node by the node lifecycle controller, after its Ready condition: False, or Unknown. */
+const NOT_READY = "node.kubernetes.io/not-ready";
+const UNREACHABLE = "node.kubernetes.io/unreachable";
 
 type Server = Cluster["servers"][number];
 type SystemPod = NonNullable<Parameters<Cluster["api"]["corev1"]["createNamespacedPod"]>[0]["body"]>;
@@ -286,6 +304,10 @@ const KUBELET_CONFIGURATION = {
 	maxPerPodContainerCount: 1,
 	maxContainerCount: -1,
 	nodeStatusMaxImages: 50,
+	nodeStatusUpdateFrequencyMs: 10_000,
+	nodeStatusReportFrequencyMs: 5 * 60_000,
+	// renewed four times as often: every second
+	nodeLeaseDurationSeconds: 4,
 	clusterDomain: "cluster.local",
 	crashLoopBackOff: { maxContainerRestartPeriodMs: MAX_BACKOFF_MS },
 	// nothing here changes only a running pod's annotations in a way the
@@ -362,8 +384,8 @@ export class Sim {
 	/** Nodes whose kubelet and containers are really running. Follows `powered`; see settlePower(). */
 	private alive = new Set<string>();
 	private settlingPower = new Set<string>();
-	/** Nodes the node controller has noticed are gone. */
-	private lost = new Set<string>();
+	/** The Lease each kubelet renews to show that it is alive. */
+	private leases = new Map<string, V1Lease>();
 
 	// ---------------------------------------------------------------- putting a cluster together
 
@@ -554,6 +576,8 @@ export class Sim {
 			...(Number.isFinite(seedParam) && seedParam > 0 ? { seed: seedParam } : {}),
 			kubeletConfiguration: KUBELET_CONFIGURATION,
 			nodeCapacity: NODE_CAPACITY,
+			nodeControllerConfiguration: NODE_CONTROLLERS,
+			defaultTolerationSeconds: NODE_TOLERATION_MS / 1000,
 			latencyProvider: newLatencyProvider({
 				clusterNetworkRequestLatency: () => 4 + Math.random() * 18,
 				clusterNetworkResponseLatency: () => 4 + Math.random() * 22,
@@ -631,17 +655,13 @@ export class Sim {
 	/** kubeadm join: the kubelet registers its Node object and starts watching for pods. */
 	private async join(server: Server): Promise<void> {
 		this.reportNetwork(server);
-		const body = structuredClone(server.node);
-		this.setReadyCondition(body);
-		await this.cluster.api.corev1.createNode({ body });
+		await server.register(this.cluster.ctx);
 		await server.boot(this.cluster.ctx);
 		this.joined.add(server.name);
 		this.alive.add(server.name);
 		this.powered.set(server.name, true);
 		this.emitChange();
-		// a CNI plugin installed while this node was joining will have missed it
-		if (this.cniInstalled) await this.updateNode(server.name, (node) => this.setReadyCondition(node));
-		await this.nudgePendingPods();
+		if (this.cniInstalled) await this.waitUntil(() => this.isNodeReady(server.name));
 	}
 
 	/** The kubelet asks its runtime whether the pod network is ready, and refuses to start pods until it is. */
@@ -663,38 +683,13 @@ export class Sim {
 		this.cniInstalled = true;
 		for (const server of this.workers.filter((s) => this.alive.has(s.name))) {
 			await server.kubelet.updateRuntimeUp(this.cluster.ctx);
-			await this.updateNode(server.name, (node) => this.setReadyCondition(node));
+			await server.kubelet.syncNodeStatus(this.cluster.ctx);
 		}
 		this.emitChange();
-		await this.nudgePendingPods();
 	}
 
-	private setReadyCondition(node: V1Node): void {
-		const ready = node.status?.conditions?.find((c) => c.type === "Ready");
-		if (!ready) return;
-		const on = this.cniInstalled;
-		Object.assign(ready, {
-			status: on ? "True" : "False",
-			reason: on ? "KubeletReady" : "KubeletNotReady",
-			message: on
-				? "kubelet is posting ready status"
-				: `container runtime network not ready: NetworkReady=false reason:NetworkPluginNotReady message:Network plugin returns error: ${NO_CNI}`,
-			lastTransitionTime: this.cluster.clock.now(),
-		});
-		this.setConditionTaint(node, on ? undefined : "node.kubernetes.io/not-ready");
-	}
-
-	/**
-	 * The taint the node lifecycle controller keeps in step with the Ready
-	 * condition: not-ready when it is False, unreachable when it is Unknown. It
-	 * is what makes the scheduler pass the node over.
-	 */
-	private setConditionTaint(node: V1Node, key: string | undefined): void {
-		const others = (node.spec?.taints ?? []).filter(
-			(t) => t.key !== "node.kubernetes.io/not-ready" && t.key !== "node.kubernetes.io/unreachable",
-		);
-		const taints = key ? [...others, { key, effect: "NoSchedule" }] : others;
-		node.spec = { ...node.spec, taints: taints.length > 0 ? taints : undefined };
+	private isNodeReady(nodeName: string): boolean {
+		return this.nodes.get(nodeName)?.status?.conditions?.find((c) => c.type === "Ready")?.status === "True";
 	}
 
 	/** Read, change, write back: again if someone else wrote in between. */
@@ -759,7 +754,22 @@ export class Sim {
 		this.cluster.informer("persistentvolumeclaims", track(this.claims), { namespace: NS });
 		this.cluster.informer("persistentvolumes", track(this.volumes));
 		this.cluster.informer("volumeattachments", track(this.attachments));
-		this.cluster.informer("nodes", track(this.nodes));
+		const trackNodes = track(this.nodes);
+		this.cluster.informer("nodes", (type: "add" | "update" | "delete", node: V1Node) => {
+			const name = node.metadata?.name ?? "";
+			const roomFor = (n: V1Node | undefined) => JSON.stringify([n?.spec?.unschedulable === true, n?.spec?.taints ?? []]);
+			const changed = roomFor(node) !== roomFor(this.nodes.get(name));
+			trackNodes(type, node);
+			// a node that takes pods again is the scheduler's cue to try the pending ones
+			if (changed && type !== "delete") void this.nudgePendingPods();
+		});
+		// Renewed every second by every kubelet, and drawn only when one stops: no render of its own.
+		this.cluster.informer("leases", (type: "add" | "update" | "delete", lease: V1Lease) => {
+			const name = lease.metadata?.name ?? "";
+			if (type === "delete") this.leases.delete(name);
+			else this.leases.set(name, lease);
+			this.etcdRev = Math.max(this.etcdRev, Number(lease.metadata?.resourceVersion ?? 0));
+		}, { namespace: "kube-node-lease" });
 		this.cluster.informer("endpointslices", track(this.endpointSlices), { namespace: NS });
 		this.cluster.informer("ingresses", track(this.ingresses), { namespace: NS });
 		this.cluster.informer("ingressclasses", track(this.ingressClasses));
@@ -1420,7 +1430,6 @@ export class Sim {
 		await this.updateNode(nodeName, (node) => {
 			node.spec = { ...node.spec, unschedulable: cordoned };
 		});
-		if (!cordoned) await this.nudgePendingPods();
 	}
 
 	isCordoned(nodeName: string): boolean {
@@ -1446,9 +1455,12 @@ export class Sim {
 
 	/** Taints put on a node by hand: not those the control plane keeps for its state. */
 	taintsOf(nodeName: string): string[] {
-		return (this.nodes.get(nodeName)?.spec?.taints ?? [])
-			.filter((t) => !t.key.startsWith("node.kubernetes.io/"))
-			.map((t) => `${t.key}${t.value ? `=${t.value}` : ""}:${t.effect}`);
+		return this.allTaintsOf(nodeName).filter((t) => !t.startsWith("node.kubernetes.io/"));
+	}
+
+	/** Every taint on a node, as kubectl describe writes them. */
+	allTaintsOf(nodeName: string): string[] {
+		return (this.nodes.get(nodeName)?.spec?.taints ?? []).map((t) => `${t.key}${t.value ? `=${t.value}` : ""}:${t.effect}`);
 	}
 
 	/** What kube-scheduler last said about a pod it found no node for, from its FailedScheduling event. */
@@ -1463,7 +1475,6 @@ export class Sim {
 			if (on) taints.push({ key: OUT_OF_SERVICE, value: "nodeshutdown", effect: "NoExecute" });
 			node.spec = { ...node.spec, taints: taints.length > 0 ? taints : undefined };
 		});
-		if (!on) await this.nudgePendingPods();
 	}
 
 	isOutOfService(nodeName: string): boolean {
@@ -1497,7 +1508,7 @@ export class Sim {
 				else {
 					this.alive.delete(nodeName);
 					await this.workers.find((s) => s.name === nodeName)!.close();
-					void this.monitorNode(nodeName);
+					void this.countSilence(nodeName);
 				}
 			}
 		} finally {
@@ -1532,90 +1543,51 @@ export class Sim {
 		await server.boot(this.cluster.ctx);
 		this.alive.add(nodeName);
 		this.silence.delete(nodeName);
-		// the kubelet keeps reporting until it gets through
-		while (this.isPowered(nodeName)) {
-			try {
-				await this.updateNode(nodeName, (node) => this.setReadyCondition(node));
-				break;
-			} catch {
-				await sleep(300);
-			}
-		}
-		this.lost.delete(nodeName);
-		await this.nudgePendingPods();
+		await this.waitUntil(() => !this.isPowered(nodeName) || this.isNodeReady(nodeName));
 	}
 
 	/**
-	 * The node controller, which webernetes does not have. It belongs to
-	 * kube-controller-manager and works through the API, so with either of them
-	 * stopped a dead node goes unnoticed. First the node's Ready condition goes
-	 * Unknown and its pods stop being endpoints; later its pods are evicted. They
-	 * stay Terminating until the node is back, because only its kubelet can
-	 * confirm that they have stopped, or until someone taints the node
-	 * out-of-service.
+	 * How long the node lifecycle controller has heard nothing from a node, for
+	 * the room to show. It counts from the last renewal of the node's Lease. It
+	 * is part of kube-controller-manager: stopped and started again, it counts
+	 * from the start. While the API is down nobody can renew a Lease, and it
+	 * does not hold that against the node.
 	 */
-	private async monitorNode(nodeName: string): Promise<void> {
+	private async countSilence(nodeName: string): Promise<void> {
 		const step = 250;
-		for (let silent = 0; !this.alive.has(nodeName); ) {
-			await sleep(step);
-			if (this.alive.has(nodeName)) {
-				// it came back during the wait
-				this.silence.delete(nodeName);
-				return;
-			}
-			if (this.frozen || !this.apiOk || this.stateOf("controllers") !== "up") {
-				// nobody is counting: the node lifecycle controller needs itself and the API
+		const renewed = this.leases.get(nodeName)?.spec?.renewTime;
+		let silent = renewed ? Math.max(0, this.cluster.clock.nowMs() - new Date(renewed).getTime()) : 0;
+		while (!this.alive.has(nodeName)) {
+			if (this.stateOf("controllers") !== "up") {
+				silent = 0;
 				if (this.silence.delete(nodeName)) this.emitChange();
-				continue;
+			} else if (!this.frozen && this.apiOk) {
+				const second = Math.floor(silent / 1000);
+				this.silence.set(nodeName, silent);
+				silent += step;
+				if (Math.floor(silent / 1000) !== second) this.emitChange();
 			}
-			silent += step;
-			this.silence.set(nodeName, silent);
-			if (silent % 1000 === 0) this.emitChange();
-			if (silent < NODE_GRACE_MS || silent % 1000 !== 0) continue;
-			try {
-				if (!this.lost.has(nodeName)) {
-					await this.updateNode(nodeName, (node) => {
-						const ready = node.status?.conditions?.find((c) => c.type === "Ready");
-						if (!ready || this.alive.has(nodeName)) return;
-						Object.assign(ready, {
-							status: "Unknown",
-							reason: "NodeStatusUnknown",
-							message: "Kubelet stopped posting node status.",
-							lastTransitionTime: this.cluster.clock.now(),
-						});
-						this.setConditionTaint(node, "node.kubernetes.io/unreachable");
-					});
-					if (this.alive.has(nodeName)) return;
-					this.lost.add(nodeName);
-				}
-				const outOfService = this.isOutOfService(nodeName);
-				const evict = outOfService || silent >= NODE_GRACE_MS + NODE_TOLERATION_MS;
-				for (const pod of this.podsOnNode(nodeName)) {
-					if (this.alive.has(nodeName)) return;
-					await this.markPodNotReady(pod.metadata!.name!);
-					if (evict && !pod.metadata?.deletionTimestamp) await this.killPod(pod.metadata!.name!);
-					// the pod garbage collector: someone vouches that the node is off, so nothing needs to confirm the pod has stopped
-					if (outOfService) {
-						await this.cluster.api.corev1.deleteNamespacedPod({ name: pod.metadata!.name!, namespace: NS, gracePeriodSeconds: 0, body: { gracePeriodSeconds: 0 } });
-					}
-				}
-			} catch {
-				// the API went away in the middle; the next pass tries again
-			}
+			await sleep(step);
 		}
+		this.silence.delete(nodeName);
 	}
 
-	private async markPodNotReady(name: string): Promise<void> {
-		const body = await this.cluster.api.corev1.readNamespacedPod({ name, namespace: NS });
-		const ready = body.status?.conditions?.find((c) => c.type === "Ready");
-		if (ready?.status !== "True") return;
-		Object.assign(ready, { status: "False", reason: "NodeNotReady", lastTransitionTime: this.cluster.clock.now() });
-		await this.cluster.api.corev1.replaceNamespacedPodStatus({ name, namespace: NS, body });
+	/**
+	 * When the taint eviction controller deletes the pods of a failed node: they
+	 * tolerate its NoExecute taint for a while after it was put there. Undefined
+	 * without that taint. In milliseconds from now, and never less than 0.
+	 */
+	evictsIn(nodeName: string): number | undefined {
+		const taint = this.nodes
+			.get(nodeName)
+			?.spec?.taints?.find((t) => t.effect === "NoExecute" && (t.key === UNREACHABLE || t.key === NOT_READY));
+		if (!taint?.timeAdded) return undefined;
+		return Math.max(0, new Date(taint.timeAdded).getTime() + NODE_TOLERATION_MS - this.cluster.clock.nowMs());
 	}
 
 	/** Whether the cluster knows yet that a node without power is gone. */
 	isLost(nodeName: string): boolean {
-		return this.lost.has(nodeName);
+		return this.nodes.get(nodeName)?.status?.conditions?.find((c) => c.type === "Ready")?.status === "Unknown";
 	}
 
 	isPowered(nodeName: string): boolean {
