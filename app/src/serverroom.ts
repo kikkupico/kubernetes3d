@@ -45,7 +45,7 @@ import "./serverroom.css";
 
 import type { V1Ingress, V1PersistentVolume, V1Pod } from "@ngrok/webernetes";
 import { buildSteps, takeApart, type BuildStep } from "./build";
-import { NODE_GRACE_MS, NODE_TOLERATION_MS, Sim, STARTUP_STEPS, WEB_VERSIONS, containerReason, containerStatus, containersOf, imagesOf, mainContainer, type ComponentId, type PulseInfo, type Front, type StartMode, type StartupStep, type DnsLookup, type PodVolume } from "./sim";
+import { NODE_GRACE_MS, NODE_TOLERATION_MS, Sim, STARTUP_STEPS, WEB_VERSIONS, containerReason, containerStatus, containersOf, imagesOf, mainContainer, readyColumn, type ComponentId, type PulseInfo, type Front, type StartMode, type StartupStep, type DnsLookup, type PodVolume } from "./sim";
 import { INGRESS_IMAGE, PROXY_IMAGE, SHOP_HOST, presets } from "./manifests";
 import { addressOf, hostsOf } from "./ingress";
 import { INGRESS_CONTROLLER } from "./images";
@@ -68,10 +68,11 @@ const MANIFEST: Record<string, { file: string; what: string }> = {
 	p4: { file: "web-sidecar.yaml", what: "web ×3, each with a proxy sidecar · web-svc → :15001" },
 };
 
-/** Every image the registry holds: the web releases, the api, the sidecar proxy, the db and the ingress controller. */
-const REGISTRY_IMAGES = [...WEB_VERSIONS, "go-api:2.4", PROXY_IMAGE, "db:1.0", INGRESS_IMAGE];
+/** Every image the registry holds: the web releases, the api, the sidecar proxy, the db, the backup and the ingress controller. */
+const REGISTRY_IMAGES = [...WEB_VERSIONS, "go-api:2.4", PROXY_IMAGE, "db:1.0", "backup:1.0", INGRESS_IMAGE];
 
-type Tone = "up" | "boot" | "fault" | "halt";
+/** "done": it has finished, with exit code 0, and will not run again. */
+type Tone = "up" | "boot" | "fault" | "halt" | "done";
 
 let sim: Sim;
 let selDeploy = "web";
@@ -302,18 +303,17 @@ function podStatus(p: V1Pod): string {
 	return containerReason(p) ?? "ContainerCreating";
 }
 
-/** The READY column: ready containers / containers. */
-function podReadyCol(p: V1Pod): string {
-	const all = p.spec?.containers?.length ?? 1;
-	const ready = (p.status?.containerStatuses ?? []).filter((c) => c.ready).length;
-	return `${ready}/${all}`;
-}
+const podReadyCol = readyColumn;
+
+/** No sandbox and so no network: the kubelet refused the pod, or stopped its sandbox once it was done. */
+const noSandbox = (p: V1Pod): boolean => sim.refused(p) || sim.podUiState(p) === "completed";
 
 function toneOf(p: V1Pod): Tone {
 	const st = sim.podUiState(p);
 	if (st === "ready") return "up";
 	if (st === "crashloop" || st === "failed") return "fault";
 	if (st === "terminating") return "halt";
+	if (st === "completed") return "done";
 	return "boot";
 }
 
@@ -984,7 +984,7 @@ function ingressHtml(ing: V1Ingress): string {
 }
 
 /** The Services the room has a panel for. */
-const DRAWN_SERVICES: Array<[string, "web" | "api"]> = [["ingress-svc", "web"], ["web-svc", "web"], ["api-svc", "api"], ["db-svc", "api"]];
+const DRAWN_SERVICES: Array<[string, "web" | "api"]> = [["ingress-svc", "web"], ["web-svc", "web"], ["api-svc", "api"], ["db-svc", "api"], ["orders-db", "api"]];
 
 function clusterNetworkHtml(): string {
 	const cidr = sim.cluster?.serviceCIDR ?? "10.96.0.0/12";
@@ -1080,6 +1080,7 @@ function startupStripHtml(podName: string, step: StartupStep): string {
  * part, and how long after the scheduler placed it.
  */
 function startupHtml(pod: V1Pod): string {
+	type Row = { step: StartupStep; at: number | undefined; reason: string; what: string };
 	const name = pod.metadata?.name ?? "";
 	const s = sim.startups.get(name);
 	if (!s) return "";
@@ -1089,11 +1090,28 @@ function startupHtml(pod: V1Pod): string {
 	// the kubelet starts a pod's containers in spec order, so the first events are the main container's
 	const c0 = mainContainer(pod);
 	const image = c0?.image ?? "";
+	const inits = containersOf(pod).filter((c) => c.kind !== "container");
+	const initRows: Row[] = inits.map(({ spec, status, kind }) => {
+		const { terminated, running } = status?.state ?? {};
+		const tries = status?.restartCount ? `, after ${status.restartCount} restart${status.restartCount === 1 ? "" : "s"}` : "";
+		return kind === "sidecar"
+			? {
+					step: "image",
+					at: status?.started || terminated ? (running ?? terminated)?.startedAt?.getTime() : undefined,
+					reason: "sidecar",
+					what: `${spec.name} started${spec.startupProbe ? " and its startup probe passed" : ""}: it keeps running, and the kubelet goes on`,
+				}
+			: {
+					step: "image",
+					at: terminated?.exitCode === 0 ? terminated.finishedAt?.getTime() : undefined,
+					reason: "init",
+					what: `${spec.name} ran to its end, exit code 0${tries}: the kubelet goes on to the next`,
+				};
+	});
 	const more = (pod.spec?.containers ?? []).slice(1).map((c) => c.name);
 	const then = more.length ? `, then ${more.join(", ")}` : "";
 	const ip = pod.status?.podIP;
 	const svc = serviceOf(name);
-	type Row = { step: StartupStep; at: number | undefined; reason: string; what: string };
 	const imageRows: Row[] = s.cached
 		? [{ step: "image", at: s.at.image, reason: "Pulled", what: `${image} was already on ${node ?? "the node"}` }]
 		: [
@@ -1119,6 +1137,7 @@ function startupHtml(pod: V1Pod): string {
 		{ step: "scheduled", at: s.at.scheduled, reason: "Scheduled", what: node ? `kube-scheduler bound it to ${node}` : "waiting for kube-scheduler to pick a node" },
 		...diskRows,
 		{ step: "sandbox", at: s.at.sandbox, reason: "sandbox", what: `the kubelet had containerd start the pause container; CNI gave its network namespace ${ip ?? "an IP"}` },
+		...initRows,
 		...imageRows,
 		{ step: "created", at: s.at.created, reason: "Created", what: `container ${c0?.name ?? ""}${then}, set to join the pause container's namespaces` },
 		{ step: "started", at: s.at.started, reason: "Started", what: more.length ? "each runs inside the sandbox, on the sandbox's IP: one localhost for all of them" : "it runs inside the sandbox, on the sandbox's IP" },
@@ -1164,12 +1183,12 @@ function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: bo
 	const lamp = powered ? tone : "off";
 	const status = podStatus(pod);
 	const ip = pod.status?.podIP;
-	const multi = (pod.spec?.containers?.length ?? 0) > 1;
+	const multi = containersOf(pod).length > 1;
 	// while it starts, the display shows how far it has got instead of the READY column
 	const state = sim.podUiState(pod);
 	// the sandbox is known from the IP, or from the kubelet's events, which come before it posts the IP
-	const sandbox = !!ip || sim.startups.get(podName)?.at.sandbox !== undefined;
-	const step = state === "creating" && powered && ["Pending", "ContainerCreating"].includes(status) ? sim.startupStep(podName) : undefined;
+	const sandbox = state !== "completed" && (!!ip || sim.startups.get(podName)?.at.sandbox !== undefined);
+	const step = state === "creating" && powered && ["Pending", "ContainerCreating", "PodInitializing"].includes(status) ? sim.startupStep(podName) : undefined;
 	const app = pod.metadata?.labels?.app ?? podName.split("-")[0];
 	// beside a long app name there is only room for the part that tells its pods apart
 	const nm = bigName(`${app} <span class="sname">${esc(app.length > LINE_CHARS ? `…-${podName.split("-").at(-1)}` : podName)}</span>`);
@@ -1184,9 +1203,9 @@ function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: bo
 			<div class="sbody">
 			<div class="phead"><div class="lamps"><i class="pwr amb-led"></i><i class="st amb-led"></i></div>${nm.html}</div>
 			<div class="srvface">
-				${containersOf(pod).map((c, k) => containerLcdHtml(pod, c, lamp, k === 0 ? step : undefined)).join("")}
+				${containersOf(pod).map((c) => containerLcdHtml(pod, c, lamp, c.spec === mainContainer(pod) ? step : undefined)).join("")}
 				${sim.claimVolumesOf(pod).map((v) => volumeLcdHtml(v, lamp, sandbox)).join("")}
-				<div class="pz ${sandbox && lamp !== "off" ? "lit" : ""}" title="${ip ? `pause container: it holds the pod's network namespace and its IP, ${esc(ip)}. ${multi ? "Every container joins it, so they share one localhost, and a restart keeps the IP" : "The app container joins it, so a restart keeps the IP"}` : sandbox ? "the sandbox is up; the kubelet has not posted its IP to the API yet" : "no sandbox yet: the pause container, and with it the IP, comes before the app container"}"><i>pause</i><span class="disp">${ip ? esc(ip) : sandbox ? '<span class="dim">&lt;none&gt;</span>' : '<span class="dim">no sandbox</span>'}</span></div>
+				<div class="pz ${sandbox && lamp !== "off" ? "lit" : ""}" title="${state === "completed" ? "every container is done, so the kubelet stopped the sandbox too" : ip ? `pause container: it holds the pod's network namespace and its IP, ${esc(ip)}. ${multi ? "Every container joins it, so they share one localhost, and a restart keeps the IP" : "The app container joins it, so a restart keeps the IP"}` : sandbox ? "the sandbox is up; the kubelet has not posted its IP to the API yet" : "no sandbox yet: the pause container, and with it the IP, comes before the app container"}"><i>pause</i><span class="disp">${state === "completed" ? '<span class="dim">stopped</span>' : ip ? esc(ip) : sandbox ? '<span class="dim">&lt;none&gt;</span>' : '<span class="dim">no sandbox</span>'}</span></div>
 			</div>
 			</div>
 			<div class="ports3"><i class="pt nic" id="nic-${esc(nodeName)}-${i}" title="veth · from the pause container's network namespace into cni0"></i></div>
@@ -1206,6 +1225,9 @@ function containerStateText(pod: V1Pod, c: PodContainer): { text: string; tone: 
 	const waiting = cs?.state?.waiting?.reason;
 	const backingOff = (waiting ?? "").includes("CrashLoop") || ((cs?.restartCount ?? 0) > 0 && !cs?.state?.running);
 	if (waiting) return { text: waiting, tone: backingOff ? "fault" : "boot" };
+	if (cs?.state?.terminated?.exitCode === 0 && sim.podUiState(pod) !== "crashloop") return { text: cs.state.terminated.reason ?? "Completed", tone: "done" };
+	// it is not going to be Ready while it runs: only its end counts
+	if (cs?.state?.running && c.kind === "init") return { text: "Running", tone: "boot" };
 	if (cs?.state?.running) return cs.ready ? { text: "Running", tone: "up" } : { text: "Running · not ready", tone: "boot" };
 	if (cs?.state?.terminated) return { text: cs.state.terminated.reason ?? "Terminated", tone: backingOff ? "fault" : "boot" };
 	// no status posted yet: the kubelet is still making it
@@ -1225,9 +1247,13 @@ function containerLcdHtml(pod: V1Pod, c: PodContainer, lamp: Tone | "off", step:
 	const lit = lamp !== "off" && (!!c.status || sim.refused(pod));
 	const first = mainContainer(pod)?.name === c.spec.name;
 	const line1 = step ? startupStripHtml(podName, step) : `<span class="pst ${lamp === "off" ? "" : tone}">${esc(text)}</span>`;
-	const many = (pod.spec?.containers?.length ?? 0) > 1;
+	const many = containersOf(pod).length > 1;
 	const tip = `container ${c.spec.name} · ${c.spec.image ?? ""} · ${text}${restarts ? ` · restarted ${restarts}×` : ""}. ${
-		!many
+		c.kind === "init"
+			? "An init container: it has to exit with 0 before the kubelet goes on to the next"
+			: c.kind === "sidecar"
+			? "A native sidecar, an init container with restartPolicy Always: it starts before the pod's containers, keeps running beside them, and stops after them"
+			: !many
 			? "The pod's only container: it joins the pause container's network namespace, so a restart keeps the pod's IP"
 			: first
 				? "The pod's first container: kubectl exec and logs go to it unless told otherwise"
@@ -1317,12 +1343,12 @@ function nodeRackHtml(nodeName: string): string {
 	const ready = nodeReady(nodeName);
 	const slots = slotsFor(nodeName);
 	const count = sim.podsOnNode(nodeName).length;
-	const allocated = sim.podsOnNode(nodeName).filter((p) => p.status?.podIP).length;
+	const allocated = sim.podsOnNode(nodeName).filter((p) => p.status?.podIP && !noSandbox(p)).length;
 	const ports = slots
 		.map((name, i) => {
 			const pod = name ? sim.pods.get(name) : undefined;
-			const cls = !pod || sim.refused(pod) ? "" : toneOf(pod) === "up" ? "on" : "amber";
-			const ip = pod?.status?.podIP;
+			const cls = !pod || noSandbox(pod) ? "" : toneOf(pod) === "up" ? "on" : "amber";
+			const ip = pod && !noSandbox(pod) ? pod.status?.podIP : undefined;
 			return `<i class="${cls}" id="tor-${esc(nodeName)}-${i}" title="${ip ? `${esc(name ?? "")} · ${esc(ip)}` : "no veth"}"></i>`;
 		})
 		.join("");
@@ -1681,7 +1707,7 @@ function podWires(podName: string): Wire[] {
 	const image = imagesOf(pod).join(", ");
 	const peer = podName.startsWith("web") ? "api" : podName.startsWith("api") ? "web" : "";
 	const ew = podPaths(podName, peer ? [...sim.pods.keys()].filter((n) => n.startsWith(`${peer}-`)) : []);
-	if (sim.refused(pod)) return [{ id: "mg", cls: "mg", text: `kubelet on ${esc(node)} reports its status`, keys: [`watch:kl:${node}`] }];
+	if (noSandbox(pod)) return [{ id: "mg", cls: "mg", text: `kubelet on ${esc(node)} reports its status`, keys: [`watch:kl:${node}`] }];
 	const wires: Wire[] = [{ id: "net", cls: "net", text: `veth → cni0 on ${esc(node)}`, keys: [`net:${podName}`, `fab:${node}`] }];
 	if (svc && !headless(svc)) wires.push({ id: "svc", cls: "svc", text: `${esc(svc)} → this endpoint, by the node's iptables rules`, keys: [`svc:${node}`, ...(svc === sim.frontService ? ["ext"] : [])] });
 	if (pod.metadata?.labels?.app === "ingress-controller") {
@@ -2105,7 +2131,7 @@ function compInspectorHtml(id: string): string {
 			break;
 		}
 		case "cni0": {
-			const pods = sim.podsOnNode(arg).filter((p) => p.status?.podIP);
+			const pods = sim.podsOnNode(arg).filter((p) => p.status?.podIP && !noSandbox(p));
 			title = "cni0";
 			sub = `Linux bridge on ${arg}`;
 			what = "A bridge the CNI plugin made on this node. Each pod's veth plugs into it and gets an IP from the node's podCIDR; its uplink joins the pod network.";
@@ -2316,7 +2342,9 @@ function podInspectorHtml(): string {
 		return rp?.httpGet ? `http-get :${rp.httpGet.port}${rp.httpGet.path ?? "/"}` : "none";
 	};
 	const livenessOf = (c: PodContainer) =>
-		sim.livenessFailing(podName, c.spec.name)
+		!c.spec.livenessProbe
+			? `<span class="dim">no probe</span>`
+			: sim.livenessFailing(podName, c.spec.name)
 			? `<span class="warnt">failing</span> <span class="dim">· ${esc(lpDescOf(c))} · the kubelet will restart ${multi ? "this container" : "it"}</span>`
 			: c.status?.state?.running
 				? `passing <span class="dim">· ${esc(lpDescOf(c))}</span>`
@@ -2335,7 +2363,7 @@ function podInspectorHtml(): string {
 	if (asks("requests").length) selectorRows.push(row("Requests", `${esc(asks("requests").join(", "))} <span class="dim">· what kube-scheduler counts, whatever the pod really uses</span>`));
 	if (asks("limits").length) selectorRows.push(row("Limits", esc(asks("limits").join(", "))));
 	if (sim.podUiState(pod) === "failed" && pod.status?.message) selectorRows.unshift(row("Message", `<span class="warnt">${esc(pod.status.message)}</span>`));
-	const ipRow = row("IP", ip ? `${esc(ip)} <span class="dim">in podCIDR ${esc(nodeName ? podCidrOf(nodeName) : "—")} · held by the pause container${multi ? ", shared by every container" : ""}</span>` : `<span class="dim">not assigned · no sandbox${sim.refused(pod) ? "" : " yet"}</span>`);
+	const ipRow = row("IP", ip ? `${esc(ip)} <span class="dim">in podCIDR ${esc(nodeName ? podCidrOf(nodeName) : "—")} · ${noSandbox(pod) ? "given back: the sandbox is stopped" : `held by the pause container${multi ? ", shared by every container" : ""}`}</span>` : `<span class="dim">not assigned · no sandbox${sim.refused(pod) ? "" : " yet"}</span>`);
 	// one container: its rows are the pod's. More: the pod's own rows, then each container's, as kubectl describe lists them
 	const rows = multi
 		? [
@@ -2345,15 +2373,21 @@ function podInspectorHtml(): string {
 				row("Controlled By", ownerChainHtml(pod)),
 				ipRow,
 				...volRows,
-				row("Ready", ready ? `True <span class="dim">· every container is ready</span>` : `<span class="warnt">False</span> <span class="dim">· a container is not ready, so the pod is not an endpoint</span>`),
+				row("Ready", ready ? `True <span class="dim">· every container is ready</span>` : `<span class="warnt">False</span> <span class="dim">· ${sim.podUiState(pod) === "completed" ? "every container is done" : "a container is not ready"}, so the pod is not an endpoint</span>`),
 				row("Endpoint of", svc ? `Service/${esc(svc)}` : `<span class="dim">no Service</span>`),
 				...containers.flatMap((c, k) => {
 					const st = containerStateText(pod, c);
 					return [
-						row(`${k === 0 ? "Containers" : ""}`, `<b>${esc(c.spec.name)}</b> <span class="dim">· ${esc(c.spec.image ?? "")}${k === 0 ? "" : " · sidecar"}</span>`, "chd"),
+						row(c.kind !== containers[k - 1]?.kind && (k === 0 || c.kind === "container") ? (c.kind === "container" ? "Containers" : "Init Containers") : "", `<b>${esc(c.spec.name)}</b> <span class="dim">· ${esc(c.spec.image ?? "")}${c.kind === "sidecar" ? " · restartPolicy Always: a sidecar" : c.kind === "init" || c.spec === mainContainer(pod) ? "" : " · sidecar"}</span>`, "chd"),
 						row("State", `<b class="st-${st.tone}">${esc(st.text)}</b>`, "sub"),
-						row("Ready", `${c.status?.ready ? "True" : `<span class="warnt">False</span>`} <span class="dim">· readiness ${esc(rpDescOf(c))}</span>`, "sub"),
-						row("Liveness", livenessOf(c), "sub"),
+						// an init container has no probes: the kubelet waits for its end
+						...(c.kind === "init"
+							? []
+							: [
+									row("Ready", `${c.status?.ready ? "True" : `<span class="warnt">False</span>`} <span class="dim">· readiness ${esc(rpDescOf(c))}</span>`, "sub"),
+									...(c.spec.startupProbe?.httpGet ? [row("Startup", `${c.status?.started ? "passed" : c.status?.state?.running ? `<span class="warnt">not passed yet</span>` : "—"} <span class="dim">· http-get :${esc(String(c.spec.startupProbe.httpGet.port))}${esc(c.spec.startupProbe.httpGet.path ?? "/")}</span>`, "sub")] : []),
+									row("Liveness", livenessOf(c), "sub"),
+								]),
 						row("Restart Count", restartsOf(c), "sub"),
 					];
 				}),
@@ -2380,7 +2414,7 @@ function podInspectorHtml(): string {
 		.map((e) => `<li class="${e.type === "Warning" ? "warnev" : ""}"><span class="evr">${esc(e.reason)}</span>${esc(e.message)}</li>`)
 		.join("");
 	const deps = wiresHtml(podWires(podName), [
-		!nodeName ? "no node yet · no network" : sim.refused(pod) ? "no sandbox · no network" : "",
+		!nodeName ? "no node yet · no network" : noSandbox(pod) ? "no sandbox · no network" : "",
 		!svc ? "no Service sends traffic here" : headless(svc) ? `${esc(svc)} is headless: DNS gives out this pod's IP, with no rules in between` : "",
 	]);
 	const chain = ownerTreeHtml(pod);
@@ -2407,7 +2441,7 @@ function syncTerminal(): void {
 	if (!selPod) return;
 	const pod = sim.pods.get(selPod);
 	const podName = pod ? selPod : null;
-	const names = (pod?.spec?.containers ?? []).map((c) => c.name);
+	const names = containersOf(pod).filter((c) => c.kind !== "init").map((c) => c.spec.name);
 	const input = $("termcmd") as HTMLInputElement;
 	if (selPod !== termPod) {
 		termPod = selPod;
@@ -2735,7 +2769,7 @@ function boardHtml(): string {
 				const st = sim.podUiState(p);
 				const status = podStatus(p);
 				const podName = p.metadata?.name ?? "";
-				const cls = st === "crashloop" || st === "failed" ? "err" : !p.spec?.nodeName || st === "creating" ? "warnt" : st === "terminating" ? "dim" : "";
+				const cls = st === "crashloop" || st === "failed" ? "err" : !p.spec?.nodeName || st === "creating" ? "warnt" : st === "terminating" || st === "completed" ? "dim" : "";
 				return `<tr class="${cls}" data-sel="${esc(podName)}"><td>${esc(podName)}</td><td>${podReadyCol(p)}</td><td>${esc(status)}</td><td>${sim.restartsOf(p)}</td><td>${esc(p.spec?.nodeName ?? "<none>")}</td></tr>`;
 			})
 			.join("");
@@ -2865,8 +2899,8 @@ function leads(): Lead[] {
 		for (let i = 0; i < POD_SLOTS; i++) {
 			const name = slots[i];
 			const pod = name ? sim.pods.get(name) : undefined;
-			// no sandbox was made for a pod the kubelet refused, so there is no veth
-			if (!name || (pod && sim.refused(pod))) continue;
+			// a pod the kubelet refused, or one that is done, has no sandbox and so no veth
+			if (!name || (pod && noSandbox(pod))) continue;
 			out.push({ key: `net:${name}`, from: `nic-${nodeName}-${i}`, to: `tor-${nodeName}-${i}`, kind: "net" });
 		}
 		// a VolumeAttachment, whether or not the node still has power: nobody detaches a disk by unplugging the node
@@ -4504,7 +4538,7 @@ function initRoom(simulator: Sim): void {
 		);
 	// pods coming up tick their own progress; keep the room moving while they do
 	window.setInterval(() => {
-		if ([...sim.pods.values()].some((p) => sim.podUiState(p) !== "ready")) scheduleRender();
+		if ([...sim.pods.values()].some((p) => !["ready", "completed"].includes(sim.podUiState(p)))) scheduleRender();
 	}, 500);
 	window.setInterval(pulsePulls, 700);
 }

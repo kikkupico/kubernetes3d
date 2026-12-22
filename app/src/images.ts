@@ -179,6 +179,11 @@ export class ProxyImage extends BaseImage {
 	static readonly imageVersion = "1.0";
 	readonly defaultCommand = ["proxy"];
 
+	/** Told to stop, it stops: exit code 0. */
+	signalHandler(ctx: ProcessContext, signal: "SIGTERM" | "SIGKILL"): void {
+		if (signal === "SIGTERM") ctx.setTimeout(() => ctx.exit(0), 0);
+	}
+
 	override async exec(ctx: ProcessContext, argv: readonly string[]): Promise<number> {
 		if (argv[0] !== "proxy") return await tools((c, a) => super.exec(c, a), ctx, argv);
 		ctx.fs.write(LIVENESS_FILE, "ok\n");
@@ -229,6 +234,27 @@ export class DbImage extends BaseImage {
 			return { status: 200, body: `{"db":"1.0","starts":${starts}}\n` };
 		});
 		return await ctx.waitUntilKilled();
+	}
+}
+
+/** How long the backup takes. */
+const BACKUP_MS = 12_000;
+
+/**
+ * A job that ends: it works for a while, then exits with 0. There is no
+ * database for it to read, so the work is only time passing. Its nslookup is
+ * what the pod's init container runs, from this same image.
+ */
+export class BackupImage extends BaseImage {
+	static readonly imageName = "backup";
+	static readonly imageVersion = "1.0";
+	readonly defaultCommand = ["backup"];
+
+	override async exec(ctx: ProcessContext, argv: readonly string[]): Promise<number> {
+		writeResolvConf(ctx);
+		if (argv[0] !== "backup") return await tools((c, a) => super.exec(c, a), ctx, argv);
+		await ctx.sleep(BACKUP_MS);
+		return 0;
 	}
 }
 

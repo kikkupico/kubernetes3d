@@ -115,7 +115,8 @@ what each was doing.
 
 **Scenarios** (in the header) make one thing happen at a time and say what to watch, played
 through the same controls you can press yourself on the **kubectl** board. They are grouped
-by what they show: build a cluster by hand · pods come alive (cold start, a pod starts) ·
+by what they show: build a cluster by hand · pods come alive (cold start, a pod starts, a pod starts
+in order: init containers and sidecars) ·
 who owns a pod (a ReplicaSet keeps count, a Deployment owns its ReplicaSet) · keeping pods
 healthy (liveness probe failure) · finding each other (scale out, looking up a name) ·
 shipping changes (good and bad rollouts, Recreate vs RollingUpdate) · when things break

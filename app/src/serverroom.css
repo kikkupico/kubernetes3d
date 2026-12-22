@@ -475,6 +475,9 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .srv.off .bays i::after{background:#3a3630;}
 .srv.up .lamps .st{--amb-led-color:var(--ok);}
 .srv.boot .lamps .st{--amb-led-color:var(--warn);animation:blink 1.15s steps(1,end) infinite;}
+/* finished: nothing in it runs any more */
+.srv.done .lamps .pwr{--amb-led-color:initial;box-shadow:inset 0 0 0 1px #3f3c37;}
+.srv.pod.done .sname{color:var(--ink-mute);}
 .srv.halt .lamps .st{--amb-led-color:var(--warn);}
 .srv.halt .lamps .pwr{--amb-led-color:var(--warn);}
 .srv.fault .lamps .st{--amb-led-color:var(--crit);animation:blink 1.15s steps(1,end) infinite;}

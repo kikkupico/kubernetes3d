@@ -3,7 +3,7 @@ import type { ClusterApplyResource, V1Pod } from "@ngrok/webernetes";
 import { addressOf } from "./ingress";
 import { SHOP_HOST, shopIngress } from "./manifests";
 import { scenarios } from "./scenarios";
-import { LIVENESS_FILE, Sim, WEB_VERSIONS, containerReason, containerStatus, mainContainer } from "./sim";
+import { LIVENESS_FILE, Sim, WEB_VERSIONS, containerReason, containerStatus, mainContainer, readyColumn } from "./sim";
 
 async function waitUntil(pred: () => boolean | Promise<boolean>, timeoutMs = 15_000): Promise<void> {
 	const t0 = Date.now();
@@ -780,4 +780,75 @@ describe("Sim integration with webernetes", () => {
 		await sc.restore!(s);
 		expect(clean()).toBe(true);
 	}, 90_000);
+
+	it("plays \"a pod starts in order\" as its text tells it, and undoes it when stopped partway", async () => {
+		sim = new Sim();
+		const s = sim;
+		await s.boot("empty");
+		const sc = scenarios.find((x) => x.id === "podorder")!;
+		const [apply, service, finish, end] = sc.steps;
+		const out = async (step: (typeof sc.steps)[number]) => ((await step.run(s)) as { stdout: string }).stdout;
+		const pod = () => s.pods.get("backup")!;
+		const status = (name: string) => containerStatus(pod(), name);
+
+		expect(await out(apply)).toMatch(/^backup +0\/2 +Init:CrashLoopBackOff$/m);
+		expect(s.restartsOf(pod())).toBeGreaterThan(0);
+		expect(s.podUiState(pod())).toBe("crashloop");
+		expect(status("wait-for-db")?.lastState?.terminated?.exitCode).toBe(1);
+		for (const name of ["proxy", "backup"]) {
+			expect(status(name)?.containerID).toBeFalsy();
+			expect(status(name)?.state?.waiting?.reason).toBe("PodInitializing");
+		}
+
+		// proxy has to have started before backup does
+		let early = false;
+		const watch = setInterval(() => (early ||= !!status("backup")?.state?.running && !status("proxy")?.started), 20);
+		expect(await out(service)).toMatch(/^backup +2\/2 +Running$/m);
+		clearInterval(watch);
+		expect(early).toBe(false);
+		// its init container's tries no longer count
+		expect(s.restartsOf(pod())).toBe(0);
+		expect(s.podUiState(pod())).toBe("ready");
+		// the start that is timed is the app container's, not an init container's
+		const started = status("backup")!.state!.running!.startedAt!.getTime();
+		expect(Math.abs(s.startups.get("backup")!.at.started! - started)).toBeLessThan(500);
+
+		expect(await out(finish)).toMatch(/^backup +0\/2 +Completed$/m);
+		expect(s.podUiState(pod())).toBe("completed");
+		const ended = (name: string) => status(name)!.state!.terminated!;
+		expect(ended("proxy").exitCode).toBe(0);
+		expect(ended("proxy").finishedAt!.getTime()).toBeGreaterThan(ended("backup").finishedAt!.getTime());
+		expect(s.events.some((e) => e.reason === "Killing" && e.container === "proxy" && e.init)).toBe(true);
+		await end.run(s);
+		const clean = () => !s.pods.has("backup") && !s.services.has("orders-db");
+		expect(clean()).toBe(true);
+
+		// stopped while the first init container is still failing
+		await apply.run(s);
+		await sc.restore!(s);
+		expect(clean()).toBe(true);
+	}, 90_000);
+
+	it("gives a pod with init containers the STATUS and READY kubectl prints", () => {
+		type Status = NonNullable<NonNullable<V1Pod["status"]>["initContainerStatuses"]>[number];
+		const cs = (name: string, state: Status["state"], more: Partial<Status> = {}): Status => ({ name, image: "", imageID: "", ready: false, restartCount: 0, state, ...more });
+		const pod = (inits: Status[], app: Status, initialized = false): V1Pod => ({
+			metadata: { name: "p" },
+			spec: {
+				initContainers: [{ name: "one" }, { name: "side", restartPolicy: "Always" }],
+				containers: [{ name: "app" }],
+			},
+			status: { initContainerStatuses: inits, containerStatuses: [app], conditions: [{ type: "Initialized", status: initialized ? "True" : "False" }] },
+		});
+		const said = (p: V1Pod) => `${readyColumn(p)} ${containerReason(p)}`;
+		const wait = { waiting: { reason: "PodInitializing" } };
+		const done = { terminated: { exitCode: 0, reason: "Completed" } };
+		const run = { running: {} };
+		expect(said(pod([cs("one", run), cs("side", wait)], cs("app", wait)))).toBe("0/2 Init:0/2");
+		expect(said(pod([cs("one", { terminated: { exitCode: 1, reason: "Error" } }), cs("side", wait)], cs("app", wait)))).toBe("0/2 Init:Error");
+		expect(said(pod([cs("one", done, { ready: true }), cs("side", run, { started: false })], cs("app", wait)))).toBe("0/2 Init:1/2");
+		expect(said(pod([cs("one", done, { ready: true }), cs("side", run, { started: true, ready: true })], cs("app", wait), true))).toBe("1/2 PodInitializing");
+		expect(said(pod([cs("one", done, { ready: true }), cs("side", run, { started: true, ready: true })], cs("app", run, { ready: true }), true))).toBe("2/2 Running");
+		expect(said(pod([cs("one", done, { ready: true }), cs("side", done)], cs("app", done), true))).toBe("0/2 Completed");
+	});
 });

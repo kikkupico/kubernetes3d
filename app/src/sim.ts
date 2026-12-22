@@ -21,7 +21,7 @@ import {
 	type V1VolumeAttachment,
 	type CoreV1Event,
 } from "@ngrok/webernetes";
-import { ApiImage, DbImage, IngressControllerImage, ProxyImage, WebImage127, WebImage128rc, WebImage129 } from "./images";
+import { ApiImage, BackupImage, DbImage, IngressControllerImage, ProxyImage, WebImage127, WebImage128rc, WebImage129 } from "./images";
 import { INGRESS_NODE_PORT, SHOP_HOST, presets, webDeployment, webService, webSidecarDeployment, webSidecarService } from "./manifests";
 
 /** The web app's own container in a web pod: the one named web, else the first. */
@@ -32,7 +32,7 @@ function webContainer<T extends { name?: string }>(containers: T[] | undefined):
 /** What every node's machine has. */
 const NODE_CAPACITY = { cpu: "4", memory: "8Gi" };
 
-export type PodUiState = "ready" | "creating" | "crashloop" | "terminating" | "failed";
+export type PodUiState = "ready" | "creating" | "crashloop" | "terminating" | "failed" | "completed";
 
 /** How much of a node's cpu or memory its pods have requested, as kubectl describe node adds it up. */
 export type Allocated = { requested: string; allocatable: string; percent: number };
@@ -63,6 +63,8 @@ export interface EventLine {
 	object?: string;
 	/** For a pod's event about one of its containers: that container, from fieldPath spec.containers{name}. */
 	container?: string;
+	/** That container is one of the pod's initContainers. */
+	init?: boolean;
 }
 
 type V1Container = NonNullable<NonNullable<V1Pod["spec"]>["containers"]>[number];
@@ -79,26 +81,56 @@ export function mainContainer(pod: V1Pod | undefined): V1Container | undefined {
 
 /** A container's status, found by its name. */
 export function containerStatus(pod: V1Pod | undefined, name: string | undefined): V1ContainerStatus | undefined {
-	return pod?.status?.containerStatuses?.find((c) => c.name === name);
+	return [...(pod?.status?.containerStatuses ?? []), ...(pod?.status?.initContainerStatuses ?? [])].find((c) => c.name === name);
 }
 
-/** Every container in the pod's spec, each with its status if the kubelet has posted one. */
-export function containersOf(pod: V1Pod | undefined): Array<{ spec: V1Container; status: V1ContainerStatus | undefined }> {
-	return (pod?.spec?.containers ?? []).map((c) => ({ spec: c, status: containerStatus(pod, c.name) }));
+/** A native sidecar: an init container that is not waited for to finish, and keeps running. */
+export const isSidecar = (c: V1Container): boolean => c.restartPolicy === "Always";
+
+/** What a container is to its pod: one of its containers, an init container that runs to its end, or a native sidecar. */
+export type ContainerKind = "container" | "init" | "sidecar";
+
+/** Every container in the pod's spec, in the order the kubelet starts them, each with its status if the kubelet has posted one. */
+export function containersOf(pod: V1Pod | undefined): Array<{ spec: V1Container; status: V1ContainerStatus | undefined; kind: ContainerKind }> {
+	const of = (c: V1Container, kind: ContainerKind) => ({ spec: c, status: containerStatus(pod, c.name), kind });
+	return [
+		...(pod?.spec?.initContainers ?? []).map((c) => of(c, isSidecar(c) ? "sidecar" : "init")),
+		...(pod?.spec?.containers ?? []).map((c) => of(c, "container")),
+	];
 }
 
 /** Every image the pod's containers run, in spec order. */
 export function imagesOf(pod: V1Pod | undefined): string[] {
-	return (pod?.spec?.containers ?? []).map((c) => c.image ?? "").filter(Boolean);
+	return containersOf(pod).map((c) => c.spec.image ?? "").filter(Boolean);
 }
+
+/** The READY column: ready containers / containers. Native sidecars count, other init containers do not. */
+export function readyColumn(pod: V1Pod): string {
+	const all = containersOf(pod).filter((c) => c.kind !== "init");
+	return `${all.filter((c) => c.status?.ready).length}/${all.length || 1}`;
+}
+
+const isInitialized = (pod: V1Pod | undefined): boolean =>
+	!!pod?.status?.conditions?.some((c) => c.type === "Initialized" && c.status === "True");
 
 /**
  * The reason kubectl puts in a pod's STATUS column, from its containers: a
  * container that is waiting or has stopped names the pod's state, whichever
  * container it is, so a crashing sidecar shows as CrashLoopBackOff although
- * the app beside it runs. Undefined when no container gives a reason.
+ * the app beside it runs. Until the init containers are done it is about the
+ * one the pod has got to: Init:1/2, or Init: and why that one is not running.
+ * Undefined when no container gives a reason.
  */
 export function containerReason(pod: V1Pod | undefined): string | undefined {
+	const inits = containersOf(pod).filter((c) => c.kind !== "container");
+	// models printPod in kubernetes/pkg/printers/internalversion/printers.go
+	const at = inits.findIndex(({ status: cs, kind }) => cs?.state?.terminated?.exitCode !== 0 && !(kind === "sidecar" && cs?.started));
+	if (at !== -1 && !isInitialized(pod)) {
+		const state = inits[at].status?.state;
+		if (state?.terminated) return `Init:${state.terminated.reason ?? `ExitCode:${state.terminated.exitCode}`}`;
+		const why = state?.waiting?.reason;
+		return why && why !== "PodInitializing" ? `Init:${why}` : `Init:${at}/${inits.length}`;
+	}
 	const statuses = pod?.status?.containerStatuses ?? [];
 	for (const cs of statuses) {
 		if (cs.state?.waiting?.reason) return cs.state.waiting.reason;
@@ -527,7 +559,7 @@ export class Sim {
 				clusterNetworkResponseLatency: () => 4 + Math.random() * 22,
 			}),
 		});
-		for (const image of [WebImage127, WebImage128rc, WebImage129, ApiImage, ProxyImage, DbImage, IngressControllerImage]) cluster.registerImage(image);
+		for (const image of [WebImage127, WebImage128rc, WebImage129, ApiImage, ProxyImage, DbImage, BackupImage, IngressControllerImage]) cluster.registerImage(image);
 		this.cluster = cluster;
 		this.emitChange();
 	}
@@ -739,7 +771,8 @@ export class Sim {
 				type: ev.type ?? "Normal",
 				at: Date.now(),
 				object: ev.involvedObject?.name,
-				container: /^spec\.containers\{(.+)\}$/.exec(ev.involvedObject?.fieldPath ?? "")?.[1],
+				container: /^spec\.(?:initC|c)ontainers\{(.+)\}$/.exec(ev.involvedObject?.fieldPath ?? "")?.[1],
+				init: ev.involvedObject?.fieldPath?.startsWith("spec.initContainers"),
 			};
 			if (!line.message) return;
 			if (ev.involvedObject?.kind === "Pod" && ev.involvedObject.namespace === NS) this.noteStartupFromEvent(line);
@@ -890,6 +923,11 @@ export class Sim {
 		if (!e.object) return;
 		const s = this.startupOf(e.object);
 		const now = this.cluster.clock.now().getTime();
+		if (e.init) {
+			// the steps are the app container's; an init container's event only says there is a sandbox
+			if (["Pulling", "Pulled", "Created", "Started"].includes(e.reason)) this.markStartup(s, "sandbox");
+			return;
+		}
 		switch (e.reason) {
 			case "Scheduled":
 				s.namedNode = false;
@@ -937,9 +975,13 @@ export class Sim {
 		if (pod.metadata?.deletionTimestamp) return "terminating";
 		// it will not run again, or, like a pod its kubelet refused, never did
 		if (pod.status?.phase === "Failed") return "failed";
+		// every container has done its work and stopped, and none will run again
+		if (pod.status?.phase === "Succeeded") return "completed";
 		// any one container backing off makes the pod a crashloop, sidecar or not
-		for (const cs of pod.status?.containerStatuses ?? []) {
+		for (const cs of [...(pod.status?.initContainerStatuses ?? []), ...(pod.status?.containerStatuses ?? [])]) {
 			if ((cs.state?.waiting?.reason ?? "").includes("CrashLoop")) return "crashloop";
+			// an init container that got there after a few tries is done, not failing
+			if (cs.state?.terminated?.exitCode === 0) continue;
 			if ((cs.restartCount ?? 0) > 0 && !cs.state?.running) return "crashloop";
 		}
 		const ready = pod.status?.conditions?.some(
@@ -965,9 +1007,15 @@ export class Sim {
 		return false;
 	}
 
-	/** The RESTARTS column: kubectl adds up every container's restarts. */
+	/**
+	 * The RESTARTS column: kubectl adds up every container's restarts. While a
+	 * pod initializes that is its init containers'; after, its containers' and sidecars'.
+	 */
 	restartsOf(pod: V1Pod | undefined): number {
-		return (pod?.status?.containerStatuses ?? []).reduce((n, cs) => n + (cs.restartCount ?? 0), 0);
+		const sidecars = new Set((pod?.spec?.initContainers ?? []).filter(isSidecar).map((c) => c.name));
+		const inits = pod?.status?.initContainerStatuses ?? [];
+		const counted = inits.length > 0 && !isInitialized(pod) ? inits : [...inits.filter((cs) => sidecars.has(cs.name)), ...(pod?.status?.containerStatuses ?? [])];
+		return counted.reduce((n, cs) => n + (cs.restartCount ?? 0), 0);
 	}
 
 	/**
@@ -1311,6 +1359,15 @@ export class Sim {
 	async waitUntil(done: () => boolean, timeoutMs = 20_000): Promise<void> {
 		const t0 = Date.now();
 		while (!done() && Date.now() - t0 < timeoutMs) await sleep(100);
+	}
+
+	/** kubectl delete service. */
+	async deleteService(name: string): Promise<void> {
+		try {
+			await this.cluster.api.corev1.deleteNamespacedService({ name, namespace: NS });
+		} catch {
+			// already gone
+		}
 	}
 
 	/** kubectl delete deployment. */

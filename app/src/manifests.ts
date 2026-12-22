@@ -312,6 +312,38 @@ export const reportPod = {
 	},
 } satisfies ClusterApplyResource;
 
+/** What the backup pod waits for. No pod carries its label: the name is all that is looked up. */
+export const ordersDbService = {
+	apiVersion: "v1",
+	kind: "Service",
+	metadata: { name: "orders-db", namespace: "default" },
+	spec: { selector: { app: "orders-db" }, ports: [{ port: 5432 }] },
+} satisfies ClusterApplyResource;
+
+/**
+ * A pod that runs once and ends. Before its container come two init
+ * containers: one that runs to its end, and one with restartPolicy Always,
+ * which makes it a native sidecar.
+ */
+export const backupPod = {
+	apiVersion: "v1",
+	kind: "Pod",
+	metadata: { name: "backup", namespace: "default", labels: { app: "backup" } },
+	spec: {
+		restartPolicy: "OnFailure",
+		initContainers: [
+			{ name: "wait-for-db", image: "backup:1.0", command: ["nslookup", "orders-db"] },
+			{
+				name: "proxy",
+				image: "proxy:1.0",
+				restartPolicy: "Always",
+				startupProbe: { httpGet: { path: "/ready", port: 15001 }, initialDelaySeconds: 2, periodSeconds: 1 },
+			},
+		],
+		containers: [{ name: "backup", image: "backup:1.0" }],
+	},
+} satisfies ClusterApplyResource;
+
 /** A Deployment whose pods each request so much CPU. What they use of it is another matter: nothing. */
 export function batchDeployment(replicas: number, cpu: string) {
 	return {

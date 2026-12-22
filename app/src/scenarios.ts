@@ -1,7 +1,7 @@
 import type { ClusterApplyResource } from "@ngrok/webernetes";
 import { addressOf, hostsOf } from "./ingress";
-import { batchDeployment, pinnedPod, SHOP_HOST, dbService, dbStatefulSet, diskClass, notesClaim, ingressClass, ingressControllerDeployment, ingressControllerService, notesDeployment, notesPod, reportPod, shopIngress, webDeployment, webService } from "./manifests";
-import type { Sim } from "./sim";
+import { backupPod, batchDeployment, pinnedPod, SHOP_HOST, dbService, dbStatefulSet, diskClass, notesClaim, ingressClass, ingressControllerDeployment, ingressControllerService, notesDeployment, notesPod, ordersDbService, reportPod, shopIngress, webDeployment, webService } from "./manifests";
+import { containerReason, readyColumn, type Sim } from "./sim";
 
 export interface ScenarioStep {
 	/** Shown on the readout while this step is the current one. */
@@ -214,6 +214,25 @@ async function undoFull(sim: Sim): Promise<void> {
 	await sim.waitUntil(() => batchPods(sim).length === 0 && !sim.pods.has(PINNED), 40_000);
 }
 
+/** "a pod starts in order". */
+const order = stoppable();
+const BACKUP = backupPod.metadata.name;
+const ORDERS_DB = ordersDbService.metadata.name;
+const backupStatus = (sim: Sim) => sim.pods.get(BACKUP)?.status;
+
+/** What kubectl get pod prints, less RESTARTS (the pod's plates have it) and AGE. */
+function getBackup(sim: Sim): { stdout: string } {
+	const pod = sim.pods.get(BACKUP);
+	if (!pod) return { stdout: "" };
+	const rows = [["NAME", "READY", "STATUS"], [BACKUP, readyColumn(pod), containerReason(pod) ?? "Pending"]];
+	return { stdout: rows.map((r) => `${r[0].padEnd(8)}${r[1].padEnd(7)}${r[2]}`).join("\n") };
+}
+
+async function undoOrder(sim: Sim): Promise<void> {
+	await Promise.all([sim.killPod(BACKUP), sim.deleteService(ORDERS_DB)]);
+	await sim.waitUntil(() => !sim.pods.has(BACKUP) && !sim.services.has(ORDERS_DB), 40_000);
+}
+
 /** "a pod no node will take". */
 const fit = stoppable();
 /** Whether node-2 was cordoned before the scenario did it. */
@@ -367,6 +386,69 @@ export const scenarios: Scenario[] = [
 			},
 		],
 		restore: (sim) => sim.setReplicas("web", 3),
+	},
+	{
+		id: "podorder",
+		title: "a pod starts in order",
+		blurb: "init containers run before the app, one at a time; one of them is a sidecar that stays on until the app is done",
+		summary: "The kubelet works down the list of init containers and goes on only when the last one has finished, or, for a sidecar, started. A sidecar stops after the app, so a pod that has work to finish can finish.",
+		readout: "pods",
+		steps: [
+			{
+				label: "kubectl apply -f backup.yaml · initContainers: wait-for-db, proxy",
+				look: "room",
+				pod: BACKUP,
+				watch: "wait-for-db looks up the name orders-db. There is no such Service, so it exits with 1, and the kubelet runs it again, after a longer wait each time. Its turn is not over until it exits with 0, so proxy and backup have not been created: no error of theirs, just PodInitializing",
+				output: true,
+				run: async (sim) => {
+					order.begin();
+					await ensureStack(sim);
+					return await order.step(async () => {
+						await sim.apply([backupPod]);
+						await sim.waitUntil(() => order.stopped || (backupStatus(sim)?.initContainerStatuses?.[0]?.state?.waiting?.reason ?? "") === "CrashLoopBackOff", 15_000);
+						return getBackup(sim);
+					});
+				},
+				holdMs: 10000,
+			},
+			{
+				label: "kubectl apply -f orders-db.yaml · service/orders-db",
+				look: "room",
+				pod: BACKUP,
+				watch: "nothing tells the pod. The kubelet's next try, when its back-off is over, finds the name and exits with 0. (The name is all it checked: this Service has no pods behind it.) Then proxy, with restartPolicy: Always: a sidecar, so the kubelet waits for its startup probe and not for its end. Last the app, backup, with the proxy already running beside it",
+				output: true,
+				run: (sim) =>
+					order.step(async () => {
+						await sim.apply([ordersDbService]);
+						await sim.waitUntil(() => order.stopped || !!backupStatus(sim)?.containerStatuses?.[0]?.state?.running, 40_000);
+						return getBackup(sim);
+					}),
+				holdMs: 6000,
+			},
+			{
+				label: "kubectl wait pod/backup --for=jsonpath='{.status.phase}'=Succeeded",
+				look: "room",
+				pod: BACKUP,
+				watch: "backup finishes its work and exits with 0. Only then does the kubelet stop the proxy, and the pod is Completed. If proxy were an ordinary second container, nothing would tell it to stop, and the pod would run on with its work done",
+				output: true,
+				run: (sim) =>
+					order.step(async () => {
+						await sim.waitUntil(() => order.stopped || backupStatus(sim)?.phase === "Succeeded", 40_000);
+						return getBackup(sim);
+					}),
+				holdMs: 9000,
+			},
+			{
+				label: "kubectl delete pod backup · kubectl delete service orders-db",
+				watch: "a completed pod stays in the API, so its logs and exit codes can be read, until someone deletes it",
+				run: (sim) => order.step(() => undoOrder(sim)),
+				holdMs: 3000,
+			},
+		],
+		restore: async (sim) => {
+			await order.stop();
+			await undoOrder(sim);
+		},
 	},
 	{
 		id: "unschedulable",
@@ -1280,7 +1362,7 @@ export const scenarioGroups: ScenarioGroup[] = [
 		id: "pods",
 		title: "Pods come alive",
 		intro: "From a manifest to a running container: who does each part, and in what order.",
-		scenarios: ["coldstart", "podstart", "unschedulable", "nodefull"],
+		scenarios: ["coldstart", "podstart", "podorder", "unschedulable", "nodefull"],
 	},
 	{
 		id: "owners",
