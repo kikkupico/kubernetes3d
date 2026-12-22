@@ -137,8 +137,14 @@ let lastRender = 0;
 
 /** Sticky rack-unit assignment per node, so a pod does not hop unit to unit on re-render. */
 const slotMaps = new Map<string, Array<string | null>>();
-/** Cable paths by key, so a request can be animated along the cables it really used. */
-const pathByKey = new Map<string, SVGPathElement>();
+/** Pre-projected cable polylines & segment lengths, so pulses animate with zero DOM layout reads. */
+interface CableGeom {
+	pts: Pt[];
+	cum: number[];
+	total: number;
+}
+const cableGeomByKey = new Map<string, CableGeom>();
+let cablesDirty = true;
 
 type ThemeMode = "night" | "day";
 let themeMode: ThemeMode = "night";
@@ -2948,11 +2954,11 @@ interface RoomGeom {
 }
 
 /**
- * A server cabinet's depth, to scale: about 1070mm, at the ~0.75px/mm the
- * units are drawn at (a 19" front is ~360px). Real racks are nearly twice as
- * deep as they are wide.
+ * A server cabinet's depth, to scale: about 1070mm on desktop. On touch/mobile
+ * GPUs clamp decorative off-screen depth so the stage layer doesn't balloon to
+ * 4240x2776 (~340 MB unclipped at 2.75x DPR).
  */
-const RACK_D = 800;
+const RACK_D = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? 260 : 800;
 /**
  * How much of that depth the camera frames: "fit" frames the fronts, the
  * tray and what hangs above them as if the cabinets were this deep, so the
@@ -3466,6 +3472,7 @@ function drawCables(): void {
 	const frag: string[] = [trayHtml(g)];
 	const seen = new Map<string, number>();
 	const lighting = litSet();
+	const nextGeom = new Map<string, CableGeom>();
 	for (const l of leads()) {
 		const a = portOf(l.from);
 		const b = portOf(l.to);
@@ -3474,25 +3481,32 @@ function drawCables(): void {
 		// cables of one kind share a lane; each takes its own place in it
 		const n = seen.get(l.kind) ?? 0;
 		seen.set(l.kind, n + 1);
-		let pts: V3[];
-		if (l.tray) pts = trayRoute(a, b, LANE0 + tier * LANE + (n % 4) * 1.6, (tier - 1.5) * 4.5);
-		else if (a.box === b.box) pts = faceRoute(a, b, (tier - 1.5) * 4.5);
-		else pts = [onFace(a.box.face, a.lu, a.lv), onFace(b.box.face, b.lu, b.lv)];
-		const d = dressed(pts.map(P), 7);
+		let pts3: V3[];
+		if (l.tray) pts3 = trayRoute(a, b, LANE0 + tier * LANE + (n % 4) * 1.6, (tier - 1.5) * 4.5);
+		else if (a.box === b.box) pts3 = faceRoute(a, b, (tier - 1.5) * 4.5);
+		else pts3 = [onFace(a.box.face, a.lu, a.lv), onFace(b.box.face, b.lu, b.lv)];
+		const proj = pts3.map(P);
+		const cum: number[] = [0];
+		let total = 0;
+		for (let i = 1; i < proj.length; i++) {
+			total += Math.hypot(proj[i].x - proj[i - 1].x, proj[i].y - proj[i - 1].y);
+			cum.push(total);
+		}
+		nextGeom.set(l.key, { pts: proj, cum, total });
+		const d = dressed(proj, 7);
 		const lit = lighting.has(l.key);
 		frag.push(`<path class="lead ${l.kind} ${lit ? "lit" : ""}" data-lead="${l.key}" d="${d}"/>`);
 	}
+	cableGeomByKey.clear();
+	for (const [k, v] of nextGeom) cableGeomByKey.set(k, v);
 	svg.classList.toggle("focus", inspecting());
 	svg.classList.toggle("solo", inspecting() && depHover !== null);
 	const html = frag.join("");
 	const key = `${g.sceneW}x${g.sceneH}|${html}`;
+	cablesDirty = false;
 	if (key === lastCables) return;
 	lastCables = key;
 	svg.innerHTML = html;
-	pathByKey.clear();
-	svg.querySelectorAll<SVGPathElement>("path[data-lead]").forEach((el) => {
-		pathByKey.set(el.getAttribute("data-lead")!, el);
-	});
 }
 
 /** Lay the room out, keep it framed if the person has not moved the camera, and cable it. */
@@ -3502,8 +3516,10 @@ function relayout(measure = true): void {
 		layoutRoom();
 		updateZoomLimits();
 		if (camera && room && camera.auto && `${room.sceneW}x${room.sceneH}` !== before) autoFrame(false);
+		drawCables();
+		return;
 	}
-	drawCables();
+	if (cablesDirty) drawCables();
 }
 
 /**
@@ -3557,37 +3573,74 @@ function litSet(): Set<string> {
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
- * One dot, along one cable. `reverse` runs it against the direction it was
- * drawn. The cable is looked up by key every frame: the room re-renders while
- * a request is still crossing it.
+ * All active request pulses driven by ONE shared requestAnimationFrame loop,
+ * interpolating along pre-projected polyline points in JS (zero getPointAtLength /
+ * zero forced synchronous layouts).
  */
+interface ActivePulse {
+	dot: SVGCircleElement;
+	key: string;
+	reverse: boolean;
+	t0: number;
+	dur: number;
+}
+const activePulses: ActivePulse[] = [];
+let pulseRaf = 0;
+
+function sampleCable(g: CableGeom, frac: number): Pt {
+	if (g.pts.length === 0) return { x: 0, y: 0 };
+	if (g.total <= 0 || g.pts.length === 1) return g.pts[0];
+	const dist = Math.max(0, Math.min(1, frac)) * g.total;
+	let lo = 0;
+	let hi = g.cum.length - 1;
+	while (lo + 1 < hi) {
+		const mid = (lo + hi) >> 1;
+		if (g.cum[mid] <= dist) lo = mid;
+		else hi = mid;
+	}
+	const segLen = g.cum[lo + 1] - g.cum[lo];
+	const u = segLen > 0 ? (dist - g.cum[lo]) / segLen : 0;
+	const a = g.pts[lo];
+	const b = g.pts[lo + 1];
+	return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
+}
+
+function tickPulses(now: number): void {
+	pulseRaf = 0;
+	for (let i = activePulses.length - 1; i >= 0; i--) {
+		const ap = activePulses[i];
+		const g = cableGeomByKey.get(ap.key);
+		const t = Math.min(1, (now - ap.t0) / ap.dur);
+		if (!g || !ap.dot.isConnected || t >= 1) {
+			ap.dot.remove();
+			activePulses.splice(i, 1);
+			continue;
+		}
+		const p = sampleCable(g, ap.reverse ? 1 - t : t);
+		ap.dot.setAttribute("cx", p.x.toFixed(1));
+		ap.dot.setAttribute("cy", p.y.toFixed(1));
+	}
+	if (activePulses.length > 0) pulseRaf = requestAnimationFrame(tickPulses);
+}
+
 function spawnPulse(key: string, reverse: boolean, delayMs: number, color: string, dur = 150): void {
 	if (reduceMotion || !pulsesEnabled) return;
-	if (!pathByKey.has(key)) return;
+	if (!cableGeomByKey.has(key)) return;
 	window.setTimeout(() => {
 		const layer = document.getElementById("rowpulse");
-		if (!layer || !pathByKey.has(key)) return;
+		const g = cableGeomByKey.get(key);
+		if (!layer || !g) return;
 		const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
 		// a dot stays a few screen pixels across however far out the camera is
 		dot.setAttribute("r", String(Math.min(8, 3 / Math.min(1, camera?.zoom ?? 1)).toFixed(1)));
 		dot.setAttribute("fill", color);
 		dot.setAttribute("class", "pulsedot");
+		const p0 = sampleCable(g, reverse ? 1 : 0);
+		dot.setAttribute("cx", p0.x.toFixed(1));
+		dot.setAttribute("cy", p0.y.toFixed(1));
 		layer.appendChild(dot);
-		const t0 = performance.now();
-		const step = (now: number) => {
-			const el = pathByKey.get(key);
-			const t = Math.min(1, (now - t0) / dur);
-			if (!el || !dot.isConnected) {
-				dot.remove();
-				return;
-			}
-			const p = el.getPointAtLength((reverse ? 1 - t : t) * el.getTotalLength());
-			dot.setAttribute("cx", String(p.x));
-			dot.setAttribute("cy", String(p.y));
-			if (t < 1) requestAnimationFrame(step);
-			else dot.remove();
-		};
-		requestAnimationFrame(step);
+		activePulses.push({ dot, key, reverse, t0: performance.now(), dur });
+		if (!pulseRaf) pulseRaf = requestAnimationFrame(tickPulses);
 	}, delayMs);
 }
 
@@ -3601,6 +3654,7 @@ function pulseChain(hops: Array<[string, boolean]>, startMs: number, color: stri
 }
 
 function flash(id: string, ms = 220): void {
+	if (!pulsesEnabled || Date.now() < (camera?.busyUntil ?? 0)) return;
 	const el = document.getElementById(id);
 	if (!el) return;
 	el.classList.add("hot");
@@ -3936,6 +3990,7 @@ function aboutSeen(): boolean {
 	}
 }
 
+let lastInspectKey = "";
 function syncModals(): void {
 	// however the launch's about was put away (close, Escape, a way in, "?"), that was once
 	if (aboutAtLaunch && !helpOpen) {
@@ -3947,6 +4002,11 @@ function syncModals(): void {
 		}
 	}
 	const podOpen = inspecting();
+	const inspectKey = `${selPod ?? ""}|${selComp ?? ""}`;
+	if (inspectKey !== lastInspectKey) {
+		lastInspectKey = inspectKey;
+		cablesDirty = true;
+	}
 	$("cartModal").hidden = !podOpen;
 	$("helpModal").hidden = !helpOpen;
 	for (const t of ["about", "read"] as const) {
@@ -4353,13 +4413,21 @@ function initIsoCamera(): void {
 	const vp = document.getElementById("isoViewport");
 	const stage = document.getElementById("isoStage");
 	if (!vp || !stage) return;
+	let lastZoomText = "";
 	camera = new Camera(
 		vp,
 		stage,
-		() => {
+		(settled) => {
 			const lbl = document.getElementById("isoZoomLabel");
-			if (lbl && camera) lbl.textContent = `${Math.round(camera.zoom * 100)}%`;
-			updateJumpActive();
+			if (lbl && camera) {
+				const txt = `${Math.round(camera.zoom * 100)}%`;
+				if (txt !== lastZoomText) {
+					lastZoomText = txt;
+					lbl.textContent = txt;
+				}
+			}
+			// Defer layout-reading jump strip updates until pan/zoom settles
+			if (settled !== false) updateJumpActive();
 		},
 		reduceMotion,
 	);

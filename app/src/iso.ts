@@ -124,10 +124,10 @@ export class Camera {
 
 	private readonly vp: HTMLElement;
 	private readonly stage: HTMLElement;
-	private readonly onMove: () => void;
+	private readonly onMove: (settled?: boolean) => void;
 	private readonly reduceMotion: boolean;
 
-	constructor(vp: HTMLElement, stage: HTMLElement, onMove: () => void, reduceMotion: boolean) {
+	constructor(vp: HTMLElement, stage: HTMLElement, onMove: (settled?: boolean) => void, reduceMotion: boolean) {
 		this.vp = vp;
 		this.stage = stage;
 		this.onMove = onMove;
@@ -137,11 +137,14 @@ export class Camera {
 	private moving(): void {
 		this.busyUntil = Date.now() + 220;
 		window.clearTimeout(this.settle);
-		this.settle = window.setTimeout(() => this.repaintIfZoomed(), 220);
+		this.settle = window.setTimeout(() => {
+			this.repaintIfZoomed();
+			this.onMove(true);
+		}, 220);
 	}
 
 	private repaintIfZoomed(): void {
-		if (Math.abs(this.zoom - this.paintedZoom) < 1e-4) return;
+		if (Math.abs(this.zoom - this.paintedZoom) / Math.max(0.01, this.paintedZoom) < 0.15) return;
 		this.paintedZoom = this.zoom;
 		this.stage.classList.add("repaint");
 		requestAnimationFrame(() => requestAnimationFrame(() => this.stage.classList.remove("repaint")));
@@ -150,7 +153,7 @@ export class Camera {
 	apply(): void {
 		this.moving();
 		this.stage.style.transform = `translate(${Math.round(this.x)}px, ${Math.round(this.y)}px) scale(${this.zoom.toFixed(4)})`;
-		this.onMove();
+		this.onMove(false);
 	}
 
 	stop(): void {
@@ -249,7 +252,7 @@ export class Camera {
 	attach(isInteractive: (t: HTMLElement) => boolean, onDoubleTapFloor: () => void): void {
 		const vp = this.vp;
 		const pts = new Map<number, Pt>();
-		let start: { x: number; y: number; cx: number; cy: number; dist: number; zoom: number } | null = null;
+		let start: { x: number; y: number; cx: number; cy: number; dist: number; zoom: number; left: number; top: number } | null = null;
 		let moved = false;
 		let suppress = false;
 		let slop = 5;
@@ -261,7 +264,8 @@ export class Camera {
 		};
 		const begin = () => {
 			const m = mid();
-			start = { x: m.x, y: m.y, cx: this.x, cy: this.y, dist: m.dist, zoom: this.zoom };
+			const r = vp.getBoundingClientRect();
+			start = { x: m.x, y: m.y, cx: this.x, cy: this.y, dist: m.dist, zoom: this.zoom, left: r.left, top: r.top };
 		};
 
 		vp.addEventListener("pointerdown", (e) => {
@@ -290,15 +294,14 @@ export class Camera {
 					// the pointer may already be gone
 				}
 			}
-			const r = vp.getBoundingClientRect();
 			let z = start.zoom;
 			if (pts.size === 2 && start.dist > 0) z = clamp(start.zoom * (m.dist / start.dist), this.minZoom, this.maxZoom);
 			// keep the stage point that was under the fingers' midpoint under it
-			const sx = (start.x - r.left - start.cx) / start.zoom;
-			const sy = (start.y - r.top - start.cy) / start.zoom;
+			const sx = (start.x - start.left - start.cx) / start.zoom;
+			const sy = (start.y - start.top - start.cy) / start.zoom;
 			this.zoom = z;
-			this.x = m.x - r.left - sx * z;
-			this.y = m.y - r.top - sy * z;
+			this.x = m.x - start.left - sx * z;
+			this.y = m.y - start.top - sy * z;
 			this.auto = false;
 			this.userAt = Date.now();
 			this.apply();
