@@ -130,7 +130,7 @@ Stopping one partway undoes its effects.
 ### Run locally
 webernetes is built from [our fork](https://github.com/kikkupico/webernetes), which adds
 volumes and StatefulSets. It is a git submodule in `vendor/webernetes`; `pnpm dev`,
-`pnpm build` and `pnpm test` install and build it first.
+`pnpm build` and the `pnpm test` commands install and build it first.
 
 Start the dev server:
 ```bash

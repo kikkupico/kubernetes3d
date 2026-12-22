@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
 set -e
 
-pnpm test
-pnpm test:e2e
+# unit and browser tests at the same time
+pnpm test:all

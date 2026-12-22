@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ClusterApplyResource, V1Pod } from "@ngrok/webernetes";
 import { addressOf } from "./ingress";
 import { SHOP_HOST, shopIngress, webDeployment } from "./manifests";
@@ -132,19 +132,20 @@ describe("Sim unit helpers", () => {
 	});
 });
 
-describe("Sim integration with webernetes", () => {
-	let sim: Sim | undefined;
+// a cluster of its own for each test, paused when the test ends
+const simIt = it.extend<{ sim: Sim }>({
+	sim: async ({}, use) => {
+		const sim = new Sim();
+		await use(sim);
+		sim.setRps(0);
+		if (sim.cluster) sim.cluster.pause();
+	},
+});
 
-	afterEach(() => {
-		if (sim) {
-			sim.setRps(0);
-			if (sim.cluster) sim.cluster.pause();
-			sim = undefined;
-		}
-	});
-
-	it("boots a complete cluster, applies presets, serves traffic, runs exec/nslookup, scales, cordons, and stops/starts components", async () => {
-		sim = new Sim();
+// These mostly wait for the cluster, so they all run at once (maxConcurrency in vitest.config.ts).
+// scenarios.ts keeps some state per scenario: play each scenario in one test only.
+describe.concurrent("Sim integration with webernetes", () => {
+	simIt("boots a complete cluster, applies presets, serves traffic, runs exec/nslookup, scales, cordons, and stops/starts components", async ({ sim }) => {
 		const pulses: unknown[] = [];
 		sim.onPulse((p) => pulses.push(p));
 
@@ -169,7 +170,7 @@ describe("Sim integration with webernetes", () => {
 
 		// Verify startup tracking & resolvConf on a ready web pod
 		const readyWebPod = [...sim.pods.values()].find(
-			(p) => p.metadata?.labels?.app === "web" && sim!.podUiState(p) === "ready",
+			(p) => p.metadata?.labels?.app === "web" && sim.podUiState(p) === "ready",
 		)!;
 		expect(readyWebPod).toBeDefined();
 		const podName = readyWebPod.metadata!.name!;
@@ -193,21 +194,21 @@ describe("Sim integration with webernetes", () => {
 
 		// Send traffic via setRps and verify 200 responses
 		sim.setRps(5);
-		await waitUntil(() => sim!.stats.ok > 0 && sim!.lastBody.includes("web 1.27 ok"), 10_000);
+		await waitUntil(() => sim.stats.ok > 0 && sim.lastBody.includes("web 1.27 ok"), 10_000);
 		expect(sim.successRate()).toBeGreaterThan(0);
 		expect(pulses.length).toBeGreaterThan(0);
 		sim.setRps(0);
 
 		// Scale web replicas, change strategy & image
-		await retryConflict(() => sim!.setReplicas("web", 4));
-		await waitUntil(() => sim!.deployments.get("web")?.spec?.replicas === 4, 5_000);
-		await retryConflict(() => sim!.setStrategy("web", "Recreate"));
-		await waitUntil(() => sim!.strategyOf("web") === "Recreate", 5_000);
-		await retryConflict(() => sim!.setStrategy("web", "RollingUpdate"));
-		await waitUntil(() => sim!.strategyOf("web") === "RollingUpdate", 5_000);
-		await retryConflict(() => sim!.setWebImage("web:1.29"));
-		await waitUntil(() => sim!.webImage() === "web:1.29", 5_000);
-		await retryConflict(() => sim!.rolloutRestart("web"));
+		await retryConflict(() => sim.setReplicas("web", 4));
+		await waitUntil(() => sim.deployments.get("web")?.spec?.replicas === 4, 5_000);
+		await retryConflict(() => sim.setStrategy("web", "Recreate"));
+		await waitUntil(() => sim.strategyOf("web") === "Recreate", 5_000);
+		await retryConflict(() => sim.setStrategy("web", "RollingUpdate"));
+		await waitUntil(() => sim.strategyOf("web") === "RollingUpdate", 5_000);
+		await retryConflict(() => sim.setWebImage("web:1.29"));
+		await waitUntil(() => sim.webImage() === "web:1.29", 5_000);
+		await retryConflict(() => sim.rolloutRestart("web"));
 		expect(sim.rolloutOf("web")?.desired).toBe(4);
 
 		// Cordon and uncordon node-1
@@ -226,7 +227,7 @@ describe("Sim integration with webernetes", () => {
 		await sim.stop("scheduler");
 		expect(sim.stateOf("scheduler")).toBe("off");
 		await sim.start("scheduler");
-		await waitUntil(() => sim!.stateOf("scheduler") === "up", 10_000);
+		await waitUntil(() => sim.stateOf("scheduler") === "up", 10_000);
 
 		// Stop and restart apiserver
 		await sim.stop("apiserver");
@@ -237,16 +238,15 @@ describe("Sim integration with webernetes", () => {
 
 		// Delete preset
 		await sim.deletePreset("p3");
-		await waitUntil(() => !sim!.deployments.has("web") && !sim!.services.has("web-svc"), 10_000);
+		await waitUntil(() => !sim.deployments.has("web") && !sim.services.has("web-svc"), 10_000);
 	}, 25_000);
 
-	it("runs a pod with a proxy sidecar: one IP and localhost, but each container fails and restarts on its own", async () => {
-		sim = new Sim();
+	simIt("runs a pod with a proxy sidecar: one IP and localhost, but each container fails and restarts on its own", async ({ sim }) => {
 		await sim.boot("empty");
 		await sim.applyPreset("p4");
 		await sim.waitForEndpoints("web-svc");
-		await waitUntil(() => [...sim!.pods.values()].some((p) => sim!.podUiState(p) === "ready"), 10_000);
-		const pod = [...sim.pods.values()].find((p) => sim!.podUiState(p) === "ready")!;
+		await waitUntil(() => [...sim.pods.values()].some((p) => sim.podUiState(p) === "ready"), 10_000);
+		const pod = [...sim.pods.values()].find((p) => sim.podUiState(p) === "ready")!;
 		const name = pod.metadata!.name!;
 
 		// the kubelet lists statuses by name, so the sidecar's comes first: never read [0] as the app's
@@ -255,7 +255,7 @@ describe("Sim integration with webernetes", () => {
 
 		// traffic goes Service → proxy :15001 → localhost:8080 → the web container
 		sim.setRps(5);
-		await waitUntil(() => sim!.lastBody.includes("web 1.27 ok"), 10_000);
+		await waitUntil(() => sim.lastBody.includes("web 1.27 ok"), 10_000);
 		sim.setRps(0);
 
 		// exec with no -c lands in the first container in the spec, as kubectl does
@@ -265,7 +265,7 @@ describe("Sim integration with webernetes", () => {
 		// each container has its own filesystem: break only the proxy's liveness file
 		expect((await sim.breakLiveness(name, "proxy")).exitCode).toBe(0);
 		expect((await sim.exec(name, ["cat", LIVENESS_FILE])).exitCode).toBe(0);
-		await waitUntil(() => (containerStatus(sim!.pods.get(name), "proxy")?.restartCount ?? 0) > 0, 15_000);
+		await waitUntil(() => (containerStatus(sim.pods.get(name), "proxy")?.restartCount ?? 0) > 0, 15_000);
 		const after = sim.pods.get(name)!;
 		expect(containerStatus(after, "web")?.restartCount ?? 0).toBe(0);
 		expect(sim.restartsOf(after)).toBe(containerStatus(after, "proxy")?.restartCount);
@@ -274,20 +274,19 @@ describe("Sim integration with webernetes", () => {
 		expect(containerReason(after)).toBeDefined();
 	}, 30_000);
 
-	it("adds the sidecar Deployment first and the Service after, so no request fails on the way", async () => {
-		sim = new Sim();
+	simIt("adds the sidecar Deployment first and the Service after, so no request fails on the way", async ({ sim }) => {
 		await sim.boot("empty");
 		await sim.applyPreset("p1");
 		await sim.waitForEndpoints("web-svc");
 		await sim.waitForRollout("web");
 		sim.setRps(5);
-		await waitUntil(() => sim!.stats.ok > 3, 10_000);
+		await waitUntil(() => sim.stats.ok > 3, 10_000);
 		await sim.addWebSidecar();
 		expect(sim.deployments.get("web")?.spec?.template?.spec?.containers?.map((c) => c.name)).toEqual(["web", "proxy"]);
 		expect([...sim.pods.values()].every((p) => p.spec?.containers?.length === 2)).toBe(true);
 		await sim.routeWebToSidecar();
 		const before = sim.stats.ok;
-		await waitUntil(() => sim!.stats.ok > before + 5, 10_000);
+		await waitUntil(() => sim.stats.ok > before + 5, 10_000);
 		expect(sim.stats.err).toBe(0);
 		await sim.removeWebSidecar();
 		await sim.waitForRollout("web", (c) => c.length === 1);
@@ -295,8 +294,7 @@ describe("Sim integration with webernetes", () => {
 		expect(sim.stats.err).toBe(0);
 	}, 60_000);
 
-	it("supports manual build order and manual pod binding when scheduler is absent", async () => {
-		sim = new Sim();
+	simIt("supports manual build order and manual pod binding when scheduler is absent", async ({ sim }) => {
 		await sim.boot("build");
 
 		await sim.start("etcd");
@@ -309,7 +307,7 @@ describe("Sim integration with webernetes", () => {
 		expect(sim.blockedBy("dns")).toBe("its pods need a Ready node");
 
 		await sim.start("controllers");
-		await waitUntil(() => sim!.stateOf("controllers") === "up", 10_000);
+		await waitUntil(() => sim.stateOf("controllers") === "up", 10_000);
 
 		await sim.joinNode();
 		expect(sim.nodes.has("node-1")).toBe(true);
@@ -318,20 +316,19 @@ describe("Sim integration with webernetes", () => {
 
 		// Apply web deployment with no scheduler running -> pods stay Pending
 		await sim.applyPreset("web-deploy");
-		await waitUntil(() => sim!.pendingPodCount() > 0, 10_000);
+		await waitUntil(() => sim.pendingPodCount() > 0, 10_000);
 
 		const pending = sim.pendingPods()[0];
 		expect(pending).toBeDefined();
 		await sim.bindPod(pending.metadata!.name!, "node-1");
-		await waitUntil(() => sim!.podsOnNode("node-1").some((p) => p.metadata?.name === pending.metadata!.name), 10_000);
+		await waitUntil(() => sim.podsOnNode("node-1").some((p) => p.metadata?.name === pending.metadata!.name), 10_000);
 	}, 20_000);
 
-	it("keeps a node-local volume's data through a power cut, and its pod off every other node", async () => {
-		sim = new Sim();
+	simIt("keeps a node-local volume's data through a power cut, and its pod off every other node", async ({ sim }) => {
 		await sim.boot("empty");
 		const ready = (name: string) => {
-			const pod = sim!.pods.get(name);
-			return !!pod && sim!.podUiState(pod) === "ready";
+			const pod = sim.pods.get(name);
+			return !!pod && sim.podUiState(pod) === "ready";
 		};
 		const usesClaim = (name: string): ClusterApplyResource =>
 			({
@@ -378,18 +375,18 @@ describe("Sim integration with webernetes", () => {
 		// the machine restarts: new kubelet, new containers, the same disk
 		await sim.setNodePower(node, false);
 		await sim.setNodePower(node, true);
-		await vi.waitFor(async () => expect((await sim!.exec("first", ["cat", "/data/f"])).stdout).toBe("kept\n"), 10_000);
+		await vi.waitFor(async () => expect((await sim.exec("first", ["cat", "/data/f"])).stdout).toBe("kept\n"), 10_000);
 
 		// with the node lost, a pod that needs that disk waits for it
 		await sim.killPod("first");
-		await waitUntil(() => !sim!.pods.has("first"));
+		await waitUntil(() => !sim.pods.has("first"));
 		await sim.setNodePower(node, false);
-		await waitUntil(() => sim!.isLost(node));
+		await waitUntil(() => sim.isLost(node));
 		// NoSchedule comes first, NoExecute right after it
-		await waitUntil(() => sim!.allTaintsOf(node).length === 2);
+		await waitUntil(() => sim.allTaintsOf(node).length === 2);
 		expect(sim.allTaintsOf(node).sort()).toEqual(["node.kubernetes.io/unreachable:NoExecute", "node.kubernetes.io/unreachable:NoSchedule"]);
 		await sim.cluster.apply([usesClaim("second")]);
-		await waitUntil(() => sim!.events.some((e) => e.object === "second" && e.reason === "FailedScheduling"));
+		await waitUntil(() => sim.events.some((e) => e.object === "second" && e.reason === "FailedScheduling"));
 		expect(sim.pods.get("second")?.spec?.nodeName).toBeUndefined();
 
 		await sim.setNodePower(node, true);
@@ -398,16 +395,15 @@ describe("Sim integration with webernetes", () => {
 		expect((await sim.exec("second", ["cat", "/data/f"])).stdout).toBe("kept\n");
 	}, 40_000);
 
-	it("follows a StatefulSet's disk from pod to pod, and keeps it when the app is deleted", async () => {
-		sim = new Sim();
+	simIt("follows a StatefulSet's disk from pod to pod, and keeps it when the app is deleted", async ({ sim }) => {
 		await sim.boot("empty");
 		await sim.applyPreset("p5");
 		const ready = (name: string) => {
-			const pod = sim!.pods.get(name);
-			return !!pod && sim!.podUiState(pod) === "ready";
+			const pod = sim.pods.get(name);
+			return !!pod && sim.podUiState(pod) === "ready";
 		};
 		await waitUntil(() => ready("db-0") && ready("db-1"), 25_000);
-		const volume = () => sim!.claimVolumesOf(sim!.pods.get("db-0"))[0];
+		const volume = () => sim.claimVolumesOf(sim.pods.get("db-0"))[0];
 		expect(volume()).toMatchObject({ name: "data", claimName: "data-db-0", mountPath: "/data", network: true, attached: true });
 		expect(sim.disks().map((pv) => pv.spec?.claimRef?.name)).toEqual(["data-db-0", "data-db-1"]);
 		const disk = volume().pv!.metadata!.name!;
@@ -417,7 +413,7 @@ describe("Sim integration with webernetes", () => {
 		// somewhere else, with the same name and the same disk
 		await sim.setCordon(first.spec!.nodeName!, true);
 		await sim.killPod("db-0");
-		await waitUntil(() => ready("db-0") && sim!.pods.get("db-0")!.metadata!.uid !== first.metadata!.uid, 25_000);
+		await waitUntil(() => ready("db-0") && sim.pods.get("db-0")!.metadata!.uid !== first.metadata!.uid, 25_000);
 		const node = sim.pods.get("db-0")!.spec!.nodeName!;
 		expect(node).not.toBe(first.spec!.nodeName);
 		expect(volume().pv?.metadata?.name).toBe(disk);
@@ -426,22 +422,21 @@ describe("Sim integration with webernetes", () => {
 
 		// delete -f takes the pods; the claims and their disks stay, attached to nothing
 		await sim.deletePreset("p5");
-		await waitUntil(() => sim!.pods.size === 0 && sim!.attachments.size === 0, 25_000);
+		await waitUntil(() => sim.pods.size === 0 && sim.attachments.size === 0, 25_000);
 		expect(sim.disks().length).toBe(2);
 		expect(sim.statefulSets.size + sim.storageClasses.size).toBe(0);
 		// and a deleted claim takes its disk with it
 		await sim.deleteClaim("data-db-0");
-		await waitUntil(() => sim!.disks().length === 1);
+		await waitUntil(() => sim.disks().length === 1);
 	}, 90_000);
 
-	it("plays \"a pod gets its disk\" as its text tells it, and cleans up when stopped partway", async () => {
-		sim = new Sim();
+	simIt("plays \"a pod gets its disk\" as its text tells it, and cleans up when stopped partway", async ({ sim }) => {
 		await sim.boot("empty");
 		const sc = scenarios.find((x) => x.id === "poddisk")!;
 		const [claim, start, remove, again, read, end] = sc.steps;
 
 		await claim.run(sim);
-		await waitUntil(() => sim!.events.some((e) => e.object === "notes-disk" && e.reason === "WaitForFirstConsumer"));
+		await waitUntil(() => sim.events.some((e) => e.object === "notes-disk" && e.reason === "WaitForFirstConsumer"));
 		expect(sim.claims.get("notes-disk")?.status?.phase).toBe("Pending");
 		expect(sim.disks()).toEqual([]);
 
@@ -460,7 +455,7 @@ describe("Sim integration with webernetes", () => {
 		expect(second).not.toBe(first);
 		expect(sim.attachedTo(disk)).toEqual([second]);
 		expect(await read.run(sim)).toMatchObject({ stdout: `start 1: notes on ${first}\nstart 2: notes on ${second}\n` });
-		await waitUntil(() => !sim!.isCordoned(first));
+		await waitUntil(() => !sim.isCordoned(first));
 
 		await end.run(sim);
 		expect(sim.disks()).toEqual([]);
@@ -470,25 +465,24 @@ describe("Sim integration with webernetes", () => {
 		await start.run(sim);
 		await remove.run(sim);
 		await sc.restore!(sim);
-		await waitUntil(() => sim!.storageClasses.size === 0 && sim!.claims.size === 0 && sim!.disks().length === 0);
-		expect([...sim.nodes.keys()].filter((n) => sim!.isCordoned(n))).toEqual([]);
+		await waitUntil(() => sim.storageClasses.size === 0 && sim.claims.size === 0 && sim.disks().length === 0);
+		expect([...sim.nodes.keys()].filter((n) => sim.isCordoned(n))).toEqual([]);
 		await again.run(sim);
 		expect(sim.pods.has("notes")).toBe(false);
 	}, 60_000);
 
-	it("plays \"a StatefulSet keeps names and disks\" as its text tells it", async () => {
-		sim = new Sim();
+	simIt("plays \"a StatefulSet keeps names and disks\" as its text tells it", async ({ sim }) => {
 		await sim.boot("empty");
 		const sc = scenarios.find((x) => x.id === "statefulset")!;
 		const [apply, remove, lookup, read, down, up, end] = sc.steps;
-		const uid = (name: string) => sim!.pods.get(name)?.metadata?.uid;
-		const diskOf = (name: string) => sim!.claimVolumesOf(sim!.pods.get(name))[0]?.pv?.metadata?.name;
+		const uid = (name: string) => sim.pods.get(name)?.metadata?.uid;
+		const diskOf = (name: string) => sim.claimVolumesOf(sim.pods.get(name))[0]?.pv?.metadata?.name;
 		// what was there each time something changed: both claims below are about never, not about the end
 		let early = false;
 		const zeros = new Set<string>();
 		sim.onChange(() => {
-			const zero = sim!.pods.get("db-0");
-			if (!zeros.size && sim!.pods.has("db-1") && (!zero || sim!.podUiState(zero) !== "ready")) early = true;
+			const zero = sim.pods.get("db-0");
+			if (!zeros.size && sim.pods.has("db-1") && (!zero || sim.podUiState(zero) !== "ready")) early = true;
 		});
 
 		await apply.run(sim);
@@ -520,12 +514,11 @@ describe("Sim integration with webernetes", () => {
 		expect([sim.pods.size, sim.claims.size, sim.disks().length, sim.storageClasses.size]).toEqual([0, 0, 0, 0]);
 	}, 60_000);
 
-	it("plays \"a node dies holding a disk\" as its text tells it, and revives the node when stopped partway", async () => {
-		sim = new Sim();
+	simIt("plays \"a node dies holding a disk\" as its text tells it, and revives the node when stopped partway", async ({ sim }) => {
 		await sim.boot("empty");
 		const sc = scenarios.find((x) => x.id === "deaddisk")!;
 		const [apply, cut, replace, describeIt, taint, read, back, end] = sc.steps;
-		const notes = () => [...sim!.pods.values()].filter((p) => p.metadata?.labels?.["app"] === "notes");
+		const notes = () => [...sim.pods.values()].filter((p) => p.metadata?.labels?.["app"] === "notes");
 
 		await apply.run(sim);
 		const old = notes()[0].metadata!.name!;
@@ -555,7 +548,7 @@ describe("Sim integration with webernetes", () => {
 		expect(await read.run(sim)).toMatchObject({ stdout: `start 1: ${old} on ${dead}\nstart 2: ${fresh.metadata!.name} on ${home}\n` });
 
 		await back.run(sim);
-		await waitUntil(() => !sim!.isOutOfService(dead));
+		await waitUntil(() => !sim.isOutOfService(dead));
 		expect(sim.isPowered(dead)).toBe(true);
 		expect(sim.attachedTo(disk)).toEqual([home]);
 		await end.run(sim);
@@ -567,49 +560,47 @@ describe("Sim integration with webernetes", () => {
 		await replace.run(sim);
 		await taint.run(sim);
 		await sc.restore!(sim);
-		await waitUntil(() => sim!.pods.size === 0 && sim!.disks().length === 0 && sim!.storageClasses.size === 0);
+		await waitUntil(() => sim.pods.size === 0 && sim.disks().length === 0 && sim.storageClasses.size === 0);
 		for (const n of sim.nodes.keys()) expect([sim.isPowered(n), sim.isOutOfService(n), sim.isLost(n)]).toEqual([true, false, false]);
 	}, 120_000);
 
-	it("finds out about a dead node from its Lease, and only while kube-controller-manager runs", async () => {
-		sim = new Sim();
+	simIt("finds out about a dead node from its Lease, and only while kube-controller-manager runs", async ({ sim }) => {
 		await sim.boot("empty");
 		await sim.apply([webDeployment(sim.webImage(), 3)]);
-		const web = () => [...sim!.pods.values()].filter((p) => p.metadata?.labels?.["app"] === "web");
-		await waitUntil(() => web().length === 3 && web().every((p) => sim!.podUiState(p) === "ready"));
+		const web = () => [...sim.pods.values()].filter((p) => p.metadata?.labels?.["app"] === "web");
+		await waitUntil(() => web().length === 3 && web().every((p) => sim.podUiState(p) === "ready"));
 		const dead = web()[0].spec!.nodeName!;
 		const old = web().filter((p) => p.spec?.nodeName === dead).map((p) => p.metadata!.name!);
 		expect(sim.allTaintsOf(dead)).toEqual([]);
 
 		// stopped, nobody is counting
 		await sim.stop("controllers");
-		await waitUntil(() => sim!.stateOf("controllers") === "off");
+		await waitUntil(() => sim.stateOf("controllers") === "off");
 		await sim.setNodePower(dead, false);
 		await new Promise((r) => setTimeout(r, NODE_GRACE_MS + 2000));
 		expect([sim.isLost(dead), sim.silence.get(dead)]).toEqual([false, undefined]);
 
 		// started, it counts from the beginning
 		await sim.start("controllers");
-		await waitUntil(() => sim!.silence.has(dead));
+		await waitUntil(() => sim.silence.has(dead));
 		expect(sim.isLost(dead)).toBe(false);
-		await waitUntil(() => sim!.isLost(dead));
-		await waitUntil(() => sim!.allTaintsOf(dead).length === 2);
+		await waitUntil(() => sim.isLost(dead));
+		await waitUntil(() => sim.allTaintsOf(dead).length === 2);
 		expect(sim.allTaintsOf(dead)).toEqual(["node.kubernetes.io/unreachable:NoSchedule", "node.kubernetes.io/unreachable:NoExecute"]);
 		expect(sim.evictsIn(dead)).toBeGreaterThan(5000);
 		expect(sim.pods.get(old[0])?.metadata?.deletionTimestamp).toBeUndefined();
 
-		await waitUntil(() => old.every((n) => sim!.pods.get(n)?.metadata?.deletionTimestamp));
+		await waitUntil(() => old.every((n) => sim.pods.get(n)?.metadata?.deletionTimestamp));
 		expect(sim.evictsIn(dead)).toBe(0);
-		await waitUntil(() => web().filter((p) => sim!.podUiState(p) === "ready").length === 3);
+		await waitUntil(() => web().filter((p) => sim.podUiState(p) === "ready").length === 3);
 
 		// the node is back: its kubelet says that the old pods have stopped
 		await sim.setNodePower(dead, true);
-		await waitUntil(() => old.every((n) => !sim!.pods.has(n)) && sim!.allTaintsOf(dead).length === 0);
+		await waitUntil(() => old.every((n) => !sim.pods.has(n)) && sim.allTaintsOf(dead).length === 0);
 		expect([sim.isLost(dead), sim.silence.has(dead)]).toEqual([false, false]);
 	}, 60_000);
 
-	it("routes by host and path through an ingress controller that is a pod", { timeout: 60_000 }, async () => {
-		sim = new Sim();
+	simIt("routes by host and path through an ingress controller that is a pod", { timeout: 60_000 }, async ({ sim }) => {
 		const s = sim;
 		const direct: string[] = [];
 		s.onPulse((p) => {
@@ -666,8 +657,7 @@ describe("Sim integration with webernetes", () => {
 		expect(s.front).toBe("nodeport");
 	});
 
-	it("plays \"routing by host and path\" as its text tells it, and cleans up when stopped partway", async () => {
-		sim = new Sim();
+	simIt("plays \"routing by host and path\" as its text tells it, and cleans up when stopped partway", async ({ sim }) => {
 		const s = sim;
 		await s.boot("empty");
 		const sc = scenarios.find((x) => x.id === "ingress")!;
@@ -705,8 +695,7 @@ describe("Sim integration with webernetes", () => {
 		expect(left()).toEqual([0, 0, 0, 0]);
 	}, 60_000);
 
-	it("plays \"a pod shuts down gracefully\" as its text tells it, and puts web back when stopped partway", async () => {
-		sim = new Sim();
+	simIt("plays \"a pod shuts down gracefully\" as its text tells it, and puts web back when stopped partway", async ({ sim }) => {
 		const s = sim;
 		await s.boot("empty");
 		const sc = scenarios.find((x) => x.id === "graceful")!;
@@ -737,8 +726,7 @@ describe("Sim integration with webernetes", () => {
 		await waitUntil(() => web().length === 3 && hooks().size === 1 && hooks().has(1), 20_000);
 	}, 120_000);
 
-	it("plays \"a pod on every node\" as its text tells it, and undoes it when stopped partway", async () => {
-		sim = new Sim();
+	simIt("plays \"a pod on every node\" as its text tells it, and undoes it when stopped partway", async ({ sim }) => {
 		const s = sim;
 		await s.boot("empty");
 		const sc = scenarios.find((x) => x.id === "daemonset")!;
@@ -792,8 +780,7 @@ describe("Sim integration with webernetes", () => {
 		expect(s.isCordoned("node-2")).toBe(false);
 	}, 60_000);
 
-	it("plays \"a Job runs until it is done\" as its text tells it, and undoes it when stopped partway", async () => {
-		sim = new Sim();
+	simIt("plays \"a Job runs until it is done\" as its text tells it, and undoes it when stopped partway", async ({ sim }) => {
 		const s = sim;
 		await s.boot("empty");
 		const sc = scenarios.find((x) => x.id === "job")!;
@@ -836,8 +823,7 @@ describe("Sim integration with webernetes", () => {
 		expect([s.jobs.size, s.pods.size]).toEqual([0, 0]);
 	}, 90_000);
 
-	it("plays \"a drain waits for the budget\" as its text tells it, and undoes it when stopped partway", async () => {
-		sim = new Sim();
+	simIt("plays \"a drain waits for the budget\" as its text tells it, and undoes it when stopped partway", async ({ sim }) => {
 		const s = sim;
 		await s.boot("empty");
 		const sc = scenarios.find((x) => x.id === "budget")!;
@@ -880,8 +866,7 @@ describe("Sim integration with webernetes", () => {
 		await waitUntil(() => ready() === 3);
 	}, 120_000);
 
-	it("plays \"a pod no node will take\" as its text tells it, and undoes it when stopped partway", async () => {
-		sim = new Sim();
+	simIt("plays \"a pod no node will take\" as its text tells it, and undoes it when stopped partway", async ({ sim }) => {
 		const s = sim;
 		await s.boot("empty");
 		const sc = scenarios.find((x) => x.id === "unschedulable")!;
@@ -925,8 +910,7 @@ describe("Sim integration with webernetes", () => {
 		await waitUntil(clean);
 	}, 60_000);
 
-	it("plays \"the node is full\" as its text tells it, and undoes it when stopped partway", async () => {
-		sim = new Sim();
+	simIt("plays \"the node is full\" as its text tells it, and undoes it when stopped partway", async ({ sim }) => {
 		const s = sim;
 		await s.boot("empty");
 		const sc = scenarios.find((x) => x.id === "nodefull")!;
@@ -963,8 +947,7 @@ describe("Sim integration with webernetes", () => {
 		expect(clean()).toBe(true);
 	}, 90_000);
 
-	it("plays \"a pod starts in order\" as its text tells it, and undoes it when stopped partway", async () => {
-		sim = new Sim();
+	simIt("plays \"a pod starts in order\" as its text tells it, and undoes it when stopped partway", async ({ sim }) => {
 		const s = sim;
 		await s.boot("empty");
 		const sc = scenarios.find((x) => x.id === "podorder")!;

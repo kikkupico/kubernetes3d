@@ -10,6 +10,7 @@
     "test": "pnpm build:webernetes && pnpm --filter kubernetes3d-app test",
     "test:coverage": "pnpm build:webernetes && pnpm --filter kubernetes3d-app test:coverage",
     "test:e2e": "pnpm build:webernetes && pnpm --filter kubernetes3d-app test:e2e",
+    "test:all": "pnpm build:webernetes && pnpm --filter kubernetes3d-app run --parallel --no-bail \"/^test(:e2e)?$/\"",
     "prepare": "git config core.hooksPath .githooks",
     "record:tour": "pnpm --filter kubernetes3d-app record:tour"
   },
