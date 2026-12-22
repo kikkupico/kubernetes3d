@@ -563,6 +563,8 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
   padding:0 7px;border-radius:9px;background:#2c3a30;color:#9fd3ad;letter-spacing:0;text-transform:none;vertical-align:1px;}
 .npill.warn{background:#3a3222;color:#f2c27a;}
 .npill.steel{background:#26313a;color:#a9c0d4;}
+/* how much of the node is spoken for, filled from the left */
+.npill.gauge{color:#c9dbea;background:linear-gradient(90deg,#3d5a72 var(--fill),#26313a var(--fill));}
 
 /* ---------- the power button, which is the whole of scheduling here ---------- */
 .pbtn{appearance:none;border:0;cursor:pointer;flex:none;width:22px;height:22px;
@@ -1309,6 +1311,7 @@ body[data-theme="day"] .vsvg .eplab{fill:var(--ink-dim);}
 body[data-theme="day"] .npill{background:#d4e5d8;color:#1f5e31;}
 body[data-theme="day"] .npill.warn{background:#f0dfc2;color:#854f08;}
 body[data-theme="day"] .npill.steel{background:#d1dfe9;color:#2c4d69;}
+body[data-theme="day"] .npill.gauge{color:#1f3d57;background:linear-gradient(90deg,#a3c0d6 var(--fill),#dbe6ee var(--fill));}
 body[data-theme="day"] .npill.off{background:#c5bfb4;color:#545047;}
 body[data-theme="day"] .rkfoot{color:var(--ink-dim);}
 

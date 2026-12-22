@@ -742,4 +742,42 @@ describe("Sim integration with webernetes", () => {
 		expect(report()).toBeUndefined();
 		await waitUntil(clean);
 	}, 60_000);
+
+	it("plays \"the node is full\" as its text tells it, and undoes it when stopped partway", async () => {
+		sim = new Sim();
+		const s = sim;
+		await s.boot("empty");
+		const sc = scenarios.find((x) => x.id === "nodefull")!;
+		const [apply, scale, pin, lower, end] = sc.steps;
+		const out = async (step: (typeof sc.steps)[number]) => ((await step.run(s)) as { stdout: string }).stdout;
+		const batch = () => [...s.pods.values()].filter((p) => p.metadata?.labels?.app === "batch");
+		const cpu = () => [...s.nodes.keys()].map((n) => s.allocated(n, "cpu"));
+		const failed = "Warning  FailedScheduling  0/3 nodes are available: 3 Insufficient cpu.";
+
+		expect(await out(apply)).toContain("cpu       2500m (62%)");
+		expect(cpu()).toEqual(Array(3).fill({ requested: "2500m", allocatable: "4", percent: 62 }));
+		expect(await out(scale)).toBe(failed);
+		expect(s.pendingPods()).toHaveLength(1);
+		expect(await out(pin)).toBe("Warning  OutOfcpu  Node didn't have enough resource: cpu, requested: 2500, used: 2500, capacity: 4000");
+		await waitUntil(() => s.pods.get("pinned")?.status?.phase === "Failed");
+		expect(s.podUiState(s.pods.get("pinned")!)).toBe("failed");
+		expect(s.refused(s.pods.get("pinned")!)).toBe(true);
+		expect(s.startups.get("pinned")?.namedNode).toBe(true);
+		expect(batch().some((p) => s.startups.get(p.metadata!.name!)?.namedNode)).toBe(false);
+		// the refused pod takes up nothing
+		expect(s.allocated("node-1", "cpu").requested).toBe("2500m");
+		await lower.run(s);
+		expect(batch().map((p) => s.podUiState(p))).toEqual(Array(4).fill("ready"));
+		expect(batch().every((p) => p.spec?.containers[0].resources?.requests?.cpu === "1")).toBe(true);
+		await end.run(s);
+		const clean = () => batch().length === 0 && !s.pods.has("pinned") && cpu().every((a) => a.requested === "0");
+		expect(clean()).toBe(true);
+
+		// stopped while a pod is Pending and another refused
+		await apply.run(s);
+		expect(await out(scale)).toBe(failed);
+		await pin.run(s);
+		await sc.restore!(s);
+		expect(clean()).toBe(true);
+	}, 90_000);
 });

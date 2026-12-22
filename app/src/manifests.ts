@@ -312,6 +312,33 @@ export const reportPod = {
 	},
 } satisfies ClusterApplyResource;
 
+/** A Deployment whose pods each request so much CPU. What they use of it is another matter: nothing. */
+export function batchDeployment(replicas: number, cpu: string) {
+	return {
+		apiVersion: "apps/v1",
+		kind: "Deployment",
+		metadata: { name: "batch", namespace: "default", labels: { app: "batch" } },
+		spec: {
+			replicas,
+			selector: { matchLabels: { app: "batch" } },
+			template: {
+				metadata: { labels: { app: "batch" } },
+				spec: { containers: [{ name: "batch", image: "web:1.27", resources: { requests: { cpu } } }] },
+			},
+		},
+	} satisfies ClusterApplyResource;
+}
+
+/** A pod that names its node itself, so kube-scheduler never sees it. */
+export function pinnedPod(nodeName: string, cpu: string) {
+	return {
+		apiVersion: "v1",
+		kind: "Pod",
+		metadata: { name: "pinned", namespace: "default", labels: { app: "pinned" } },
+		spec: { nodeName, containers: [{ name: "pinned", image: "web:1.27", resources: { requests: { cpu } } }] },
+	} satisfies ClusterApplyResource;
+}
+
 /** The hostname the Ingress answers for. In a real setup DNS points it at the controller's address. */
 export const SHOP_HOST = "shop.example.com";
 /** The NodePort the ingress controller is reached on. */

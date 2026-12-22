@@ -3,6 +3,9 @@ import {
 	type ClusterApplyResource,
 	newLatencyProvider,
 	type NetworkResponseEvent,
+	parseQuantity,
+	podRequests,
+	Quantity,
 	type V1Deployment,
 	type V1ReplicaSet,
 	type V1EndpointSlice,
@@ -26,7 +29,13 @@ function webContainer<T extends { name?: string }>(containers: T[] | undefined):
 	return containers?.find((c) => c.name === "web") ?? containers?.[0];
 }
 
-export type PodUiState = "ready" | "creating" | "crashloop" | "terminating";
+/** What every node's machine has. */
+const NODE_CAPACITY = { cpu: "4", memory: "8Gi" };
+
+export type PodUiState = "ready" | "creating" | "crashloop" | "terminating" | "failed";
+
+/** How much of a node's cpu or memory its pods have requested, as kubectl describe node adds it up. */
+export type Allocated = { requested: string; allocatable: string; percent: number };
 
 export interface PulseInfo {
 	/** The pod that answered. */
@@ -116,6 +125,8 @@ export interface Startup {
 	pullingAt?: number;
 	/** The image was already on the node: Pulled came with no Pulling. */
 	cached?: boolean;
+	/** The pod came with its node in its spec: kube-scheduler had no part in it. */
+	namedNode?: boolean;
 }
 
 /** One name a pod's resolver tried, and what CoreDNS said. */
@@ -510,6 +521,7 @@ export class Sim {
 			nodes: WORKERS.length + 1,
 			...(Number.isFinite(seedParam) && seedParam > 0 ? { seed: seedParam } : {}),
 			kubeletConfiguration: KUBELET_CONFIGURATION,
+			nodeCapacity: NODE_CAPACITY,
 			latencyProvider: newLatencyProvider({
 				clusterNetworkRequestLatency: () => 4 + Math.random() * 18,
 				clusterNetworkResponseLatency: () => 4 + Math.random() * 22,
@@ -867,6 +879,7 @@ export class Sim {
 			return;
 		}
 		const s = this.startupOf(name);
+		if (type === "add" && pod.spec?.nodeName && s.at.scheduled === undefined) s.namedNode = true;
 		if (pod.spec?.nodeName) this.markStartup(s, "scheduled");
 		// the IP is the sandbox's: CNI gave it to the pause container's network namespace
 		if (pod.status?.podIP) this.markStartup(s, "sandbox");
@@ -879,6 +892,7 @@ export class Sim {
 		const now = this.cluster.clock.now().getTime();
 		switch (e.reason) {
 			case "Scheduled":
+				s.namedNode = false;
 				this.markStartup(s, "scheduled");
 				break;
 			case "SuccessfulAttachVolume":
@@ -909,6 +923,11 @@ export class Sim {
 		return STARTUP_STEPS.find((step) => s?.at[step] === undefined);
 	}
 
+	/** The kubelet would not take the pod: it is Failed, and no sandbox was ever made for it. */
+	refused(pod: V1Pod): boolean {
+		return this.podUiState(pod) === "failed" && !pod.status?.podIP && !pod.status?.containerStatuses?.length;
+	}
+
 	/**
 	 * A restart count alone does not make a pod faulty: a liveness restart that
 	 * comes back up is a pod that recovered. It is a crashloop while the
@@ -916,6 +935,8 @@ export class Sim {
 	 */
 	podUiState(pod: V1Pod): PodUiState {
 		if (pod.metadata?.deletionTimestamp) return "terminating";
+		// it will not run again, or, like a pod its kubelet refused, never did
+		if (pod.status?.phase === "Failed") return "failed";
 		// any one container backing off makes the pod a crashloop, sidecar or not
 		for (const cs of pod.status?.containerStatuses ?? []) {
 			if ((cs.state?.waiting?.reason ?? "").includes("CrashLoop")) return "crashloop";
@@ -966,6 +987,23 @@ export class Sim {
 		return [...this.pods.values()]
 			.filter((p) => p.spec?.nodeName === nodeName)
 			.sort((a, b) => (a.metadata?.name ?? "").localeCompare(b.metadata?.name ?? ""));
+	}
+
+	/** Requests on a node, against what it has. A pod that has finished no longer counts; one still Terminating does. */
+	allocated(nodeName: string, resource: "cpu" | "memory"): Allocated {
+		const [has] = parseQuantity(this.nodes.get(nodeName)?.status?.allocatable?.[resource] ?? "0");
+		let sum: Quantity | undefined;
+		for (const pod of this.podsOnNode(nodeName)) {
+			if (["Succeeded", "Failed"].includes(pod.status?.phase ?? "")) continue;
+			const asks = podRequests(pod).get(resource);
+			if (asks) sum = sum?.add(asks) ?? asks;
+		}
+		const total = has?.milliValue() ?? 0;
+		return {
+			requested: sum?.toString() ?? "0",
+			allocatable: has?.toString() ?? "0",
+			percent: total > 0 ? Math.floor(((sum?.milliValue() ?? 0) / total) * 100) : 0,
+		};
 	}
 
 	/** The network disks: volumes a driver keeps outside the cluster. A node-local volume is not one. */
@@ -1133,6 +1171,13 @@ export class Sim {
 		const set = await this.cluster.api.appsv1.readNamespacedStatefulSet({ name, namespace: NS });
 		set.spec!.replicas = Math.max(0, Math.round(count));
 		await this.cluster.api.appsv1.replaceNamespacedStatefulSet({ name, namespace: NS, body: set });
+	}
+
+	/** kubectl set resources deployment NAME --requests=cpu=N. Part of the pod template, so it makes a new rollout. */
+	async setCpuRequest(name: string, cpu: string): Promise<void> {
+		const dep = await this.cluster.api.appsv1.readNamespacedDeployment({ name, namespace: NS });
+		for (const c of dep.spec!.template!.spec!.containers) c.resources = { ...c.resources, requests: { ...c.resources?.requests, cpu } };
+		await this.cluster.api.appsv1.replaceNamespacedDeployment({ name, namespace: NS, body: dep });
 	}
 
 	async setWebImage(image: string): Promise<void> {
@@ -1422,6 +1467,7 @@ export class Sim {
 			kubeletConfiguration: KUBELET_CONFIGURATION,
 			// the same machine: what was on its disk is still there
 			hostFs: old.hostFs,
+			capacity: old.capacity,
 		});
 		this.reportNetwork(server);
 		this.workers[index] = server;

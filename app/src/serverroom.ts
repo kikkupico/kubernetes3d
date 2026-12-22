@@ -298,6 +298,7 @@ const lampOf = (id: ComponentId): "up" | "boot" | "off" =>
 function podStatus(p: V1Pod): string {
 	if (sim.podUiState(p) === "terminating") return "Terminating";
 	if (!p.spec?.nodeName) return "Pending";
+	if (sim.podUiState(p) === "failed") return p.status?.reason ?? "Error";
 	return containerReason(p) ?? "ContainerCreating";
 }
 
@@ -311,7 +312,7 @@ function podReadyCol(p: V1Pod): string {
 function toneOf(p: V1Pod): Tone {
 	const st = sim.podUiState(p);
 	if (st === "ready") return "up";
-	if (st === "crashloop") return "fault";
+	if (st === "crashloop" || st === "failed") return "fault";
 	if (st === "terminating") return "halt";
 	return "boot";
 }
@@ -463,7 +464,7 @@ function noteChanges(): void {
 		}
 		if ((!was || !was.node) && cur.node) {
 			podMarks.set(name, now + MARK_MS);
-			act("scheduler", `bound ${name} → ${cur.node}`, now);
+			if (!sim.startups.get(name)?.namedNode) act("scheduler", `bound ${name} → ${cur.node}`, now);
 		}
 		if (was && was.node && (was.status !== cur.status || was.ready !== cur.ready)) {
 			podMarks.set(name, now + MARK_MS);
@@ -1123,6 +1124,9 @@ function startupHtml(pod: V1Pod): string {
 		{ step: "started", at: s.at.started, reason: "Started", what: more.length ? "each runs inside the sandbox, on the sandbox's IP: one localhost for all of them" : "it runs inside the sandbox, on the sandbox's IP" },
 		{ step: "ready", at: s.at.ready, reason: "Ready", what: `${more.length ? "every container's readiness probe passed" : "readiness probe passed"}${svc ? ` · an endpoint of Service/${svc}` : ""}` },
 	];
+	if (s.namedNode) rows[0] = { ...rows[0], reason: "nodeName", what: `the pod's own spec names ${node}, so kube-scheduler left it alone` };
+	// the kubelet refused it: nothing after that is going to happen
+	if (sim.refused(pod)) rows.splice(1, rows.length, { step: "sandbox", at: s.at.scheduled, reason: podStatus(pod), what: `the kubelet on ${node} did not admit it: no sandbox, no container` });
 	// the first row not yet seen is the one the pod is waiting on
 	const waiting = rows.findIndex((r) => r.at === undefined);
 	const items = rows
@@ -1197,6 +1201,8 @@ type PodContainer = ReturnType<typeof containersOf>[number];
 function containerStateText(pod: V1Pod, c: PodContainer): { text: string; tone: Tone } {
 	const cs = c.status;
 	if (pod.metadata?.deletionTimestamp) return { text: "Terminating", tone: "halt" };
+	// refused by the kubelet: no container was ever made, and the pod's reason says why
+	if (!cs && sim.podUiState(pod) === "failed") return { text: podStatus(pod), tone: "fault" };
 	const waiting = cs?.state?.waiting?.reason;
 	const backingOff = (waiting ?? "").includes("CrashLoop") || ((cs?.restartCount ?? 0) > 0 && !cs?.state?.running);
 	if (waiting) return { text: waiting, tone: backingOff ? "fault" : "boot" };
@@ -1216,7 +1222,7 @@ function containerLcdHtml(pod: V1Pod, c: PodContainer, lamp: Tone | "off", step:
 	const podName = pod.metadata?.name ?? "";
 	const { text, tone } = containerStateText(pod, c);
 	const restarts = c.status?.restartCount ?? 0;
-	const lit = lamp !== "off" && !!c.status;
+	const lit = lamp !== "off" && (!!c.status || sim.refused(pod));
 	const first = mainContainer(pod)?.name === c.spec.name;
 	const line1 = step ? startupStripHtml(podName, step) : `<span class="pst ${lamp === "off" ? "" : tone}">${esc(text)}</span>`;
 	const many = (pod.spec?.containers?.length ?? 0) > 1;
@@ -1315,7 +1321,7 @@ function nodeRackHtml(nodeName: string): string {
 	const ports = slots
 		.map((name, i) => {
 			const pod = name ? sim.pods.get(name) : undefined;
-			const cls = !pod ? "" : toneOf(pod) === "up" ? "on" : "amber";
+			const cls = !pod || sim.refused(pod) ? "" : toneOf(pod) === "up" ? "on" : "amber";
 			const ip = pod?.status?.podIP;
 			return `<i class="${cls}" id="tor-${esc(nodeName)}-${i}" title="${ip ? `${esc(name ?? "")} · ${esc(ip)}` : "no veth"}"></i>`;
 		})
@@ -1331,11 +1337,12 @@ function nodeRackHtml(nodeName: string): string {
 		</div>`;
 	const units = Array.from({ length: POD_SLOTS }, (_, i) => podUnitHtml(nodeName, i, powered, cordoned)).join("");
 	const status = `${ready ? "Ready" : "NotReady"}${cordoned ? ",SchedulingDisabled" : ""}`;
-	const hasFault = sim.podsOnNode(nodeName).some((p) => sim.podUiState(p) === "crashloop");
+	const hasFault = sim.podsOnNode(nodeName).some((p) => ["crashloop", "failed"].includes(sim.podUiState(p)));
+	const cpu = sim.allocated(nodeName, "cpu");
 	return rackShell({
 		cls: `${powered ? "" : "dark"} ${cordoned ? "cordoned" : ""}`,
 		attrs: `data-node="${esc(nodeName)}"`,
-		head: `${mdot(powered && ready ? "var(--ok)" : "var(--ink-mute)")}${esc(nodeName)} <span class="npill ${cordoned || !ready ? "warn" : ""}">${status}</span>${sim.taintsOf(nodeName).map((x) => ` <span class="npill warn" title="taint ${esc(x)}: keeps out pods that don't tolerate it">taint ${esc(x.split(/[=:]/)[0])}</span>`).join("")}`,
+		head: `${mdot(powered && ready ? "var(--ok)" : "var(--ink-mute)")}${esc(nodeName)} <span class="npill ${cordoned || !ready ? "warn" : ""}">${status}</span>${sim.taintsOf(nodeName).map((x) => ` <span class="npill warn" title="taint ${esc(x)}: keeps out pods that don't tolerate it">taint ${esc(x.split(/[=:]/)[0])}</span>`).join("")}${cpu.requested === "0" ? "" : ` <span class="npill gauge" style="--fill:${Math.min(cpu.percent, 100)}%" title="cpu requested by the pods here: ${esc(cpu.requested)} of ${esc(cpu.allocatable)}. kube-scheduler goes by this, not by what they use">cpu ${cpu.percent}%</span>`}`,
 		zone: `<span class="powersw" title="${powered ? "cut the power: everything on this node stops at once, and nobody is told" : "power it back on"}">${rocker(powered, `power|${nodeName}`, "on", "off", `${nodeName} power`)}<span class="lbl">power</span></span>`,
 		ctl: `
 			<div class="cl">${led(powered ? "g blink" : "")}<span class="lbl">kubelet</span></div>
@@ -1674,6 +1681,7 @@ function podWires(podName: string): Wire[] {
 	const image = imagesOf(pod).join(", ");
 	const peer = podName.startsWith("web") ? "api" : podName.startsWith("api") ? "web" : "";
 	const ew = podPaths(podName, peer ? [...sim.pods.keys()].filter((n) => n.startsWith(`${peer}-`)) : []);
+	if (sim.refused(pod)) return [{ id: "mg", cls: "mg", text: `kubelet on ${esc(node)} reports its status`, keys: [`watch:kl:${node}`] }];
 	const wires: Wire[] = [{ id: "net", cls: "net", text: `veth → cni0 on ${esc(node)}`, keys: [`net:${podName}`, `fab:${node}`] }];
 	if (svc && !headless(svc)) wires.push({ id: "svc", cls: "svc", text: `${esc(svc)} → this endpoint, by the node's iptables rules`, keys: [`svc:${node}`, ...(svc === sim.frontService ? ["ext"] : [])] });
 	if (pod.metadata?.labels?.app === "ingress-controller") {
@@ -2132,6 +2140,10 @@ function compInspectorHtml(id: string): string {
 				row("InternalIP", esc(nodeIpOf(arg))),
 				row("PodCIDR", esc(podCidrOf(arg))),
 				row("Pods", String(sim.podsOnNode(arg).length)),
+				...(["cpu", "memory"] as const).map((r, i) => {
+					const a = sim.allocated(arg, r);
+					return row(`Requests ${r}`, `${esc(a.requested)} (${a.percent}%) ${dim(`of ${esc(a.allocatable)} allocatable${i === 0 ? " · what its pods request, added up; not what they use" : ""}`)}`);
+				}),
 				row(
 					"Heartbeat",
 					(() => {
@@ -2319,7 +2331,11 @@ function podInspectorHtml(): string {
 	});
 	const selector = Object.entries(pod.spec?.nodeSelector ?? {}).map(([k, v]) => `${k}=${v}`);
 	const selectorRows = selector.length ? [row("Node-Selectors", `${esc(selector.join(", "))} <span class="dim">· only a node with this label will do</span>`)] : [];
-	const ipRow = row("IP", ip ? `${esc(ip)} <span class="dim">in podCIDR ${esc(nodeName ? podCidrOf(nodeName) : "—")} · held by the pause container${multi ? ", shared by every container" : ""}</span>` : "<span class=\"dim\">not assigned · no sandbox yet</span>");
+	const asks = (key: "requests" | "limits") => containersOf(pod).flatMap((c) => Object.entries(c.spec.resources?.[key] ?? {}).map(([k, v]) => `${k} ${v}`));
+	if (asks("requests").length) selectorRows.push(row("Requests", `${esc(asks("requests").join(", "))} <span class="dim">· what kube-scheduler counts, whatever the pod really uses</span>`));
+	if (asks("limits").length) selectorRows.push(row("Limits", esc(asks("limits").join(", "))));
+	if (sim.podUiState(pod) === "failed" && pod.status?.message) selectorRows.unshift(row("Message", `<span class="warnt">${esc(pod.status.message)}</span>`));
+	const ipRow = row("IP", ip ? `${esc(ip)} <span class="dim">in podCIDR ${esc(nodeName ? podCidrOf(nodeName) : "—")} · held by the pause container${multi ? ", shared by every container" : ""}</span>` : `<span class="dim">not assigned · no sandbox${sim.refused(pod) ? "" : " yet"}</span>`);
 	// one container: its rows are the pod's. More: the pod's own rows, then each container's, as kubectl describe lists them
 	const rows = multi
 		? [
@@ -2364,7 +2380,7 @@ function podInspectorHtml(): string {
 		.map((e) => `<li class="${e.type === "Warning" ? "warnev" : ""}"><span class="evr">${esc(e.reason)}</span>${esc(e.message)}</li>`)
 		.join("");
 	const deps = wiresHtml(podWires(podName), [
-		!nodeName ? "no node yet · no network" : "",
+		!nodeName ? "no node yet · no network" : sim.refused(pod) ? "no sandbox · no network" : "",
 		!svc ? "no Service sends traffic here" : headless(svc) ? `${esc(svc)} is headless: DNS gives out this pod's IP, with no rules in between` : "",
 	]);
 	const chain = ownerTreeHtml(pod);
@@ -2719,7 +2735,7 @@ function boardHtml(): string {
 				const st = sim.podUiState(p);
 				const status = podStatus(p);
 				const podName = p.metadata?.name ?? "";
-				const cls = st === "crashloop" ? "err" : !p.spec?.nodeName || st === "creating" ? "warnt" : st === "terminating" ? "dim" : "";
+				const cls = st === "crashloop" || st === "failed" ? "err" : !p.spec?.nodeName || st === "creating" ? "warnt" : st === "terminating" ? "dim" : "";
 				return `<tr class="${cls}" data-sel="${esc(podName)}"><td>${esc(podName)}</td><td>${podReadyCol(p)}</td><td>${esc(status)}</td><td>${sim.restartsOf(p)}</td><td>${esc(p.spec?.nodeName ?? "<none>")}</td></tr>`;
 			})
 			.join("");
@@ -2848,7 +2864,9 @@ function leads(): Lead[] {
 		const slots = slotsFor(nodeName);
 		for (let i = 0; i < POD_SLOTS; i++) {
 			const name = slots[i];
-			if (!name) continue;
+			const pod = name ? sim.pods.get(name) : undefined;
+			// no sandbox was made for a pod the kubelet refused, so there is no veth
+			if (!name || (pod && sim.refused(pod))) continue;
 			out.push({ key: `net:${name}`, from: `nic-${nodeName}-${i}`, to: `tor-${nodeName}-${i}`, kind: "net" });
 		}
 		// a VolumeAttachment, whether or not the node still has power: nobody detaches a disk by unplugging the node

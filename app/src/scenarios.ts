@@ -1,6 +1,6 @@
 import type { ClusterApplyResource } from "@ngrok/webernetes";
 import { addressOf, hostsOf } from "./ingress";
-import { SHOP_HOST, dbService, dbStatefulSet, diskClass, notesClaim, ingressClass, ingressControllerDeployment, ingressControllerService, notesDeployment, notesPod, reportPod, shopIngress, webDeployment, webService } from "./manifests";
+import { batchDeployment, pinnedPod, SHOP_HOST, dbService, dbStatefulSet, diskClass, notesClaim, ingressClass, ingressControllerDeployment, ingressControllerService, notesDeployment, notesPod, reportPod, shopIngress, webDeployment, webService } from "./manifests";
 import type { Sim } from "./sim";
 
 export interface ScenarioStep {
@@ -195,6 +195,23 @@ function endpointConditions(sim: Sim, service: string): { stdout: string } {
 		.flatMap((s) => s.endpoints)
 		.map((e) => [e.addresses[0], String(e.conditions?.ready), String(e.conditions?.serving), String(e.conditions?.terminating)]);
 	return { stdout: [["ADDRESS", "READY", "SERVING", "TERMINATING"], ...rows].map((r) => `${r[0].padEnd(11)}${r[1].padEnd(6)}${r[2].padEnd(8)}${r[3]}`).join("\n") };
+}
+
+/** "the node is full". */
+const full = stoppable();
+const PINNED = "pinned";
+const batchPods = (sim: Sim) => [...sim.pods.values()].filter((p) => p.metadata?.labels?.["app"] === "batch");
+const batchReady = (sim: Sim, n: number) => batchPods(sim).length === n && batchPods(sim).every((p) => sim.podUiState(p) === "ready");
+
+/** The cpu line of kubectl describe node, under Allocated resources. */
+function describeAllocated(sim: Sim, node: string): { stdout: string } {
+	const { requested, percent } = sim.allocated(node, "cpu");
+	return { stdout: `Allocated resources:   # ${node}\n  Resource  Requests\n  cpu       ${requested} (${percent}%)` };
+}
+
+async function undoFull(sim: Sim): Promise<void> {
+	await Promise.all([sim.deleteDeployment("batch"), sim.killPod(PINNED)]);
+	await sim.waitUntil(() => batchPods(sim).length === 0 && !sim.pods.has(PINNED), 40_000);
 }
 
 /** "a pod no node will take". */
@@ -432,6 +449,83 @@ export const scenarios: Scenario[] = [
 		restore: async (sim) => {
 			await fit.stop();
 			await undoFit(sim);
+		},
+	},	{
+		id: "nodefull",
+		title: "the node is full",
+		blurb: "kube-scheduler adds up what pods request, not what they use, so a node with nothing to do can be full",
+		summary: "A node is full when the requests of its pods add up to what it has. What they really use doesn't come into it, and neither does room left on other nodes: a pod has to fit on one.",
+		readout: "events",
+		steps: [
+			{
+				label: "kubectl apply -f batch.yaml · 3 replicas · requests: cpu 2500m",
+				look: "room",
+				watch: "each node has 4 CPUs, and each of these pods requests two and a half: so one per node. The mark beside a node's name is the sum of its pods' requests, which is all kube-scheduler goes by. These pods do nothing at all, and that changes nothing",
+				output: true,
+				run: async (sim) => {
+					full.begin();
+					await ensureStack(sim);
+					return await full.step(async () => {
+						await sim.apply([batchDeployment(3, "2500m")]);
+						await sim.waitUntil(() => full.stopped || batchReady(sim, 3), 15_000);
+						return describeAllocated(sim, fitNodes(sim)[0]);
+					});
+				},
+				holdMs: 11000,
+			},
+			{
+				label: "kubectl scale deployment batch --replicas=4",
+				look: "room",
+				watch: "the fourth pod stays Pending. Every node has 1500m of CPU left, 4500m between them, but a pod runs on one node and none of them has 2500m",
+				output: true,
+				run: (sim) =>
+					full.step(async () => {
+						await sim.setReplicas("batch", 4);
+						const said = () => batchPods(sim).map((p) => (p.spec?.nodeName ? undefined : sim.schedulingFailure(p.metadata?.name ?? ""))).find(Boolean);
+						await sim.waitUntil(() => full.stopped || !!said(), 8000);
+						return { stdout: said() ? `Warning  FailedScheduling  ${said()}` : "" };
+					}),
+				holdMs: 9000,
+			},
+			{
+				label: "kubectl apply -f pinned.yaml · nodeName: node-1",
+				look: "room",
+				pod: PINNED,
+				watch: "this pod requests 2500m too, but names its node itself, so kube-scheduler never looks at it. The kubelet does the same sum before it takes a pod, in thousandths of a CPU, and refuses: the pod is Failed, with no container ever made. With no controller behind it, nobody tries again",
+				output: true,
+				run: (sim) =>
+					full.step(async () => {
+						await sim.apply([pinnedPod(fitNodes(sim)[0], "2500m")]);
+						const refused = () => sim.events.find((e) => e.object === PINNED && e.reason.startsWith("OutOf"));
+						await sim.waitUntil(() => full.stopped || !!refused(), 8000);
+						const e = refused();
+						return { stdout: e ? `${e.type}  ${e.reason}  ${e.message}` : "" };
+					}),
+				holdMs: 11000,
+			},
+			{
+				label: "kubectl set resources deployment batch --requests=cpu=1",
+				look: "room",
+				watch: "the same containers, doing the same nothing, and now all four fit: only the number they ask for has changed. It is part of the pod template, so the Deployment rolls out new pods to change it",
+				output: true,
+				run: (sim) =>
+					full.step(async () => {
+						await sim.setCpuRequest("batch", "1");
+						await sim.waitUntil(() => full.stopped || (batchReady(sim, 4) && batchPods(sim).every((p) => p.spec?.containers[0].resources?.requests?.cpu === "1")), 40_000);
+						return describeAllocated(sim, fitNodes(sim)[0]);
+					}),
+				holdMs: 10000,
+			},
+			{
+				label: "kubectl delete deployment batch · kubectl delete pod pinned",
+				watch: "once a pod is gone, what it requested is free again",
+				run: (sim) => full.step(() => undoFull(sim)),
+				holdMs: 3000,
+			},
+		],
+		restore: async (sim) => {
+			await full.stop();
+			await undoFull(sim);
 		},
 	},
 	{
@@ -1186,7 +1280,7 @@ export const scenarioGroups: ScenarioGroup[] = [
 		id: "pods",
 		title: "Pods come alive",
 		intro: "From a manifest to a running container: who does each part, and in what order.",
-		scenarios: ["coldstart", "podstart", "unschedulable"],
+		scenarios: ["coldstart", "podstart", "unschedulable", "nodefull"],
 	},
 	{
 		id: "owners",
