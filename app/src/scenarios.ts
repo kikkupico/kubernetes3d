@@ -1,5 +1,6 @@
+import type { ClusterApplyResource } from "@ngrok/webernetes";
 import { addressOf, hostsOf } from "./ingress";
-import { SHOP_HOST, dbService, dbStatefulSet, diskClass, notesClaim, ingressClass, ingressControllerDeployment, ingressControllerService, notesDeployment, notesPod, shopIngress } from "./manifests";
+import { SHOP_HOST, dbService, dbStatefulSet, diskClass, notesClaim, ingressClass, ingressControllerDeployment, ingressControllerService, notesDeployment, notesPod, shopIngress, webDeployment, webService } from "./manifests";
 import type { Sim } from "./sim";
 
 export interface ScenarioStep {
@@ -124,6 +125,59 @@ async function deleteDb(sim: Sim): Promise<void> {
 	await sim.waitUntil(() => dbPods(sim).length === 0);
 	await Promise.all(dbClaims(sim).map((name) => sim.deleteClaim(name)));
 	await sim.waitUntil(() => dbClaims(sim).length === 0 && !sim.disks().some((pv) => pv.spec?.claimRef?.name?.startsWith("data-db-")));
+}
+
+/** Set when "a pod shuts down gracefully" is stopped, which also ends a load test under way. */
+let drainStopped = false;
+/** The step under way: a clean-up waits for it. */
+let drainBusy: Promise<unknown> = Promise.resolve();
+/** How many web pods there were, to go back to. */
+let drainReplicas = 3;
+
+/** The web Deployment with a preStop sleep of so many seconds, or with none. */
+function webWithPreStop(sim: Sim, seconds: number): ClusterApplyResource {
+	const dep = webDeployment(sim.webImage(), Math.max(drainReplicas, 3));
+	const { lifecycle: _lifecycle, ...web } = dep.spec.template.spec.containers[0];
+	const container = seconds > 0 ? { ...web, lifecycle: { preStop: { sleep: { seconds } } } } : web;
+	return { ...dep, spec: { ...dep.spec, template: { ...dep.spec.template, spec: { containers: [container] } } } } as ClusterApplyResource;
+}
+
+const webPods = (sim: Sim) => [...sim.pods.values()].filter((p) => p.metadata?.labels?.["app"] === "web");
+
+/** Change the pod template, then wait until every pod from before is gone and the new ones are ready. */
+async function replaceWebPods(sim: Sim, change: () => Promise<unknown>): Promise<void> {
+	const old = new Set(webPods(sim).map((p) => p.metadata?.uid));
+	await change();
+	const want = () => sim.deployments.get("web")?.spec?.replicas ?? 0;
+	await sim.waitUntil(() => {
+		const pods = webPods(sim);
+		return drainStopped || (pods.length === want() && pods.every((p) => !old.has(p.metadata?.uid) && sim.podUiState(p) === "ready"));
+	}, 40_000);
+}
+
+/** A rolling restart with a load test running, and the test's result as hey prints it. */
+async function restartUnderLoad(sim: Sim): Promise<{ stdout: string }> {
+	const got = await sim.load(() => replaceWebPods(sim, () => sim.rolloutRestart("web")));
+	const lines = ["Status code distribution:", `  [200]\t${got.ok} responses`];
+	if (got.failed) lines.push(`  [5xx]\t${got.failed} responses`);
+	if (got.refused) lines.push("Error distribution:", `  [${got.refused}]\tconnect: connection refused`);
+	return { stdout: lines.join("\n") };
+}
+
+/** kubectl get endpointslice, reduced to each endpoint's conditions. */
+function endpointConditions(sim: Sim, service: string): { stdout: string } {
+	const rows = [...sim.endpointSlices.values()]
+		.filter((s) => s.metadata?.labels?.["kubernetes.io/service-name"] === service)
+		.flatMap((s) => s.endpoints)
+		.map((e) => [e.addresses[0], String(e.conditions?.ready), String(e.conditions?.serving), String(e.conditions?.terminating)]);
+	return { stdout: [["ADDRESS", "READY", "SERVING", "TERMINATING"], ...rows].map((r) => `${r[0].padEnd(11)}${r[1].padEnd(6)}${r[2].padEnd(8)}${r[3]}`).join("\n") };
+}
+
+/** Run a step so that a clean-up can wait for it. */
+function drainStep<T>(run: () => Promise<T>): Promise<T | undefined> {
+	const p = drainStopped ? Promise.resolve(undefined) : run();
+	drainBusy = p;
+	return p;
 }
 
 /** Set when "routing by host and path" is stopped, so a step still under way makes nothing more. */
@@ -404,6 +458,77 @@ export const scenarios: Scenario[] = [
 			},
 		],
 		restore: (sim) => sim.setWebImage("web:1.27"),
+	},
+	{
+		id: "graceful",
+		title: "a pod shuts down gracefully",
+		blurb: "a rolling restart under load refuses a few requests, until each pod is told to wait a moment before it stops",
+		summary: "Deleting a pod tells it to stop and takes it out of the Service at the same moment. The second takes a little longer, so a pod should go on serving for a few seconds first: that is what a preStop sleep is for.",
+		readout: "pods",
+		steps: [
+			{
+				label: "kubectl apply -f web.yaml · no preStop hook",
+				watch: "web's manifest has a preStop hook here. This takes it out, which is how most Deployments start. The pod template changed, so the pods are replaced",
+				run: async (sim) => {
+					drainStopped = false;
+					await ensureStack(sim);
+					drainReplicas = sim.deployments.get("web")?.spec?.replicas ?? 3;
+					sim.setFront("nodeport");
+					await drainStep(async () => {
+						if (webPods(sim).some((p) => p.spec?.containers?.some((c) => c.name === "proxy"))) await sim.apply([webService]);
+						await replaceWebPods(sim, () => sim.apply([webWithPreStop(sim, 0)]));
+					});
+				},
+				holdMs: 2500,
+			},
+			{
+				label: "hey http://node:31000/ & kubectl rollout restart deployment/web",
+				watch: "about 200 requests a second while every pod is replaced. A few are usually refused. When a pod is deleted, its kubelet sends SIGTERM and the server exits at once. At the same moment the EndpointSlice controller takes the pod out of the EndpointSlice and each kube-proxy rewrites its rules, but that takes some milliseconds longer. Until then the rules still send requests to a pod that is gone",
+				output: true,
+				run: (sim) => drainStep(() => restartUnderLoad(sim)),
+				holdMs: 11000,
+			},
+			{
+				label: "kubectl apply -f web.yaml · preStop: sleep 5s",
+				watch: "now each container has a preStop hook. The kubelet runs it before it sends SIGTERM, so the server goes on answering for five more seconds",
+				run: (sim) => drainStep(() => replaceWebPods(sim, () => sim.apply([webWithPreStop(sim, 5)]))),
+				holdMs: 3000,
+			},
+			{
+				label: "kubectl delete pod <web pod> · kubectl get endpointslice",
+				watch: "the pod is Terminating, but its container still runs. Its endpoint is no longer ready, so kube-proxy has stopped choosing it, yet it is still serving: a request already on its way there gets an answer. After five seconds comes SIGTERM, and then the endpoint is gone",
+				output: true,
+				pod: (sim) => webPods(sim).find((p) => p.metadata?.deletionTimestamp)?.metadata?.name,
+				look: "room",
+				run: (sim) =>
+					drainStep(async () => {
+						const pod = firstReady(sim, "web");
+						if (!pod) return;
+						await sim.killPod(pod);
+						await sim.waitUntil(() => drainStopped || [...sim.endpointSlices.values()].some((s) => s.metadata?.labels?.["kubernetes.io/service-name"] === "web-svc" && s.endpoints.some((e) => e.conditions?.terminating)), 4000);
+						return endpointConditions(sim, "web-svc");
+					}),
+				holdMs: 9000,
+			},
+			{
+				label: "hey http://node:31000/ & kubectl rollout restart deployment/web",
+				watch: "the same restart under the same load, and nothing is refused: by the time each old server stops, no rule points at it any more. The price is that each pod takes five seconds longer to go",
+				output: true,
+				run: (sim) => drainStep(() => restartUnderLoad(sim)),
+				holdMs: 9000,
+			},
+			{
+				label: "kubectl apply -f web.yaml",
+				watch: "back to web's own manifest, whose preStop sleep is one second. That is plenty in a cluster this small; real ones often use five to fifteen",
+				run: (sim) => drainStep(() => replaceWebPods(sim, () => sim.apply([webDeployment(sim.webImage(), drainReplicas)]))),
+				holdMs: 3000,
+			},
+		],
+		restore: async (sim) => {
+			drainStopped = true;
+			await drainBusy.catch(() => {});
+			await sim.apply([webDeployment(sim.webImage(), drainReplicas)]);
+		},
 	},
 	{
 		id: "badrollout",
@@ -953,7 +1078,7 @@ export const scenarioGroups: ScenarioGroup[] = [
 		id: "rollouts",
 		title: "Shipping changes",
 		intro: "A new version is a new ReplicaSet. The strategy decides how the old pods make way.",
-		scenarios: ["goodrollout", "badrollout", "recreate"],
+		scenarios: ["goodrollout", "graceful", "badrollout", "recreate"],
 	},
 	{
 		id: "storage",

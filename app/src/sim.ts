@@ -839,7 +839,12 @@ export class Sim {
 				this.requestTimes.shift();
 			}
 		}
-		for (const cb of this.pulseListeners) cb(info);
+		// a load test is too much to draw: a request every so often stands for the rest
+		const now = Date.now();
+		if (!this.loading || now - this.drawnAt > 60) {
+			this.drawnAt = now;
+			for (const cb of this.pulseListeners) cb(info);
+		}
 		this.emitChange();
 	}
 
@@ -1526,6 +1531,49 @@ export class Sim {
 		} catch {
 			return { stdout: `curl: (7) Failed to connect to ${host} port ${INGRESS_NODE_PORT}: Connection refused` };
 		}
+	}
+
+	/** While a load test runs, only some of its requests are drawn: see load. */
+	private loading = false;
+	private drawnAt = 0;
+
+	/**
+	 * A load test from outside, as hey or wrk would do: about 200 requests a
+	 * second to web-svc's NodePort for as long as `during` takes. Counts what
+	 * really came back. They count in the room's numbers too.
+	 */
+	async load(during: () => Promise<unknown>): Promise<{ ok: number; failed: number; refused: number }> {
+		const got = { ok: 0, failed: 0, refused: 0 };
+		const sent: Promise<unknown>[] = [];
+		let on = true;
+		const one = async (url: string) => {
+			try {
+				const res = await this.cluster.fetch(url);
+				got[res.status < 400 ? "ok" : "failed"]++;
+			} catch {
+				got.refused++;
+				this.stats.err++;
+				this.noteOutcome(false);
+				this.emitChange();
+			}
+		};
+		const sending = (async () => {
+			while (on) {
+				const target = this.ingressNode();
+				if (target && !this.frozen) sent.push(one(`http://${target}:31000/`));
+				await new Promise((r) => window.setTimeout(r, 5));
+			}
+		})();
+		this.loading = true;
+		try {
+			await during();
+		} finally {
+			on = false;
+			await sending;
+			await Promise.all(sent);
+			this.loading = false;
+		}
+		return got;
 	}
 
 	setRps(rps: number): void {

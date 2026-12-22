@@ -665,4 +665,36 @@ describe("Sim integration with webernetes", () => {
 		await running;
 		expect(left()).toEqual([0, 0, 0, 0]);
 	}, 60_000);
+
+	it("plays \"a pod shuts down gracefully\" as its text tells it, and puts web back when stopped partway", async () => {
+		sim = new Sim();
+		const s = sim;
+		await s.boot("empty");
+		const sc = scenarios.find((x) => x.id === "graceful")!;
+		const [without, refused, withHook, remove, none, end] = sc.steps;
+		const web = () => [...s.pods.values()].filter((p) => p.metadata?.labels?.app === "web");
+		const hooks = () => new Set(web().map((p) => mainContainer(p)?.lifecycle?.preStop?.sleep?.seconds));
+		const out = async (step: (typeof sc.steps)[number]) => ((await step.run(s)) as { stdout: string }).stdout;
+
+		await without.run(s);
+		expect(hooks()).toEqual(new Set([undefined]));
+		// usually a few are refused, but that is a race: only what is printed can be relied on
+		expect(await out(refused)).toMatch(/^Status code distribution:\n {2}\[200\]\t\d{3,} responses(\nError distribution:\n {2}\[\d+\]\tconnect: connection refused)?$/);
+
+		await withHook.run(s);
+		expect(hooks()).toEqual(new Set([5]));
+		expect(await out(remove)).toMatch(/\n\S+ +false +true +true(\n|$)/);
+		expect(await out(none)).toMatch(/^Status code distribution:\n {2}\[200\]\t\d{3,} responses$/);
+		await end.run(s);
+		expect(hooks()).toEqual(new Set([1]));
+		expect(web().length).toBe(3);
+
+		// stopped during the load test: the test ends, and web gets its own manifest back
+		await without.run(s);
+		const running = refused.run(s);
+		await sc.restore!(s);
+		await running;
+		await s.waitForRollout("web");
+		await waitUntil(() => web().length === 3 && hooks().size === 1 && hooks().has(1), 20_000);
+	}, 120_000);
 });

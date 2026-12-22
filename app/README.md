@@ -90,6 +90,7 @@ stopped node or a broken image never lingers.
 | cold start | empty cluster → full stack: scheduling, image pulls, first readiness |
 | scale out | web 3 → 8 → 3; new pods schedule, start and join the EndpointSlice |
 | good rollout | web:1.27 → web:1.29 one pod at a time, and back |
+| a pod shuts down gracefully | a rolling restart at 200 req/s refuses a few requests, because a pod stops before kube-proxy's rules change; with a `preStop` sleep it refuses none |
 | bad rollout | web:1.28-rc goes CrashLoopBackOff; maxUnavailable keeps 1.27 serving; rollout undo |
 | Recreate vs RollingUpdate | the same image change under Recreate (errors), then RollingUpdate (none) |
 | liveness probe failure | `kubectl exec <api pod> -- rm /tmp/healthy`, then the kubelet restarts it |

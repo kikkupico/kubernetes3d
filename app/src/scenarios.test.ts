@@ -69,6 +69,13 @@ function createMockSim(): Sim {
 			powered.set(n, on);
 		}),
 		ingresses: new Map<string, unknown>(),
+		load: vi.fn(async (during: () => Promise<unknown>) => {
+			await during();
+			return { ok: 1, failed: 0, refused: 0 };
+		}),
+		rolloutRestart: vi.fn(async () => {}),
+		webImage: () => "web:1.27",
+		endpointSlices: new Map<string, unknown>(),
 		setFront: vi.fn(),
 		curl: vi.fn(async () => ({ stdout: "" })),
 		claims: new Map<string, unknown>(),
