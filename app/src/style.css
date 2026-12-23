@@ -4,7 +4,7 @@
    Braun discipline over graphite: one matte material, one bold accent
    (orange) and one muted secondary (steel), honest lit readouts, legible
    engraved labels, no faux ornament. The physical lighting is ambientcss's;
-   since ambientcss 3 a surface is albedo × exposure, so the graphite is
+   in ambientcss a surface is albedo × exposure, so the graphite is
    declared once as an albedo and every key, well and switch is lit from it
    rather than painted over.
 

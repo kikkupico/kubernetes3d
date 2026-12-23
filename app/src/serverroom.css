@@ -1321,10 +1321,11 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
   background:var(--lit-tor);
 }
 .srv,.srv.appl.kp,.srv.appl.kl,.srv.appl.ctr,.srv.appl.cpc{
-  background:var(--lit-srv);
+  background:var(--lit-srv-fade);
+  box-shadow:var(--unit-edge);
 }
 .srv.off,.rack.dark .srv.appl.kp,.rack.dark .srv.appl.kl,.rack.dark .srv.appl.ctr{
-  background:var(--lit-srv-off);
+  background:var(--lit-srv-off-fade);
 }
 .srv.blank{
   background:repeating-linear-gradient(90deg, rgba(0,0,0,.05) 0 6px, rgba(255,255,255,.05) 6px 7px), var(--lit-blank-slot);
