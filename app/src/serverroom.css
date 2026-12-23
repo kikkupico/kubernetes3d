@@ -519,7 +519,7 @@ body[data-theme="day"] .wallboard{
 .iso-viewport:has(.roomchip .sbscen:not(.sbbuild)) .iso-hint{display:none;}
 .roomchip .sbscen{pointer-events:auto;display:flex;align-items:center;gap:var(--sp-3);min-width:0;
   padding:var(--sp-2) var(--sp-4);border-radius:6px;font-size:var(--fs-ui);line-height:var(--lh-ui);color:var(--ink);
-  background:rgba(29,27,24,.94);
+  background:#1d1b18;
   box-shadow:inset 0 0 0 1px rgba(232,105,42,.45), 0 4px 14px rgba(0,0,0,.3);}
 .roomchip .sbscen .dim{color:var(--ink-mute);}
 /* narration: the command on top, what to watch for under it */
@@ -533,7 +533,7 @@ body[data-theme="day"] .wallboard{
 .roomchip .sbok{flex:none;font-family:var(--mono);font-size:var(--fs-ui);color:var(--ok);}
 .roomchip .sbok.crit{color:var(--crit);}
 .roomchip .wblink{color:var(--ink-dim);text-decoration-color:var(--ink-faint);font-size:var(--fs-ui);}
-body[data-theme="day"] .roomchip .sbscen{background:rgba(238,234,226,.92);box-shadow:inset 0 0 0 1px rgba(200,90,34,.45), 0 4px 14px rgba(30,26,20,.12);}
+body[data-theme="day"] .roomchip .sbscen{background:#eeeae2;box-shadow:inset 0 0 0 1px rgba(200,90,34,.45), 0 4px 14px rgba(30,26,20,.12);}
 body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .sbsw .lbl b.off{color:var(--warn);}
 
@@ -873,7 +873,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 .pt.hba{background:#26313a;box-shadow:inset 0 0 0 1px var(--steel);}
 .srv.off .pt.hba,.srv.boot .pt.hba{background:#161412;box-shadow:inset 0 0 0 1px #3f3c37;}
 /* a port with traffic on it, for the moment the traffic is on it */
-.pt.hot,.epad.hot{fill:#fff;}
+.vsvg .epad.epad.hot{fill:#fff;}
 
 /* the management port: the second network, and it is a different colour */
 .mgport{width:9px;height:11px;border-radius:1px;flex:none;background:#3a2f22;
@@ -1193,7 +1193,9 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 /* promote ONLY the interactive front faces (not static decorative roofs/sides,
    which added 7 giant 800px-deep GPU layers / ~108 MB unclipped VRAM on phones) */
 .rkfront,.dmfront,.wdface{will-change:transform;}
-.iso-stage.repaint :is(.rkfront,.dmfront,.wdface){will-change:auto;}
+/* a crit beacon blinks: only then is its roof a layer, or each blink repaints the whole stage */
+.rktop:has(.rkbeacon.crit){will-change:transform;}
+.iso-stage.repaint :is(.rkfront,.dmfront,.wdface,.rktop){will-change:auto;}
 /* dropped for two frames after a zoom, so the room is painted sharp at the new scale */
 .iso-stage.repaint,.iso-stage.repaint .rowpulse{will-change:auto;}
 
@@ -1836,6 +1838,9 @@ body[data-theme="day"] .dep.ext i{background:#3a3732;}
     repeating-linear-gradient(180deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px);}
 /* a lit figure blooms the way ambientcss's emitters do: 6.2px, its own colour */
 .walldisp .vital .vv{text-shadow:0 0 6.2px rgba(226,189,112,.55);}
+.walldisp .vital.quiet .vv,.walldisp .vital .vv small{text-shadow:0 0 6.2px rgba(160,140,94,.55);}
+/* a button on a cabinet is cut from the cabinet's own metal */
+.rkctl .te-btn:not(.te-accent) .amb-button-cap{background-color:var(--lit-front-b);}
 /* its controls on a brushed-metal strip set into the bezel */
 .walldisp .wdstrip{padding:7px 14px;border-radius:5px;
   background:repeating-linear-gradient(90deg, rgba(255,255,255,.04) 0 1px, rgba(0,0,0,.03) 1px 2px, transparent 2px 4px), var(--lit-wdstrip);

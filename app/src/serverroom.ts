@@ -50,7 +50,7 @@ import { addressOf, hostsOf } from "./ingress";
 import { INGRESS_CONTROLLER } from "./images";
 import { scenarioGroups, scenarios, type Scenario, type ScenarioStep } from "./scenarios";
 import { btn, esc, holoSwitch, led, mdot, rocker, seg } from "./widgets";
-import { Camera, P, faceMatrix, onFace, rectOf, setOrigin, union, v3, type Face, type Pt, type Rect, type V3 } from "./iso";
+import { COARSE, Camera, P, faceMatrix, onFace, rectOf, setOrigin, union, v3, type Face, type Pt, type Rect, type V3 } from "./iso";
 
 /** Rack units drawn for pods in every node rack. A drawing size, not a Kubernetes limit. */
 const POD_SLOTS = 8;
@@ -144,7 +144,8 @@ interface CableGeom {
 	total: number;
 }
 const cableGeomByKey = new Map<string, CableGeom>();
-let cablesDirty = true;
+/** What the cables were last drawn from: which leads there are, and which are lit. */
+let lastWiring = "";
 
 type ThemeMode = "night" | "day";
 let themeMode: ThemeMode = "night";
@@ -2958,7 +2959,7 @@ interface RoomGeom {
  * GPUs clamp decorative off-screen depth so the stage layer doesn't balloon to
  * 4240x2776 (~340 MB unclipped at 2.75x DPR).
  */
-const RACK_D = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? 260 : 800;
+const RACK_D = COARSE ? 260 : 800;
 /**
  * How much of that depth the camera frames: "fit" frames the fronts, the
  * tray and what hangs above them as if the cabinets were this deep, so the
@@ -3503,10 +3504,15 @@ function drawCables(): void {
 	svg.classList.toggle("solo", inspecting() && depHover !== null);
 	const html = frag.join("");
 	const key = `${g.sceneW}x${g.sceneH}|${html}`;
-	cablesDirty = false;
+	lastWiring = wiringKey();
 	if (key === lastCables) return;
 	lastCables = key;
 	svg.innerHTML = html;
+}
+
+/** Everything the cables depend on besides where the ports are. Reads no layout. */
+function wiringKey(): string {
+	return `${leads().map((l) => `${l.key}:${l.from}:${l.to}`).join()}|${[...litSet()].join()}|${inspecting()}|${depHover ?? ""}`;
 }
 
 /** Lay the room out, keep it framed if the person has not moved the camera, and cable it. */
@@ -3519,7 +3525,8 @@ function relayout(measure = true): void {
 		drawCables();
 		return;
 	}
-	if (cablesDirty) drawCables();
+	// no cabinet changed, so no port moved: measure again only if the cables themselves differ
+	if (wiringKey() !== lastWiring) drawCables();
 }
 
 /**
@@ -3654,7 +3661,8 @@ function pulseChain(hops: Array<[string, boolean]>, startMs: number, color: stri
 }
 
 function flash(id: string, ms = 220): void {
-	if (!pulsesEnabled || Date.now() < (camera?.busyUntil ?? 0)) return;
+	// each flash repaints a whole cabinet face, so a phone shows them only with the requests
+	if ((COARSE && !pulsesEnabled) || Date.now() < (camera?.busyUntil ?? 0)) return;
 	const el = document.getElementById(id);
 	if (!el) return;
 	el.classList.add("hot");
@@ -3990,7 +3998,6 @@ function aboutSeen(): boolean {
 	}
 }
 
-let lastInspectKey = "";
 function syncModals(): void {
 	// however the launch's about was put away (close, Escape, a way in, "?"), that was once
 	if (aboutAtLaunch && !helpOpen) {
@@ -4002,11 +4009,6 @@ function syncModals(): void {
 		}
 	}
 	const podOpen = inspecting();
-	const inspectKey = `${selPod ?? ""}|${selComp ?? ""}`;
-	if (inspectKey !== lastInspectKey) {
-		lastInspectKey = inspectKey;
-		cablesDirty = true;
-	}
 	$("cartModal").hidden = !podOpen;
 	$("helpModal").hidden = !helpOpen;
 	for (const t of ["about", "read"] as const) {

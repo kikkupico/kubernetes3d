@@ -89,9 +89,12 @@ export const union = (a: Rect, b: Rect): Rect => ({
 // the camera: pan, zoom, pinch, fit — on one transformed stage
 // ==========================================================================
 
+/** A touch screen, so most likely a phone's GPU: some detail is traded for speed there. */
+export const COARSE = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+
 export const ZOOM_MIN = 0.08;
 /** Closer than this a phone has to hold each face at more pixels than it has memory for. */
-export const ZOOM_MAX = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? 1.4 : 2;
+export const ZOOM_MAX = COARSE ? 1.4 : 2;
 
 /**
  * The stage is always its own compositor layer, so a pan only slides a
@@ -144,7 +147,10 @@ export class Camera {
 	}
 
 	private repaintIfZoomed(): void {
-		if (Math.abs(this.zoom - this.paintedZoom) / Math.max(0.01, this.paintedZoom) < 0.15) return;
+		// a phone's GPU pays dearly for a repaint, and its dense screen hides a little
+		// softness; on a desk any change of zoom is painted sharp
+		const drift = Math.abs(this.zoom / this.paintedZoom - 1);
+		if (drift < (COARSE ? 0.15 : 1e-4)) return;
 		this.paintedZoom = this.zoom;
 		this.stage.classList.add("repaint");
 		requestAnimationFrame(() => requestAnimationFrame(() => this.stage.classList.remove("repaint")));

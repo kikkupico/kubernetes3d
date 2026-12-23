@@ -372,7 +372,7 @@ body[data-theme="day"] .amb-switch:hover .amb-switch-pill {
 .amb-button {
   cursor: pointer;
   border: none;
-  padding: 1.25px;
+  padding: 2px;
   background-color: ${night.buttonWell["background-color"]};
   box-shadow: ${night.buttonWell["box-shadow"]};
   border-radius: 14px;
@@ -409,7 +409,6 @@ body[data-theme="day"] .amb-button {
 .te-btn.is-on .amb-button-cap { box-shadow: ${night.buttonCapOn["box-shadow"]}, inset 0 0 0 1.5px var(--warn); }
 
 body[data-theme="day"] .amb-button-cap {
-  color: ${day.buttonCap["color"]};
   background-color: ${day.buttonCap["background-color"]};
   box-shadow: ${day.buttonCap["box-shadow"]};
 }

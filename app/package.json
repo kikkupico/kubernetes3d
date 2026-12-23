@@ -11,6 +11,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
+    "bake:ambient": "node scripts/bake-ambient.mjs",
     "record:tour": "node scripts/record-tour.mjs"
   },
   "devDependencies": {

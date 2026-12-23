@@ -83,7 +83,8 @@
 }
 
 /* ---- day mode semantic contrast tokens (baked static literals) ---- */
-body[data-theme="day"]{
+/* on the root as well: html paints the canvas behind the page (overscroll) */
+:root.day,body[data-theme="day"]{
   --accent:#d95a1c; --accent-ink:#fbf7f0;
   --ok:#2b7f44;
   --warn:#b57012;
