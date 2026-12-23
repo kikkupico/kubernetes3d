@@ -133,6 +133,21 @@ test.describe("kubernetes3d server room", () => {
 			await page.locator(`.jb[data-jump="${key}"]`).click();
 			await expect(page.locator(".jb.on")).toHaveAttribute("data-jump", key);
 		}
+
+		// at once, not when the camera gets there (420ms)
+		const lit = await page.evaluate(async () => {
+			const frame = () => new Promise((r) => requestAnimationFrame(r));
+			document.querySelector<HTMLElement>('.jb[data-jump="cp"]')!.click();
+			await frame();
+			await frame();
+			await frame();
+			const stage = document.getElementById("isoStage")!;
+			const early = stage.style.transform;
+			const on = document.querySelector<HTMLElement>(".jb.on")?.dataset.jump;
+			await new Promise((r) => setTimeout(r, 700));
+			return { on, wasMoving: stage.style.transform !== early };
+		});
+		expect(lit).toEqual({ on: "cp", wasMoving: true });
 	});
 
 	test("opens scenarios modal and starts and stops a scenario", async ({ page }) => {

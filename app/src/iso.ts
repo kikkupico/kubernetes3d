@@ -92,6 +92,13 @@ export const union = (a: Rect, b: Rect): Rect => ({
 /** A touch screen, so most likely a phone's GPU: some detail is traded for speed there. */
 export const COARSE = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
+/** Where the stage is put: its offset in the viewport and its scale. */
+export interface View {
+	x: number;
+	y: number;
+	zoom: number;
+}
+
 export const ZOOM_MIN = 0.08;
 /** Closer than this a phone has to hold each face at more pixels than it has memory for. */
 export const ZOOM_MAX = COARSE ? 1.4 : 2;
@@ -115,6 +122,8 @@ export class Camera {
 	private settle = 0;
 	/** The zoom the layer was last painted at. */
 	private paintedZoom = 1;
+	/** Where an animated move is heading, until it gets there. */
+	goal: View | null = null;
 	/** Until when the camera counts as moving: work that repaints the room waits for it. */
 	busyUntil = 0;
 	/** When the person last moved the camera themselves (ms since epoch). */
@@ -165,6 +174,7 @@ export class Camera {
 	stop(): void {
 		if (this.raf) cancelAnimationFrame(this.raf);
 		this.raf = 0;
+		this.goal = null;
 	}
 
 	animateTo(x: number, y: number, zoom: number, dur = 420): void {
@@ -177,6 +187,7 @@ export class Camera {
 			this.apply();
 			return;
 		}
+		this.goal = { x, y, zoom: z };
 		const s = { x: this.x, y: this.y, z: this.zoom };
 		const t0 = performance.now();
 		const step = (now: number) => {
@@ -188,6 +199,7 @@ export class Camera {
 			this.y = s.y + (y - s.y) * e;
 			this.apply();
 			this.raf = p < 1 ? requestAnimationFrame(step) : 0;
+			if (p >= 1) this.goal = null;
 		};
 		this.raf = requestAnimationFrame(step);
 	}
@@ -238,16 +250,16 @@ export class Camera {
 		this.animateTo(x, y, z, opts.animate === false ? 0 : 420);
 	}
 
-	/** The stage rectangle in view, in the uncovered part of the viewport. */
-	visible(): Rect {
+	/** The stage rectangle in view, in the uncovered part of the viewport: now, or from another view. */
+	visible(at: View = this): Rect {
 		const { w, h } = this.area();
-		return { x0: -this.x / this.zoom, y0: -this.y / this.zoom, x1: (w - this.x) / this.zoom, y1: (h - this.y) / this.zoom };
+		return { x0: -at.x / at.zoom, y0: -at.y / at.zoom, x1: (w - at.x) / at.zoom, y1: (h - at.y) / at.zoom };
 	}
 
 	/** The stage point at the middle of the viewport. */
-	centre(): Pt {
+	centre(at: View = this): Pt {
 		const { w, h } = this.area();
-		return { x: (w / 2 - this.x) / this.zoom, y: (h / 2 - this.y) / this.zoom };
+		return { x: (w / 2 - at.x) / at.zoom, y: (h / 2 - at.y) / at.zoom };
 	}
 
 	/**

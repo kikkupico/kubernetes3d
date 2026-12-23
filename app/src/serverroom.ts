@@ -50,7 +50,7 @@ import { addressOf, hostsOf } from "./ingress";
 import { INGRESS_CONTROLLER } from "./images";
 import { scenarioGroups, scenarios, type Scenario, type ScenarioStep } from "./scenarios";
 import { btn, esc, holoSwitch, led, mdot, rocker, seg } from "./widgets";
-import { COARSE, Camera, P, faceMatrix, onFace, rectOf, setOrigin, union, v3, type Face, type Pt, type Rect, type V3 } from "./iso";
+import { COARSE, Camera, P, faceMatrix, onFace, rectOf, setOrigin, union, v3, type Face, type Pt, type Rect, type V3, type View } from "./iso";
 
 /** Rack units drawn for pods in every node rack. A drawing size, not a Kubernetes limit. */
 const POD_SLOTS = 8;
@@ -3839,11 +3839,13 @@ const WHOLE = "*whole";
 
 function updateJumpActive(): void {
 	if (!camera) return;
-	const c = camera.centre();
+	// a camera on its way somewhere counts as there already: the pill answers the tap, not the arrival
+	const at = camera.goal ?? camera;
+	const c = camera.centre(at);
 	let best = "";
 	let bestD = Infinity;
 	// the room framed by the camera, or most of it in view, is the whole room, wherever the middle falls
-	const v = camera.visible();
+	const v = camera.visible(at);
 	const f = room?.fit;
 	if (camera.auto) {
 		best = WHOLE;
@@ -3860,8 +3862,10 @@ function updateJumpActive(): void {
 	if (picked) {
 		const vr = document.getElementById("isoViewport")?.getBoundingClientRect();
 		const r = picked.getBoundingClientRect();
-		const { w, h } = camera.area();
-		const inSight = vr && r.right > vr.left && r.left < vr.left + w && r.bottom > vr.top && r.top < vr.top + h;
+		// from the screen as it is now to the stage, which does not move
+		const sx = (px: number) => (px - (vr?.left ?? 0) - camera!.x) / camera!.zoom;
+		const sy = (py: number) => (py - (vr?.top ?? 0) - camera!.y) / camera!.zoom;
+		const inSight = vr && sx(r.right) > v.x0 && sx(r.left) < v.x1 && sy(r.bottom) > v.y0 && sy(r.top) < v.y1;
 		const key = picked.closest<HTMLElement>("[data-jump-key]")?.dataset.jumpKey ?? picked.closest<HTMLElement>("[data-node]")?.dataset.node ?? (picked.closest('[data-box="storage"]') ? "storage" : picked.closest(".wallplate") ? "out" : "");
 		if (inSight && key) {
 			best = key;
@@ -4416,6 +4420,8 @@ function initIsoCamera(): void {
 	const stage = document.getElementById("isoStage");
 	if (!vp || !stage) return;
 	let lastZoomText = "";
+	let jumpGoal: View | null = null;
+	let jumpAt = 0;
 	camera = new Camera(
 		vp,
 		stage,
@@ -4428,8 +4434,14 @@ function initIsoCamera(): void {
 					lbl.textContent = txt;
 				}
 			}
-			// Defer layout-reading jump strip updates until pan/zoom settles
-			if (settled !== false) updateJumpActive();
+			// it reads layout, so not on every frame: once when an animated move sets off,
+			// ten times a second under a finger, and once more when all is still
+			const now = performance.now();
+			const goal = camera?.goal ?? null;
+			if (settled === false && (goal ? goal === jumpGoal : now - jumpAt < 100)) return;
+			jumpGoal = goal;
+			jumpAt = now;
+			updateJumpActive();
 		},
 		reduceMotion,
 	);
