@@ -22,6 +22,17 @@ const { chromium } = require(path.join(APP_DIR, "node_modules", "@playwright/tes
 
 const ambientCss = readFileSync(path.join(APP_DIR, "node_modules/@ambientcss/css/src/ambient.css"), "utf8");
 const compCss = readFileSync(path.join(APP_DIR, "node_modules/@ambientcss/components/dist/styles.css"), "utf8");
+const version = (pkg) => JSON.parse(readFileSync(path.join(APP_DIR, `node_modules/@ambientcss/${pkg}/package.json`), "utf8")).version;
+
+// The parts are ambientcss 4's: one lamp, and solids of a stated height, depth
+// and edge. `metal` is the shade of the cabinet they sit in; a switch's cap is
+// the same pale paint day and night.
+const PILL = "color(srgb-linear .74 .72 .68)";
+const PARTS = {
+  night: { metal: 0.7112, pill: PILL, distance: 0.5 },
+  day: { metal: 0.92, pill: PILL, distance: 0.5 },
+};
+const WELL = "--amb-albedo:color(srgb-linear .004 .0043 .0055);--amb-bounce:0;";
 
 function lightingVars(t) {
   const c = Math.max(0, Math.min(1, t));
@@ -85,7 +96,7 @@ try {
     const vars = lightingVars(t);
     await page.setContent(`<!doctype html><html><head><style>${ambientCss}\n${compCss}\n:root{${Object.entries(vars).map(([k, v]) => `${k}:${v};`).join("")}}</style></head><body></body></html>`);
 
-    return await page.evaluate(({ shades, modeName }) => {
+    return await page.evaluate(({ shades, modeName, part, well }) => {
       const clamp01 = (v) => Math.max(0, Math.min(1, v));
       const lin2srgb = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
       const hex = (r, g, b, a = 1) => {
@@ -211,33 +222,71 @@ try {
       }
 
       // 2. Bake components
-      const buttonWell = probe("amb-button amb-groove", "", ["background-color", "box-shadow"]);
-      const buttonCap = probe("amb-button-cap ambient amb-chamfer amb-surface", "", ["background-color", "box-shadow", "color"]);
-      const buttonCapAfter = probe("amb-button-cap ambient amb-chamfer amb-surface", "", ["background-image"], "::after");
-      const buttonCapActive = probe("amb-button-cap ambient amb-chamfer amb-surface", "--amb-thickness:0.84;", ["box-shadow"]);
-      const buttonCapOn = probe("amb-button-cap ambient amb-chamfer amb-surface", "--amb-thickness:0.72;", ["box-shadow"]);
-      const switchTrack = probe("amb-switch-track amb-groove", "", ["background-color", "box-shadow"]);
-      const switchPill = probe("amb-switch-pill ambient amb-fillet amb-surface-convex", "--amb-shade:1.18;", ["background-color", "background-image", "box-shadow"]);
-      const switchPillHover = probe("amb-switch-pill ambient amb-fillet amb-surface-convex", "--amb-shade:1.18;background-color:color-mix(in oklab, var(--amb-lit), var(--amb-highlight-color) 12%);", ["background-color"]);
+      // A class the library no longer has bakes to nothing, without an error: stop there.
+      // (amb-scope: the lamp is worked out there, so a part with its own needs it.)
+      const solid = (classes, style) => {
+        const cls = `amb-scope ${classes}`;
+        const out = probe(cls, `--amb-light-distance:${part.distance};${style}`, ["box-shadow", "--_tone"]);
+        const el = document.createElement("div");
+        el.className = cls;
+        el.style.cssText = `--amb-light-distance:${part.distance};${style}background:var(--_tone);`;
+        document.body.appendChild(el);
+        const face = norm(getComputedStyle(el).backgroundColor);
+        el.remove();
+        if (out["box-shadow"] === "none" || isZeroAlphaHex(face)) throw new Error(`nothing to bake for "${cls}": is it still in @ambientcss/css?`);
+        return { face, shadow: out["box-shadow"] };
+      };
+      const cs0 = getComputedStyle(document.documentElement);
+      const L = ["--amb-light-x", "--amb-light-y"].map((p) => parseFloat(cs0.getPropertyValue(p)));
+      const light = (x, y) => `--amb-light-x:${x};--amb-light-y:${y};`;
+      // A unit's switch is the same part turned a quarter left, so its lamp is
+      // turned a quarter right: shadows fall the same way all over the room.
+      const turned = light(-L[1], L[0]);
+      const metal = `--amb-albedo:color(from ${cs0.getPropertyValue("--amb-albedo")} srgb-linear calc(r * ${part.metal}) calc(g * ${part.metal}) calc(b * ${part.metal}));`;
+      const key = (h) => solid("amb-raised amb-edge", `${metal}--amb-height:${h};--amb-gap:1.5;--amb-edge-width:.9;`);
+      const cap = key(2), capDown = key(0.4);
+      const track = (l) => solid("amb-sunk", `${well}${l}--amb-depth:6;`);
+      const pill = (l) => solid("amb-raised amb-edge", `${l}--amb-albedo:${part.pill};--amb-height:4;--amb-bounce:0;--amb-edge-width:.9;`);
+      const parts = { cap, capDown, track: track(""), trackV: track(turned), pill: pill(""), pillV: pill(turned) };
+      // The round-over of a unit's front, without a shadow: units touch.
+      parts.unit = solid("amb-edge", `--amb-edge-width:.8;`).shadow;
+
+      // The lamp's fade across a unit, as the library's own law has it for a far
+      // lamp (distance 1): the unit's colour in the middle, t = .5, and more or
+      // less light to the sides.
+      const light1 = (t) => {
+        const el = document.createElement("div");
+        el.className = "amb-scope amb-raised";
+        el.style.cssText = `--amb-light-distance:1;--amb-light-saturation:0%;--amb-albedo:color(srgb-linear .5 .5 .5);--_end-t:${t};background:var(--_tone);`;
+        document.body.appendChild(el);
+        const v = parseFloat(getComputedStyle(el).backgroundColor.match(/srgb-linear ([\d.]+)/)[1]);
+        el.remove();
+        return v;
+      };
+      const across = (Math.abs(L[0]) / Math.hypot(...L)) * 0.7;
+      const lin = (h) => { const v = parseInt(h, 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+      const fade = (hx) => {
+        const rgb = hx.slice(1).match(hx.length === 4 ? /./g : /../g).map((c) => lin(c.length === 1 ? c + c : c));
+        const stops = [0, 0.25, 0.5, 0.75, 1].map((p) => {
+          const g = light1(0.5 + (p - 0.5) * across) / light1(0.5);
+          return `${hex(...rgb.map((c) => lin2srgb(c * g)))} ${p * 100}%`;
+        });
+        return `linear-gradient(${L[0] < 0 ? 90 : 270}deg, ${stops.join(", ")})`;
+      };
+      parts.fade = fade(shadeHex["lit-srv"]);
+      parts.fadeOff = fade(shadeHex["lit-srv-off"]);
       const ledOff = probe("amb-led amb-led-off", "", ["background-color"]);
       const glass = probe("ambient amb-mat-glass amb-elevation-3", "", ["background-color", "background-image", "box-shadow", "backdrop-filter"]);
       const glassAfter = probe("ambient amb-mat-glass amb-elevation-3", "", ["border-top-width", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "filter", "transform", "box-shadow"], "::after");
 
       return {
         shadeHex,
-        buttonWell,
-        buttonCap,
-        buttonCapAfter,
-        buttonCapActive,
-        buttonCapOn,
-        switchTrack,
-        switchPill,
-        switchPillHover,
+        parts,
         ledOff,
         glass,
         glassAfter,
       };
-    }, { shades: SHADES, modeName });
+    }, { shades: SHADES, modeName, part: PARTS[modeName], well: WELL });
   }
 
   const night = await bakeMode("night", 0);
@@ -245,8 +294,8 @@ try {
 
   const css = `/* ==========================================================================
    Baked Ambient CSS for kubernetes3d (Night & Day)
-   Generated by scripts/bake-ambient.mjs from @ambientcss/css 3.1.0 +
-   @ambientcss/components 3.2.0 using real browser computed styles.
+   Generated by scripts/bake-ambient.mjs from @ambientcss/css ${version("css")} +
+   @ambientcss/components ${version("components")} using real browser computed styles.
    Zero universal (*) rules, zero runtime color(from ...) / color-mix() /
    calc() lighting evaluations.
    ========================================================================== */
@@ -260,11 +309,17 @@ try {
   --ambx-radius-lg: 12px;
   --amb-highlight-color: #e0611f;
 ${Object.entries(night.shadeHex).map(([k, v]) => `  --${k}: ${v};`).join("\n")}
+  --unit-edge: ${night.parts.unit};
+  --lit-srv-fade: ${night.parts.fade};
+  --lit-srv-off-fade: ${night.parts.fadeOff};
 }
 
 body[data-theme="day"] {
   --amb-highlight-color: #d95a1c;
 ${Object.entries(day.shadeHex).map(([k, v]) => `  --${k}: ${v};`).join("\n")}
+  --unit-edge: ${day.parts.unit};
+  --lit-srv-fade: ${day.parts.fade};
+  --lit-srv-off-fade: ${day.parts.fadeOff};
 }
 
 /* ---------- Switch / Latch mechanism (from @ambientcss/components) ---------- */
@@ -335,53 +390,41 @@ ${Object.entries(day.shadeHex).map(([k, v]) => `  --${k}: ${v};`).join("\n")}
   transform: translateY(-50%) translateX(calc(var(--ambx-latch-inset) + var(--ambx-percent) * (var(--ambx-switch-w) - var(--ambx-latch-thumb-w) - 2 * var(--ambx-latch-inset))));
 }
 
-/* ---------- Baked Switch Track & Pill ---------- */
-.amb-switch-track {
+/* ---------- Baked Switch: a cap in a dark well, with a light when on ---------- */
+.amb-switch-track, .amb-switch-pill {
   position: absolute;
   inset: 0;
   border-radius: 9999px;
-  background-color: ${night.switchTrack["background-color"]};
-  box-shadow: ${night.switchTrack["box-shadow"]};
 }
-body[data-theme="day"] .amb-switch-track {
-  background-color: ${day.switchTrack["background-color"]};
-  box-shadow: ${day.switchTrack["box-shadow"]};
-}
-
-.amb-switch-pill {
+.amb-switch-track { overflow: hidden; }
+.amb-switch-track::after {
+  content: "";
   position: absolute;
-  inset: 0;
-  border-radius: 9999px;
-  background-color: ${night.switchPill["background-color"]};
-  background-image: ${night.switchPill["background-image"]};
-  box-shadow: ${night.switchPill["box-shadow"]};
+  top: calc(50% - 1px);
+  left: 17%;
+  width: 22%;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--amb-highlight-color);
+  opacity: var(--ambx-percent);
 }
-.amb-switch:hover .amb-switch-pill {
-  background-color: ${night.switchPillHover["background-color"]};
-}
-body[data-theme="day"] .amb-switch-pill {
-  background-color: ${day.switchPill["background-color"]};
-  background-image: ${day.switchPill["background-image"]};
-  box-shadow: ${day.switchPill["box-shadow"]};
-}
-body[data-theme="day"] .amb-switch:hover .amb-switch-pill {
-  background-color: ${day.switchPillHover["background-color"]};
-}
+.amb-switch-track { background-color: ${night.parts.track.face}; box-shadow: ${night.parts.track.shadow}; }
+.unitsw .amb-switch-track { box-shadow: ${night.parts.trackV.shadow}; }
+.amb-switch-pill { background-color: ${night.parts.pill.face}; box-shadow: ${night.parts.pill.shadow}; }
+.unitsw .amb-switch-pill { box-shadow: ${night.parts.pillV.shadow}; }
+body[data-theme="day"] .amb-switch-track { background-color: ${day.parts.track.face}; box-shadow: ${day.parts.track.shadow}; }
+body[data-theme="day"] .unitsw .amb-switch-track { box-shadow: ${day.parts.trackV.shadow}; }
+body[data-theme="day"] .amb-switch-pill { background-color: ${day.parts.pill.face}; box-shadow: ${day.parts.pill.shadow}; }
+body[data-theme="day"] .unitsw .amb-switch-pill { box-shadow: ${day.parts.pillV.shadow}; }
 
-/* ---------- Baked Button ---------- */
+/* ---------- Baked Button: a cap in an opening, a little proud of the panel ---------- */
 .amb-button {
   cursor: pointer;
   border: none;
   padding: 2px;
-  background-color: ${night.buttonWell["background-color"]};
-  box-shadow: ${night.buttonWell["box-shadow"]};
+  background: none;
   border-radius: 14px;
 }
-body[data-theme="day"] .amb-button {
-  background-color: ${day.buttonWell["background-color"]};
-  box-shadow: ${day.buttonWell["box-shadow"]};
-}
-
 .amb-button-cap {
   display: grid;
   place-items: center;
@@ -389,35 +432,12 @@ body[data-theme="day"] .amb-button {
   border-radius: 12px;
   text-transform: uppercase;
   font-weight: 600;
-  color: ${night.buttonCap["color"]};
-  background-color: ${night.buttonCap["background-color"]};
-  box-shadow: ${night.buttonCap["box-shadow"]};
-  position: relative;
-  isolation: isolate;
 }
-.amb-button-cap::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
-  background-image: ${night.buttonCapAfter["background-image"]};
-}
-.amb-button:hover .amb-button-cap { color: #e0611f; }
-.amb-button:active .amb-button-cap { box-shadow: ${night.buttonCapActive["box-shadow"]}; }
-.te-btn.is-on .amb-button-cap { box-shadow: ${night.buttonCapOn["box-shadow"]}, inset 0 0 0 1.5px var(--warn); }
-
-body[data-theme="day"] .amb-button-cap {
-  background-color: ${day.buttonCap["background-color"]};
-  box-shadow: ${day.buttonCap["box-shadow"]};
-}
-body[data-theme="day"] .amb-button-cap::after {
-  background-image: ${day.buttonCapAfter["background-image"]};
-}
-body[data-theme="day"] .amb-button:hover .amb-button-cap { color: #d95a1c; }
-body[data-theme="day"] .amb-button:active .amb-button-cap { box-shadow: ${day.buttonCapActive["box-shadow"]}; }
-body[data-theme="day"] .te-btn.is-on .amb-button-cap { box-shadow: ${day.buttonCapOn["box-shadow"]}, inset 0 0 0 1.5px var(--warn); }
+.amb-button:hover .amb-button-cap { color: var(--amb-highlight-color); }
+.amb-button-cap { background-color: ${night.parts.cap.face}; box-shadow: ${night.parts.cap.shadow}; }
+.amb-button:active .amb-button-cap, .te-btn.is-on .amb-button-cap { box-shadow: ${night.parts.capDown.shadow}; }
+body[data-theme="day"] .amb-button-cap { background-color: ${day.parts.cap.face}; box-shadow: ${day.parts.cap.shadow}; }
+body[data-theme="day"] .amb-button:active .amb-button-cap, body[data-theme="day"] .te-btn.is-on .amb-button-cap { box-shadow: ${day.parts.capDown.shadow}; }
 
 /* ---------- Baked LED ---------- */
 .amb-led {

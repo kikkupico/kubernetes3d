@@ -194,5 +194,5 @@ refuses Bindings from a scheduler that has been stopped but is still shutting do
 - `src/serverroom.ts` · `src/serverroom.css` — the room, cabling measured off the DOM,
   request animation, the pod inspector and terminal, the kubectl board and the status bar.
 - `src/style.css` — the material: tokens, type scale, chrome, readouts, keys. The
-  graphite is an ambientcss 3 `--amb-albedo`, so every key and well is lit from it.
+  graphite is an ambientcss 4 `--amb-albedo`, so every key and well is lit from it.
 - `src/widgets.ts` — the ambientcss-based parts: keys, switches, lamps, meters.
