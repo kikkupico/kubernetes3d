@@ -751,7 +751,7 @@ function controlPlaneHtml(): string {
 				name: `etcd <span class="dim">key-value store</span>`,
 				// until kube-apiserver has used it once there is nothing in it, and nothing to stop
 				power: absent("apiserver") || sim.stateOf("apiserver") === "starting" ? "" : componentSwitch("etcd", "etcd"),
-				readout: !up("etcd") ? "stopped<br>data kept on disk" : absent("apiserver") ? "empty" : `revision ${sim.etcdRev}`,
+				readout: !up("etcd") ? "stopped<br>data kept on disk" : absent("apiserver") ? "empty" : `<span data-live="etcd-rev" data-digits="${String(sim.etcdRev).length}"></span>`,
 				ports: `<i class="pt hba" id="etcd-p" title="to kube-apiserver"></i>`,
 			});
 	const scheduler = absent("scheduler")
@@ -3935,6 +3935,7 @@ function render(): void {
 		...nodeNames().map((n) => nodeRackHtml(n)),
 		spareRackHtml(),
 	]);
+	fillLive();
 	$("dcrow").classList.toggle("frozen", sim.frozen);
 	const jh = jumpHtml();
 	if (jh !== lastJumpHtml) {
@@ -3949,6 +3950,20 @@ function render(): void {
 	}
 	syncModals();
 	requestAnimationFrame(() => relayout(roomChanged));
+}
+
+/**
+ * etcd's revision moves a few times a second even when nothing else does (leases,
+ * node status). It is left blank in the cabinet's markup and written here, so a
+ * tick changes one text node instead of rebuilding the cabinet and laying the room
+ * out again. The markup carries its digit count: a longer number is laid out anew.
+ */
+function fillLive(): void {
+	const el = document.querySelector<HTMLElement>('#dcrow [data-live="etcd-rev"]');
+	if (!el) return;
+	const text = `revision ${sim.etcdRev}`;
+	if (!el.firstChild) el.textContent = text;
+	else if (el.firstChild.nodeValue !== text) el.firstChild.nodeValue = text;
 }
 
 /** Replace an element's markup only if it is different: an equal rewrite still repaints. */
@@ -4026,13 +4041,15 @@ function syncModals(): void {
 	// every framing (whole room, a cabinet, a scenario following a node) keeps clear of it
 	if (camera) {
 		const panel = $("cartModal");
+		const was = camera.inset;
 		camera.inset = !podOpen
 			? { right: 0, bottom: 0 }
 			: narrow.matches
 				? { right: 0, bottom: panel.offsetHeight }
 				: // the panel, and the same inset again on its far side (both are --edge in the CSS)
 					{ right: panel.offsetWidth + 2 * (parseFloat(getComputedStyle(panel).right) || 0), bottom: 0 };
-		updateZoomLimits();
+		// measuring the view lays the page out: only when what covers it changed (relayout does the rest)
+		if (was.right !== camera.inset.right || was.bottom !== camera.inset.bottom) updateZoomLimits();
 	}
 	if (!podOpen) termPod = null;
 	$("helpbtn").setAttribute("aria-expanded", String(helpOpen));

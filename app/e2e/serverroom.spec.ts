@@ -150,6 +150,20 @@ test.describe("kubernetes3d server room", () => {
 		expect(lit).toEqual({ on: "cp", wasMoving: true });
 	});
 
+	test("etcd's revision ticks without rebuilding its cabinet", async ({ page }) => {
+		await skipWelcomeModal(page);
+		await page.goto("/?start=demo");
+		await expect(page.locator('.jb[data-jump="node-3"]')).toBeVisible({ timeout: 15_000 });
+		const revision = page.locator('[data-live="etcd-rev"]');
+		// three digits and a settled cluster: a longer number, or news, may rebuild it
+		await expect(revision).toHaveText(/^revision [2-9]\d\d$/, { timeout: 20_000 });
+		await expect(page.locator(".srv.acted, .srv.just")).toHaveCount(0, { timeout: 20_000 });
+		const before = await revision.textContent();
+		const cabinet = await page.locator(".rack.cprack").elementHandle();
+		await expect(revision).not.toHaveText(before!, { timeout: 10_000 });
+		expect(await cabinet!.evaluate((el) => el.isConnected)).toBe(true);
+	});
+
 	test("opens scenarios modal and starts and stops a scenario", async ({ page }) => {
 		await skipWelcomeModal(page);
 		await page.goto("/");
