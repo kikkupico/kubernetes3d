@@ -38,7 +38,9 @@
 // not told, and shows its last known state until it notices, as a real one does.
 // ==========================================================================
 
-import "./ambient-baked.css";
+import "@ambientcss/css/ambient.css";
+import "@ambientcss/components/styles.css";
+import "./light.css";
 import "./style.css";
 import "./serverroom.css";
 
@@ -49,7 +51,7 @@ import { INGRESS_IMAGE, PROXY_IMAGE, SHOP_HOST, presets } from "./manifests";
 import { addressOf, hostsOf } from "./ingress";
 import { INGRESS_CONTROLLER } from "./images";
 import { scenarioGroups, scenarios, type Scenario, type ScenarioStep } from "./scenarios";
-import { btn, esc, holoSwitch, led, mdot, rocker, seg } from "./widgets";
+import { GLASS, btn, esc, holoSwitch, led, mdot, rocker, seg } from "./widgets";
 import { COARSE, Camera, P, faceMatrix, onFace, rectOf, setOrigin, union, v3, type Face, type Pt, type Rect, type V3, type View } from "./iso";
 
 /** Rack units drawn for pods in every node rack. A drawing size, not a Kubernetes limit. */
@@ -154,8 +156,7 @@ let themeChosen = false;
 let themeFade: ViewTransition | null = null;
 
 /**
- * Switch baked theme lighting (night / day) via body[data-theme] — no runtime
- * CSS custom property sweeps or universal-selector recalculations.
+ * Switch the room's lamp and paint (light.css) between night and day, in one step.
  */
 function applyLighting(next: ThemeMode): void {
 	if (document.body.dataset.theme !== next) {
@@ -571,13 +572,13 @@ function unitHtml(opts: {
 	return `
 	<div class="ru ${nm.two ? "two" : ""}">
 		<span class="ulab"></span>
-		<div class="srv appl ${nm.two ? "two" : ""} ${opts.cls} ${opts.state} ${opts.comp && selComp === opts.comp ? "sel" : ""}" ${opts.comp ? `data-comp="${esc(opts.comp)}"` : ""} ${opts.title ? `title="${esc(opts.title)}"` : ""}>
+		<div class="srv ambient amb-fillet appl ${nm.two ? "two" : ""} ${opts.cls} ${opts.state} ${opts.comp && selComp === opts.comp ? "sel" : ""}" ${opts.comp ? `data-comp="${esc(opts.comp)}"` : ""} ${opts.title ? `title="${esc(opts.title)}"` : ""}>
 			<i class="ear l"></i>
 			<div class="lamps"><i class="pwr amb-led"></i><i class="st amb-led" ${opts.lampId ? `id="${opts.lampId}"` : ""}></i></div>
 			<div class="sbody">
 				${nm.two ? `<div class="shead">${nm.html}${opts.power ?? ""}</div>` : nm.html}
 				<div class="srvface">
-					${readout ? `<span class="disp">${readout}</span>` : ""}
+					${readout ? `<span class="${GLASS} disp">${readout}</span>` : ""}
 					${opts.sub ? `<span class="simg">${opts.sub}</span>` : ""}
 				</div>
 			</div>
@@ -607,11 +608,11 @@ function tallUnitHtml(
 ): string {
 	const nm = bigName(name);
 	const cols = side && !nm.two;
-	const disp = readout ? `<span class="disp">${readout}</span>` : "";
+	const disp = readout ? `<span class="${GLASS} disp">${readout}</span>` : "";
 	return `
 	<div class="ru tall ${cols ? "" : "two"}" style="min-height:${height}px;">
 		<span class="ulab"></span>
-		<div class="srv appl ${cols ? "cols" : "two"} ${cls} ${state} ${comp && selComp === comp ? "sel" : ""}" ${comp ? `data-comp="${esc(comp)}"` : ""}>
+		<div class="srv ambient amb-fillet appl ${cols ? "cols" : "two"} ${cls} ${state} ${comp && selComp === comp ? "sel" : ""}" ${comp ? `data-comp="${esc(comp)}"` : ""}>
 			<i class="ear l"></i>
 			<div class="lamps"><i class="pwr amb-led"></i><i class="st amb-led"></i></div>
 			<div class="sbody">
@@ -631,7 +632,7 @@ function tallUnitHtml(
 /** Unused rack space. Blanking panel, nothing written on it. */
 function blankHtml(u: number | string = "", inner = ""): string {
 	// an empty pod slot is a pod's size, so a pod arriving does not move the rack
-	return `<div class="ru ${u !== "" ? "podslot" : ""}"><span class="ulab"></span><div class="srv blank">${inner}</div></div>`;
+	return `<div class="ru ${u !== "" ? "podslot" : ""}"><span class="ulab"></span><div class="srv ambient amb-fillet blank">${inner}</div></div>`;
 }
 
 /**
@@ -642,7 +643,7 @@ function emptySlotHtml(name: string, label: string, act: string, blocked: string
 	return `
 	<div class="ru ${height ? "tall" : ""}" ${height ? `style="min-height:${height}px;"` : ""}>
 		<span class="ulab"></span>
-		<div class="srv blank slot">
+		<div class="srv ambient amb-fillet blank slot">
 			<span class="slotname">${name}</span>
 			${
 				blocked
@@ -657,7 +658,7 @@ function emptySlotHtml(name: string, label: string, act: string, blocked: string
 function componentSwitch(id: ComponentId, name: string): string {
 	const on = sim.stateOf(id) !== "off";
 	const label = `${on ? "stop" : "run"} ${name}`;
-	return `<span class="unitsw" title="${esc(label)}">${rocker(on, `component|${id}`, "run", "stop", label)}</span>`;
+	return `<span class="unitsw amb-scope" title="${esc(label)}">${rocker(on, `component|${id}`, "run", "stop", label)}</span>`;
 }
 
 function rackShell(opts: {
@@ -691,7 +692,7 @@ function rackShell(opts: {
 				<div class="rkpost r"></div>
 				<div class="rkmgr"></div>
 			</div>
-			<div class="rkfoot">${opts.foot.map((f) => (f.startsWith("~") ? `<span>${f.slice(1)}</span>` : `<span class="disp">${f}</span>`)).join("")}</div>
+			<div class="rkfoot">${opts.foot.map((f) => (f.startsWith("~") ? `<span>${f.slice(1)}</span>` : `<span class="${GLASS} disp">${f}</span>`)).join("")}</div>
 			<div class="rkplinth" aria-hidden="true"><i></i><i></i></div>
 			<i class="rkhinge" aria-hidden="true"></i><i class="rkhandle" aria-hidden="true"></i>
 		</div>
@@ -814,7 +815,7 @@ function controlPlaneHtml(): string {
 		head: `${mdot(up("apiserver") ? "var(--accent)" : "off")}control plane`,
 		zone: "",
 		// printed: what the rack is; lit: what kube-apiserver is doing (the node strip's podCIDR sits where its window does)
-		ctl: `<span class="ctlk">namespace</span><span class="ctlv">kube-system</span><span class="disp end" ${!reach && api && live ? `title="watches open on kube-apiserver"` : ""}>${status}</span>`,
+		ctl: `<span class="ctlk">namespace</span><span class="ctlv">kube-system</span><span class="${GLASS} disp end" ${!reach && api && live ? `title="watches open on kube-apiserver"` : ""}>${status}</span>`,
 		// three blanks at least; the rack's spare U go to them. Not four: kube-controller-manager's
 		// heartbeat countdown takes a second line during a node failure, and that U must not grow the room
 		stack: apiserver + etcd + scheduler + cm + blankHtml() + blankHtml() + blankHtml(),
@@ -846,7 +847,7 @@ function podNetworkHtml(): string {
 		180,
 		`pod network <span class="dim">CNI</span>`,
 		`every pod gets an IP from its node's podCIDR`,
-		`<div class="swports">${ports}</div><div class="lcd swroutes">${routes || `<span class="dim">no nodes</span>`}</div>`,
+		`<div class="swports">${ports}</div><div class="${GLASS} lcd swroutes">${routes || `<span class="dim">no nodes</span>`}</div>`,
 		"",
 		"up",
 		"",
@@ -928,7 +929,7 @@ function ingressHtml(ing: V1Ingress): string {
 		96,
 		`${esc(name)} <span class="dim">Ingress · class ${esc(ing.spec?.ingressClassName ?? "none")}</span>`,
 		"",
-		`<div class="lcd swroutes"><span class="dim">${esc(hostsOf(ing))}</span><br>${rules}</div>`,
+		`<div class="${GLASS} lcd swroutes"><span class="dim">${esc(hostsOf(ing))}</span><br>${rules}</div>`,
 		ingressServed(ing) ? `address<br>${esc(addressOf(ing) || "—")}` : "no controller<br>follows it",
 		ingressServed(ing) ? "up" : "boot",
 		"",
@@ -1155,7 +1156,7 @@ function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: bo
 	return `
 	<div class="ru two">
 		<span class="ulab"></span>
-		<div class="srv pod two ${lamp} ${selPod === podName ? "sel" : ""} ${isMarked(podName) ? "just" : ""}" data-sel="${esc(podName)}"
+		<div class="srv ambient amb-fillet pod two ${lamp} ${selPod === podName ? "sel" : ""} ${isMarked(podName) ? "just" : ""}" data-sel="${esc(podName)}"
 			title="pod/${esc(podName)} · ${esc(status)} · ${podReadyCol(pod)} container${multi ? "s" : ""} ready${ip ? ` · ${esc(ip)}` : ""} · click to inspect">
 			<i class="ear l"></i>
 			<div class="sbody">
@@ -1163,7 +1164,7 @@ function podUnitHtml(nodeName: string, i: number, powered: boolean, cordoned: bo
 			<div class="srvface">
 				${containersOf(pod).map((c) => containerLcdHtml(pod, c, lamp, c.spec === mainContainer(pod) ? step : undefined)).join("")}
 				${sim.claimVolumesOf(pod).map((v) => volumeLcdHtml(v, lamp, sandbox)).join("")}
-				<div class="pz ${sandbox && lamp !== "off" ? "lit" : ""}" title="${noSandbox(pod) && ip ? "no container will run again, so the kubelet stopped the sandbox too" : ip ? `pause container: it holds the pod's network namespace and its IP, ${esc(ip)}. ${multi ? "Every container joins it, so they share one localhost, and a restart keeps the IP" : "The app container joins it, so a restart keeps the IP"}` : sandbox ? "the sandbox is up; the kubelet has not posted its IP to the API yet" : "no sandbox yet: the pause container, and with it the IP, comes before the app container"}"><i>pause</i><span class="disp">${noSandbox(pod) && ip ? '<span class="dim">stopped</span>' : ip ? esc(ip) : sandbox ? '<span class="dim">&lt;none&gt;</span>' : '<span class="dim">no sandbox</span>'}</span></div>
+				<div class="pz ${sandbox && lamp !== "off" ? "lit" : ""}" title="${noSandbox(pod) && ip ? "no container will run again, so the kubelet stopped the sandbox too" : ip ? `pause container: it holds the pod's network namespace and its IP, ${esc(ip)}. ${multi ? "Every container joins it, so they share one localhost, and a restart keeps the IP" : "The app container joins it, so a restart keeps the IP"}` : sandbox ? "the sandbox is up; the kubelet has not posted its IP to the API yet" : "no sandbox yet: the pause container, and with it the IP, comes before the app container"}"><i>pause</i><span class="${GLASS} disp">${noSandbox(pod) && ip ? '<span class="dim">stopped</span>' : ip ? esc(ip) : sandbox ? '<span class="dim">&lt;none&gt;</span>' : '<span class="dim">no sandbox</span>'}</span></div>
 			</div>
 			</div>
 			<div class="ports3"><i class="pt nic" id="nic-${esc(nodeName)}-${i}" title="veth · from the pause container's network namespace into cni0"></i></div>
@@ -1218,7 +1219,7 @@ function containerLcdHtml(pod: V1Pod, c: PodContainer, lamp: Tone | "off", step:
 				: "A sidecar: it shares the pod's IP and localhost with the other containers, and the kubelet restarts it on its own"
 	}`;
 	// one line, side by side: the state on the left, the image and restarts on the right
-	return `<div class="pz ctr ${lit ? "lit" : ""}" title="${esc(tip)}"><i>${esc(c.spec.name)}</i><span class="disp"><span class="cst">${line1}</span><span class="cimg">${esc(c.spec.image ?? "")}${restarts > 0 ? ` <span class="${tone === "fault" ? "rst crit" : "rst"}">↻${restarts}</span>` : ""}</span></span></div>`;
+	return `<div class="pz ctr ${lit ? "lit" : ""}" title="${esc(tip)}"><i>${esc(c.spec.name)}</i><span class="${GLASS} disp"><span class="cst">${line1}</span><span class="cimg">${esc(c.spec.image ?? "")}${restarts > 0 ? ` <span class="${tone === "fault" ? "rst crit" : "rst"}">↻${restarts}</span>` : ""}</span></span></div>`;
 }
 
 /** Where a pod's volume has got to, from the claim, the attachment and the sandbox (the kubelet mounts before it makes one). */
@@ -1237,7 +1238,7 @@ function volumeLcdHtml(v: PodVolume, lamp: Tone | "off", mounted: boolean): stri
 	const tip = `volume ${v.name}, mounted at ${v.mountPath ?? "—"} · PersistentVolumeClaim ${v.claimName} · ${
 		v.pv ? `${v.network ? "a network disk" : "on the node's own disk"}, PersistentVolume ${v.pv.metadata?.name ?? ""}` : "not bound to a PersistentVolume yet"
 	}. It outlives this pod`;
-	return `<div class="pz ctr vol ${lamp !== "off" ? "lit" : ""}" title="${esc(tip)}"><i>${esc(v.name)}</i><span class="disp"><span class="cst"><span class="pst ${lamp === "off" ? "" : tone}">${text}</span></span><span class="cimg"><b class="dsk ${lamp === "off" ? "" : tone}"></b>${esc(v.claimName)}${size ? ` ${esc(size)}` : ""}</span></span></div>`;
+	return `<div class="pz ctr vol ${lamp !== "off" ? "lit" : ""}" title="${esc(tip)}"><i>${esc(v.name)}</i><span class="${GLASS} disp"><span class="cst"><span class="pst ${lamp === "off" ? "" : tone}">${text}</span></span><span class="cimg"><b class="dsk ${lamp === "off" ? "" : tone}"></b>${esc(v.claimName)}${size ? ` ${esc(size)}` : ""}</span></span></div>`;
 }
 
 function nodeComponentsHtml(nodeName: string, powered: boolean, cordoned: boolean): string {
@@ -1314,7 +1315,7 @@ function nodeRackHtml(nodeName: string): string {
 		? `<div class="tor bridge bare"><span class="torname">no cni0</span><span class="blanknote">a CNI plugin makes this bridge</span></div>`
 		: `
 		<div class="tor bridge ${selComp === `cni0:${nodeName}` ? "sel" : ""}" data-comp="cni0:${esc(nodeName)}">
-			<div class="brname"><span class="torname">cni0 · bridge</span><span class="disp">${allocated}/254 pod IPs</span></div>
+			<div class="brname"><span class="torname">cni0 · bridge</span><span class="${GLASS} disp">${allocated}/254 pod IPs</span></div>
 			<div class="ports">${ports}</div>
 			<i class="progport" id="br-${esc(nodeName)}" title="Service traffic arrives here, DNATed by the node's iptables rules"></i>
 			<i class="uplinkport" id="up-${esc(nodeName)}" title="onto the pod network"></i>
@@ -1332,7 +1333,7 @@ function nodeRackHtml(nodeName: string): string {
 			<div class="cl">${led(powered ? "g blink" : "")}<span class="lbl">kubelet</span></div>
 			${btn(cordoned ? "uncordon" : "cordon", { act: `cordon|${nodeName}`, on: cordoned, tiny: true, disabled: !sim.apiOk })}
 			${btn("drain", { act: `drain|${nodeName}`, on: sim.isDraining(nodeName), tiny: true, title: drainTitle(nodeName), disabled: !sim.isDraining(nodeName) && ((cordoned && sim.drainablePods(nodeName).length === 0) || !sim.apiOk || !powered) })}
-			<span class="disp cidr">${esc(podCidrOf(nodeName))}</span>`,
+			<span class="${GLASS} disp cidr">${esc(podCidrOf(nodeName))}</span>`,
 		stack: rulesRowHtml(nodeName, powered) + bridge + nodeComponentsHtml(nodeName, powered, cordoned) + units,
 		foot: [
 			`${count} pod${count === 1 ? "" : "s"} · ${esc(nodeIpOf(nodeName))}`,
@@ -1363,7 +1364,7 @@ function rulesRowHtml(nodeName: string, powered: boolean): string {
 		: `${rulesView.size} Service${rulesView.size === 1 ? "" : "s"} · ${targets} DNAT${proxy === "off" ? " · stale" : ""}`;
 	return `
 		<div class="tor nfrules ${fresh ? "fresh" : ""} ${selComp === `rules:${nodeName}` ? "sel" : ""}" data-comp="rules:${esc(nodeName)}">
-			<div class="brname"><span class="torname">eth0 · iptables</span><span class="disp">${readout}</span></div>
+			<div class="brname"><span class="torname">eth0 · iptables</span><span class="${GLASS} disp">${readout}</span></div>
 			<i class="nflamp" id="rules-lamp-${esc(nodeName)}" title="lights for each packet the rules rewrite"></i>
 			<i class="pt wan" id="np-${esc(nodeName)}" title="eth0 ${esc(nodeIpOf(nodeName))}${np ? `: NodePort ${np} is open here` : ""}"></i>
 			<i class="progport" id="rules-in-${esc(nodeName)}" title="kube-proxy writes these rules"></i>
@@ -1381,7 +1382,7 @@ function spareRackHtml(): string {
 		attrs: `data-jump-key="spare"`,
 		head: `${mdot("off")}${esc(name)} <span class="npill off">not joined</span>`,
 		zone: "",
-		ctl: `<div class="lcd" style="flex:1;"><span class="dim">${blocked ? esc(blocked) : "not in this cluster yet"}</span></div>`,
+		ctl: `<div class="${GLASS} lcd" style="flex:1;"><span class="dim">${blocked ? esc(blocked) : "not in this cluster yet"}</span></div>`,
 		stack:
 			emptySlotHtml("kubelet · containerd", "kubeadm join", "join", blocked, 128) +
 			Array.from({ length: POD_SLOTS + 1 }, () => blankHtml()).join(""),
@@ -1524,7 +1525,7 @@ function wallDisplayHtml(): string {
 			: `<div class="bootreq ${said ? "said" : ""}"><span class="bqlab">Pending · ${pending.length}</span>${chips}${pending.length > 3 ? `<span class="bq more">+${pending.length - 3}</span>` : ""}<span class="bqnote">${why}</span></div>`;
 
 	return `
-	<div class="wdscreen">
+	<div class="${GLASS} wdscreen">
 		<div class="vitals">${vitals}</div>
 		${pend}
 	</div>
@@ -2528,7 +2529,7 @@ function guideHtml(): string {
 	const happened = last && (next || sim.isComplete())
 		? `<div class="bghd">${esc(last.title)} <span class="dim">· what changed</span></div>
 			<p class="bgtext">${esc(last.result(sim))}</p>
-			<div class="disp wide">${esc(last.readout(sim)).replace(/\n/g, "<br>")}</div>`
+			<div class="${GLASS} disp wide">${esc(last.readout(sim)).replace(/\n/g, "<br>")}</div>`
 		: "";
 	const blocked = next?.blocked(sim);
 	const now = next
@@ -2675,10 +2676,10 @@ function deploymentHtml(): string {
 					(v) =>
 						`<button class="segb ${v === image ? "on" : ""} ${v.includes("rc") ? "risky" : ""}" type="button" data-act="setimg|${v}" ${v === image ? 'aria-pressed="true"' : ""} title="${v.includes("rc") ? "a broken release candidate: it exits on start" : `kubectl set image deployment/web web=${v}`}">${esc(v)}</button>`,
 				).join("")}</span></div>${sidecars
-					.map((c) => `<div class="wbfield"><span class="wbk">sidecar</span><span class="disp">${esc(c.name)} · ${esc(c.image ?? "")}</span></div>`)
+					.map((c) => `<div class="wbfield"><span class="wbk">sidecar</span><span class="${GLASS} disp">${esc(c.name)} · ${esc(c.image ?? "")}</span></div>`)
 					.join("")}`
 			: dep
-				? `<div class="wbfield"><span class="wbk">image</span><span class="disp">${esc(image)}</span></div>`
+				? `<div class="wbfield"><span class="wbk">image</span><span class="${GLASS} disp">${esc(image)}</span></div>`
 				: "";
 	const f = foldable("deployment");
 	return `
@@ -2690,7 +2691,7 @@ function deploymentHtml(): string {
 		<div class="wbfield"><span class="wbk">replicas</span>
 			<span class="wbstepper">
 				<button class="wbstep" type="button" data-act="replicas|-1" aria-label="scale down" ${!dep || replicas <= 0 ? "disabled" : ""}>−</button>
-				<b class="disp num">${replicas}</b>
+				<b class="${GLASS} disp num">${replicas}</b>
 				<button class="wbstep" type="button" data-act="replicas|1" aria-label="scale up" ${!dep || replicas >= 8 ? "disabled" : ""}>+</button>
 			</span>
 		</div>
@@ -2699,7 +2700,7 @@ function deploymentHtml(): string {
 			<button class="segb ${strategy === "RollingUpdate" ? "on" : ""}" type="button" data-act="strategy|RollingUpdate" title="maxSurge 1, maxUnavailable 1">RollingUpdate</button>
 			<button class="segb ${strategy === "Recreate" ? "on" : ""}" type="button" data-act="strategy|Recreate" title="delete every old pod before creating any new one">Recreate</button>
 		</span></div>` : ""}
-		<div class="disp wide">${roLine}</div>
+		<div class="${GLASS} disp wide">${roLine}</div>
 		${dep ? `<div class="wbrow"><button class="wblink" type="button" data-act="roll">kubectl rollout restart</button></div>` : ""}
 	</div>`;
 }
@@ -2807,13 +2808,13 @@ function boardHtml(): string {
 			<div class="wbfield"><span class="wbk">rate</span>
 				<span class="wbstepper">
 					<button class="wbstep" type="button" data-act="rps|-1" aria-label="fewer requests per second" ${sim.rps <= 0 ? "disabled" : ""}>−</button>
-					<b class="disp num">${sim.rps}</b> req/s
+					<b class="${GLASS} disp num">${sim.rps}</b> req/s
 					<button class="wbstep" type="button" data-act="rps|1" aria-label="more requests per second" ${sim.rps >= 20 ? "disabled" : ""}>+</button>
 				</span>
 				<button class="wblink accent" type="button" data-act="burst">burst ×25</button>
 			</div>
-			<div class="wbfield"><span class="wbk">latency</span><div class="hbar">${segs.join("")}</div><span class="disp">${avg.toFixed(0)}ms</span></div>
-			<div class="wbfield"><span class="wbk">served</span><span class="disp">${sim.stats.ok} 2xx · <span class="${sim.stats.err > 0 ? "err" : "dim"}">${sim.stats.err} errors</span> · <span class="dim">${eastWest} pod→pod · last ${esc(lastHitPod === "—" ? "—" : short(lastHitPod))}</span></span></div>
+			<div class="wbfield"><span class="wbk">latency</span><div class="hbar">${segs.join("")}</div><span class="${GLASS} disp">${avg.toFixed(0)}ms</span></div>
+			<div class="wbfield"><span class="wbk">served</span><span class="${GLASS} disp">${sim.stats.ok} 2xx · <span class="${sim.stats.err > 0 ? "err" : "dim"}">${sim.stats.err} errors</span> · <span class="dim">${eastWest} pod→pod · last ${esc(lastHitPod === "—" ? "—" : short(lastHitPod))}</span></span></div>
 		</div>
 		<div class="wbscreen">
 			<div class="wbtabs" role="tablist">
@@ -2822,7 +2823,7 @@ function boardHtml(): string {
 				${sim.ingresses.size > 0 || readout === "ing" ? `<button class="wbtab ${readout === "ing" ? "on" : ""}" type="button" role="tab" aria-selected="${readout === "ing"}" data-act="readout|ing">get ingress</button>` : ""}
 				<button class="wbtab ${readout === "events" ? "on" : ""}" type="button" role="tab" aria-selected="${readout === "events"}" data-act="readout|events">get events</button>
 			</div>
-			<div class="biglcd wbtable">${screen}</div>
+			<div class="${GLASS} biglcd wbtable">${screen}</div>
 		</div>
 	</div>`;
 }

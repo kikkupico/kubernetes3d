@@ -15,11 +15,11 @@ importers:
   app:
     dependencies:
       '@ambientcss/components':
-        specifier: 4.0.0
-        version: 4.0.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        specifier: 4.2.2
+        version: 4.2.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@ambientcss/css':
-        specifier: 4.0.0
-        version: 4.0.0
+        specifier: 4.2.2
+        version: 4.2.2
       '@ngrok/webernetes':
         specifier: link:../vendor/webernetes
         version: link:../vendor/webernetes
@@ -45,14 +45,14 @@ importers:
 
 packages:
 
-  '@ambientcss/components@4.0.0':
-    resolution: {integrity: sha512-okZbeJGZvweS83DsjZz+FBxWePNREhv9lEOlnf1RHeB78S0ZiRjhDvBbS93jM9vX16wc2eBurWKQCDoXTTGdGg==}
+  '@ambientcss/components@4.2.2':
+    resolution: {integrity: sha512-w9dgZqjaRqZsNt6us6yz5c7LVwZIFEZ4nfpaAKcYYw+DIU+9iTdrKxorpleefkZOAIdRCgPfQbJnnrky2qkmyA==}
     peerDependencies:
       react: ^18.3.0 || ^19.0.0
       react-dom: ^18.3.0 || ^19.0.0
 
-  '@ambientcss/css@4.0.0':
-    resolution: {integrity: sha512-UX8mwFKgmCRs7A/lA+Vzh3ikM0S3yoNWEVT7NNhz1+4qylyPf3UqjPLSpLrBiJys/pRNIwrY9Vao/+AvFsNvmg==}
+  '@ambientcss/css@4.2.2':
+    resolution: {integrity: sha512-PBSanSDWdI74AXkyZ/QMEKtGbVVX6IgbtEjq3T9FFIXDGbZZpo4tYSEnVV+k97iJ3iuNc4oWgQKXaaxXWiiG6Q==}
 
   '@babel/helper-string-parser@7.29.20':
     resolution: {integrity: sha512-sPRQqeKNPZPktD7DhGmytVyH0Ay2SSAMww5db18ElaHSYjeQAJU6sDteBQSNRK9lJyOMPReVD5AzsFDAE2vhew==}
@@ -1118,13 +1118,13 @@ packages:
 
 snapshots:
 
-  '@ambientcss/components@4.0.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@ambientcss/components@4.2.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
-      '@ambientcss/css': 4.0.0
+      '@ambientcss/css': 4.2.2
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
 
-  '@ambientcss/css@4.0.0': {}
+  '@ambientcss/css@4.2.2': {}
 
   '@babel/helper-string-parser@7.29.20': {}
 

@@ -1,4 +1,4 @@
-/* Baked static lighting/theme tokens (replaces 108 runtime color-mix() calls) */
+/* Tints of what is not lit paint (glows, holes, screws, print), by night and by day */
 :root{
   --bk-1:rgba(19,18,16,0.550);
   --bk-2:rgba(232,105,42,0.600);
@@ -479,7 +479,7 @@ body[data-theme="day"] .wallboard{
   background:var(--lit-front);border-radius:3px;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.10), inset 0 0 0 1px rgba(0,0,0,.35), inset 0 -4px 0 rgba(0,0,0,.35);}
 .wdscreen{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;padding:14px 16px 12px;border-radius:3px;
-  background:var(--screen-bg);box-shadow:inset 0 2px 6px rgba(0,0,0,.8), inset 0 0 0 1px rgba(0,0,0,.5);overflow:hidden;}
+  overflow:hidden;}
 .vitals{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 14px;}
 .vital{display:flex;flex-direction:column;gap:2px;min-width:0;}
 .vital .vv{font-family:var(--mono);font-size:34px;font-weight:500;line-height:1.05;color:var(--screen-ink);
@@ -625,8 +625,7 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
    simply switched off */
 .srv{flex:1;min-width:0;position:relative;display:flex;align-items:center;gap:7px;
   padding:0 6px;border-radius:1px;
-  background:linear-gradient(180deg,#34312c,#282521);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.09), inset 0 -1px 0 rgba(0,0,0,.4), 0 1px 2px rgba(0,0,0,.4);}
+}
 /* the perforated front, which is most of what a server's face actually is */
 .srv::before{content:"";position:absolute;inset:3px 46px 3px 62px;border-radius:1px;
   background-image:radial-gradient(circle,rgba(0,0,0,.55) 1px,transparent 1.1px);
@@ -1119,15 +1118,14 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
    ========================================================================== */
 .disp{display:block;width:fit-content;max-width:100%;margin-top:2px;
   padding:1px 6px 1px;border-radius:2px;
-  background:var(--screen-bg);color:var(--screen-ink);
+  color:var(--screen-ink);
   font-family:var(--mono);font-size:11px;line-height:1.4;font-weight:400;
   font-variant-numeric:tabular-nums;letter-spacing:0;text-transform:none;
-  white-space:normal;overflow-wrap:anywhere;
-  box-shadow:inset 0 1px 2px rgba(0,0,0,.75), inset 0 0 0 1px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.05);}
+  white-space:normal;overflow-wrap:anywhere;}
 .disp .dim{color:var(--screen-dim);}
 .disp .err{color:#f0907a;}
 .disp .warnt{color:#f2c27a;}
-.disp .okt{color:var(--ok);}
+.disp .okt{color:#8fd49f;}
 .disp .rst{color:#f2c27a;} .disp .rst.crit{color:#f0907a;font-weight:600;}
 .disp .pst.up{color:#8fd49f;}
 /* a stopped component's display is dark glass with nothing lit behind it */
@@ -1179,8 +1177,9 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
   box-shadow:inset 0 0 0 1px var(--hair),
     inset 0 2px 22px var(--bk-8);
 }
-.iso-viewport.panning{cursor:grabbing;}
-.iso-viewport.panning *{pointer-events:none !important;}
+/* a cover, so nothing under a drag is hovered or pressed. (Setting pointer-events
+   or the cursor on what is under it restyles the whole room as the drag starts.) */
+.iso-viewport.panning::after{content:"";position:absolute;inset:0;z-index:99;cursor:grabbing;}
 /* a compositor layer only while it moves: a still room is painted at the
    scale it is shown at, so text stays sharp at every zoom */
 /* the room is drawn in px, apart from the shell's rem scale: the camera scales
@@ -1322,7 +1321,6 @@ body[data-theme="day"] .roomchip .sbstep{color:var(--ink);}
 }
 .srv,.srv.appl.kp,.srv.appl.kl,.srv.appl.ctr,.srv.appl.cpc{
   background:var(--lit-srv-fade);
-  box-shadow:var(--unit-edge);
 }
 .srv.off,.rack.dark .srv.appl.kp,.rack.dark .srv.appl.kl,.rack.dark .srv.appl.ctr{
   background:var(--lit-srv-off-fade);
@@ -1429,13 +1427,6 @@ body[data-theme="day"] .rkpdu{
 body[data-theme="day"] .tor.bridge.bare{
   background:repeating-linear-gradient(90deg, rgba(0,0,0,.05) 0 6px, rgba(255,255,255,.12) 6px 7px), var(--lit-tor);
 }
-body[data-theme="day"] .srv,
-body[data-theme="day"] .srv.appl.kp,
-body[data-theme="day"] .srv.appl.kl,
-body[data-theme="day"] .srv.appl.ctr,
-body[data-theme="day"] .srv.appl.cpc{
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.82), inset 0 -1px 0 rgba(0,0,0,.16), 0 1px 2px rgba(0,0,0,.10);
-}
 body[data-theme="day"] .srv::before{
   background-image:radial-gradient(circle,rgba(28,25,20,.28) 1px,transparent 1.1px);
   opacity:.5;
@@ -1448,12 +1439,10 @@ body[data-theme="day"] .srv.off,
 body[data-theme="day"] .rack.dark .srv.appl.kp,
 body[data-theme="day"] .rack.dark .srv.appl.kl,
 body[data-theme="day"] .rack.dark .srv.appl.ctr{
-  background:var(--lit-srv-off);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.45), inset 0 -1px 0 rgba(0,0,0,.14);
+  background:var(--lit-srv-off-fade);
 }
 body[data-theme="day"] .srv.blank{
   background:repeating-linear-gradient(90deg, rgba(0,0,0,.04) 0 6px, rgba(255,255,255,.16) 6px 7px), var(--lit-blank-slot);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.5), inset 0 -1px 0 rgba(0,0,0,.12);
 }
 body[data-theme="day"] .srv.blank.slot{
   box-shadow:inset 0 0 0 1px rgba(0,0,0,.10), inset 0 1px 3px rgba(0,0,0,.14);
@@ -1830,64 +1819,12 @@ body[data-theme="day"] .dep.ext i{background:#3a3732;}
     inset 0 -3px 0 rgba(0,0,0,.38),
     inset 0 0 0 1px rgba(0,0,0,.45),
     inset 0 0 0 6px var(--bk-40);}
-/* the glass: deep in the bezel, a sheen across it, the faint lines of the panel behind */
-.walldisp .wdscreen{position:relative;border-radius:5px;
-  box-shadow:inset 0 3px 12px rgba(0,0,0,.9), inset 0 0 0 2px rgba(0,0,0,.7), 0 1px 0 var(--wd-hi);}
-.walldisp .wdscreen::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
-  background:
-    linear-gradient(115deg, rgba(255,255,255,.07) 0 33%, rgba(255,255,255,.015) 33.2% 60%, transparent 60.2%),
-    repeating-linear-gradient(180deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px);}
 /* a lit figure blooms the way ambientcss's emitters do: 6.2px, its own colour */
 .walldisp .vital .vv{text-shadow:0 0 6.2px rgba(226,189,112,.55);}
 .walldisp .vital.quiet .vv,.walldisp .vital .vv small{text-shadow:0 0 6.2px rgba(160,140,94,.55);}
-/* a button on a cabinet is cut from the cabinet's own metal */
-.rkctl .te-btn:not(.te-accent) .amb-button-cap{background-color:var(--lit-front-b);}
-/* its controls on a brushed-metal strip set into the bezel */
-.walldisp .wdstrip{padding:7px 14px;border-radius:5px;
-  background:repeating-linear-gradient(90deg, rgba(255,255,255,.04) 0 1px, rgba(0,0,0,.03) 1px 2px, transparent 2px 4px), var(--lit-wdstrip);
-  box-shadow:inset 0 1px 0 var(--wd-hi), inset 0 -1px 0 rgba(0,0,0,.3), 0 0 0 1px rgba(0,0,0,.4);}
 .walldisp .wdname{display:flex;align-items:center;gap:10px;
   text-shadow:0 1px 0 var(--bk-41);}
 .wdled{width:10px;height:10px;flex:none;}
-
-/* the client and the registry: brushed steel plates, screwed to the wall, a window in each */
-.outcol .wallplate .dmfront.wpfront{padding:20px 24px 18px;border-radius:7px;
-  --wp-hi:var(--bk-42);
-  background:repeating-linear-gradient(90deg,
-      var(--bk-43) 0 1px,
-      var(--bk-44) 1px 2px, transparent 2px 4px),
-    var(--lit-front);
-  box-shadow:
-    0 16px 26px -8px var(--bk-45),
-    inset 0 1.5px 0 var(--wp-hi), inset 1px 0 0 var(--wp-hi),
-    inset 0 -2.5px 0 rgba(0,0,0,.28), inset -1px 0 0 rgba(0,0,0,.22), inset 0 0 0 1px rgba(0,0,0,.3);}
-/* the lettering is engraved */
-.outcol .wpfront .rknm,.outcol .wpfront .rkhead .dmlab{text-shadow:0 1px 0 var(--wp-hi);}
-.outcol .wallplate .wpfront .dmbody{border-radius:5px;position:relative;
-  box-shadow:inset 0 3px 9px var(--bk-46),
-    inset 0 0 0 1px rgba(0,0,0,.4), 0 1px 0 var(--wp-hi);}
-.outcol .wallplate .wpfront .dmbody::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
-  background:var(--glass-sheen);}
-
-/* ==========================================================================
-   glass on every display: a band of reflected light across the screen.
-   The rooms' two walls face different ways, so the band does too: on the
-   back row it falls from the top left, on the left row from the top right
-   (mirrored), and it slides a little as the light moves between night and day.
-   ========================================================================== */
-[data-row="B"],.walldisp{--sheen-ang:115deg;--sheen-at:35.32%;--sheen-a:.075;}
-[data-row="L"]{--sheen-ang:245deg;--sheen-at:22.68%;--sheen-a:.06;}
-body[data-theme="day"] [data-row="B"],body[data-theme="day"] .walldisp{--sheen-at:25%;}
-body[data-theme="day"] [data-row="L"]{--sheen-at:33%;}
-:root{--glass-sheen:linear-gradient(var(--sheen-ang,115deg),
-  rgba(255,255,255,var(--sheen-a,.07)) 0 var(--sheen-at,30%),
-  rgba(255,255,255,calc(var(--sheen-a,.07) * .22)) calc(var(--sheen-at,30%) + .2%) calc(var(--sheen-at,30%) + 26%),
-  transparent calc(var(--sheen-at,30%) + 26.2%));}
-.rack .disp,.rack .lcd{position:relative;}
-.rack .disp::after,.rack .lcd::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
-  background:var(--glass-sheen);}
-.walldisp .wdscreen::after{background:var(--glass-sheen),
-  repeating-linear-gradient(180deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px);}
 
 /* ==========================================================================
    cni0, drawn as the 1U switch it stands in for: rack ears, a recessed bank
@@ -1941,15 +1878,14 @@ body[data-theme="day"] .rack .tor.bridge .uplinkport,body[data-theme="day"] .rac
 
 /* ==========================================================================
    the status monitor: a flat panel on a wall mount. Thin black bezel, a chin
-   with its power lamp, flat glass with the reflection band; no switches on it
+   with its power lamp, flat glass that mirrors the window; no switches on it
    ========================================================================== */
 .walldisp .wdface{height:306px;padding:10px 10px 0;gap:0;border-radius:6px;
   background:linear-gradient(180deg,#2b2926,#161513);
   box-shadow:
     0 22px 34px -12px var(--bk-54),
     inset 0 1px 0 rgba(255,255,255,.16), inset 0 0 0 1px rgba(0,0,0,.65);}
-.walldisp .wdscreen{border-radius:2px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.85), inset 0 0 18px rgba(0,0,0,.35);}
-.walldisp .wdscreen::after{background:var(--glass-sheen);}
+.walldisp .wdscreen{border-radius:2px;}
 .wdchin{flex:none;height:26px;display:flex;align-items:center;justify-content:flex-end;padding:0 16px;}
 .wdchin .wdled{width:7px;height:7px;}
 
@@ -2013,7 +1949,6 @@ body[data-theme="day"] .rack .tor.bridge .uplinkport,body[data-theme="day"] .rac
 .outcol .wpfront .rkhead .dmlab{text-shadow:none;color:var(--bk-62);}
 .outcol .wallplate .wpfront .dmbody{background:transparent;border-radius:10px;
   box-shadow:inset 0 0 0 1px var(--bk-71);}
-.outcol .wallplate .wpfront .dmbody::after{content:none;}
 .outcol .wpfront .disp{background:var(--bk-72);color:var(--ink);
   box-shadow:inset 0 0 0 1px var(--bk-73);}
 .outcol .wpfront .disp .dim{color:var(--ink-mute);}
@@ -2081,7 +2016,6 @@ body:has(#modalBackdrop:not([hidden])) :is(.iso-hud,.iso-hint){visibility:hidden
 /* light and dark: the cabinet is a dark matte frame, the units are lighter
    anodised fronts. At night the step is wide (the room is dark, the fronts
    catch what light there is); by day the frame is only a little darker. */
-/* surface shades baked into --lit-* tokens in ambient-baked.css */
 
 /* the cabinet head: a name plate, then one control strip on one line */
 .rack .rkhead{align-items:center;min-height:48px;padding:0 2px 6px;}

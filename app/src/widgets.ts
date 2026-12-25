@@ -5,6 +5,9 @@
 // accent, smooth knobs, honest readouts, no faux ornament) is ours.
 
 
+/** A display: ambientcss's gloss, black, with the room's window in it (see light.css). */
+export const GLASS = "ambient amb-surface amb-mat-shiny";
+
 export const esc = (s: string): string =>
 	s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -51,7 +54,6 @@ export interface BtnOpts {
 export function btn(inner: string, opts: BtnOpts = {}): string {
 	const cls = [
 		"amb-button",
-		"amb-groove",
 		"te-btn",
 		opts.tiny && "te-tiny",
 		opts.accent && "te-accent",
@@ -70,7 +72,7 @@ export function btn(inner: string, opts: BtnOpts = {}): string {
 	]
 		.filter(Boolean)
 		.join(" ");
-	return `<button class="${cls}" type="button" ${attrs}><span class="amb-button-cap ambient amb-chamfer amb-surface">${inner}</span></button>`;
+	return `<button class="${cls}" type="button" ${attrs}><span class="amb-button-cap ambient amb-fillet amb-surface">${inner}</span></button>`;
 }
 
 /** `.amb-switch`: a Braun slide switch (pill glides in a recessed track).
@@ -88,7 +90,7 @@ export function rocker(
 	const cls = ["ambx-control", "ambx-latch", `ambx-latch-${opts.size ?? "sm"}`, "amb-switch", "te-rocker", opts.cls].filter(Boolean).join(" ");
 	return `
 	<button class="${cls}" type="button" role="switch" aria-checked="${on}" data-animate="ease" style="--ambx-percent:${on ? 1 : 0}" aria-label="${esc(ariaLabel)}" ${opts.title ? `title="${esc(opts.title)}"` : ""} data-act="${esc(act)}">
-		<div class="ambx-frame ambx-frame-panel" data-frame="panel"><span class="amb-switch-track amb-groove"></span></div>
+		<div class="ambx-frame ambx-frame-panel" data-frame="panel"><span class="amb-switch-track ambient amb-surface"></span></div>
 		<div class="ambx-frame ambx-frame-actuator" data-frame="actuator"><span class="amb-switch-pill ambient amb-fillet amb-surface-convex">${opts.thumb ?? ""}</span></div>
 		<span class="io">${on ? labelOn : labelOff}</span>
 	</button>`;
