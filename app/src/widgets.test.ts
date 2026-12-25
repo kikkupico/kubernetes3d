@@ -28,7 +28,7 @@ describe("widgets", () => {
 
 	it("renders buttons with classes and escaped attributes", () => {
 		const simple = btn("go");
-		expect(simple).toContain('class="amb-button amb-groove te-btn"');
+		expect(simple).toContain('class="amb-button te-btn"');
 		expect(simple).toContain('type="button"');
 		expect(simple).toContain(">go</span></button>");
 
@@ -44,7 +44,7 @@ describe("widgets", () => {
 			style: "width:10px",
 			extraCls: "custom",
 		});
-		expect(full).toContain('class="amb-button amb-groove te-btn te-tiny te-accent is-on custom"');
+		expect(full).toContain('class="amb-button te-btn te-tiny te-accent is-on custom"');
 		expect(full).toContain('data-act="exec|a&amp;&quot;b&quot;"');
 		expect(full).toContain("disabled");
 		expect(full).toContain('title="&lt;tip&gt;"');

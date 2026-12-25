@@ -7,8 +7,8 @@ allowBuilds:
   workerd: true
 
 minimumReleaseAgeExclude:
-  - '@ambientcss/components@4.0.0'
-  - '@ambientcss/css@4.0.0'
+  - '@ambientcss/components@4.2.2'
+  - '@ambientcss/css@4.2.2'
 
 onlyBuiltDependencies:
   - esbuild

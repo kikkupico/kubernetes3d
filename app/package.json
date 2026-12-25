@@ -11,7 +11,6 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
-    "bake:ambient": "node scripts/bake-ambient.mjs",
     "record:tour": "node scripts/record-tour.mjs"
   },
   "devDependencies": {
@@ -23,8 +22,8 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@ambientcss/components": "4.0.0",
-    "@ambientcss/css": "4.0.0",
+    "@ambientcss/components": "4.2.2",
+    "@ambientcss/css": "4.2.2",
     "@ngrok/webernetes": "link:../vendor/webernetes"
   }
 }

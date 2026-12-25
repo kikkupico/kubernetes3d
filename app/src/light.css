@@ -1,0 +1,121 @@
+/* ==========================================================================
+   the room's light: one lamp and one paint, handed to ambientcss
+
+   Everything here is worked out live by the library. Night and day are two
+   settings of the lamp and the paint, on the root; nothing else knows which
+   it is. Lengths and heights are px.
+   ========================================================================== */
+
+/* night: a low lamp up on the right, over graphite */
+:root{
+  --amb-light-x:.72; --amb-light-y:-.82; --amb-light-distance:.5;
+  --amb-key-light-intensity:.46; --amb-fill-light-intensity:.30;
+  --amb-light-hue:34; --amb-light-saturation:4%;
+  --amb-albedo:color(srgb-linear .0470 .0429 .0376);
+  --amb-highlight-color:#e0611f; --amb-lume-hue:26;
+  --lamp-side:270deg;   /* across a unit, from the lamp's side */
+  --shade-front:.74; --shade-tor:1.1; --shade-srv:1.21; --shade-srv-off:.98;
+}
+/* day: a bright one up on the left, over stone grey */
+:root.day{
+  --amb-light-x:-1; --amb-light-y:-1;
+  --amb-key-light-intensity:.92; --amb-fill-light-intensity:.76;
+  --amb-light-hue:40; --amb-light-saturation:6%;
+  --amb-albedo:color(srgb-linear .6497 .6257 .5855);
+  --amb-highlight-color:#d95a1c;
+  --lamp-side:90deg;
+  --shade-front:.88; --shade-tor:.94; --shade-srv:1.08; --shade-srv-off:.86;
+}
+
+/* ---------- tones of the room's one paint ----------
+   --amb-lit is that paint under this lamp; a face turned away from it has less
+   of the light. Registered as colours, so each is worked out once, here, and
+   handed down finished. */
+@property --lit-slab{syntax:"<color>";inherits:true;initial-value:#0000;}
+@property --lit-lip-fz{syntax:"<color>";inherits:true;initial-value:#0000;}
+@property --lit-lip-fx{syntax:"<color>";inherits:true;initial-value:#0000;}
+@property --lit-front{syntax:"<color>";inherits:true;initial-value:#0000;}
+@property --lit-front-b{syntax:"<color>";inherits:true;initial-value:#0000;}
+@property --lit-front-l{syntax:"<color>";inherits:true;initial-value:#0000;}
+@property --lit-top{syntax:"<color>";inherits:true;initial-value:#0000;}
+@property --lit-top-hover{syntax:"<color>";inherits:true;initial-value:#0000;}
+@property --lit-top-dark{syntax:"<color>";inherits:true;initial-value:#0000;}
+@property --lit-side{syntax:"<color>";inherits:true;initial-value:#0000;}
+@property --lit-side-b{syntax:"<color>";inherits:true;initial-value:#0000;}
+@property --lit-side-l{syntax:"<color>";inherits:true;initial-value:#0000;}
+@property --lit-post{syntax:"<color>";inherits:true;initial-value:#0000;}
+@property --lit-mgr{syntax:"<color>";inherits:true;initial-value:#0000;}
+@property --lit-tor{syntax:"<color>";inherits:true;initial-value:#0000;}
+@property --lit-srv{syntax:"<color>";inherits:true;initial-value:#0000;}
+@property --lit-srv-off{syntax:"<color>";inherits:true;initial-value:#0000;}
+@property --lit-blank{syntax:"<color>";inherits:true;initial-value:#0000;}
+@property --lit-blank-slot{syntax:"<color>";inherits:true;initial-value:#0000;}
+@property --lit-ear{syntax:"<color>";inherits:true;initial-value:#0000;}
+@property --lit-plinth{syntax:"<color>";inherits:true;initial-value:#0000;}
+@property --lit-plinth-foot{syntax:"<color>";inherits:true;initial-value:#0000;}
+@property --lit-latch{syntax:"<color>";inherits:true;initial-value:#0000;}
+:root{
+  /* the floor */
+  --lit-slab:color(from var(--amb-lit) srgb-linear calc(r * .74) calc(g * .74) calc(b * .74));
+  --lit-lip-fz:color(from var(--amb-lit) srgb-linear calc(r * .52) calc(g * .52) calc(b * .52));
+  --lit-lip-fx:color(from var(--amb-lit) srgb-linear calc(r * .42) calc(g * .42) calc(b * .42));
+  /* cabinet fronts; the two rows face the lamp a little differently */
+  --lit-front:color(from var(--amb-lit) srgb-linear calc(r * var(--shade-front)) calc(g * var(--shade-front)) calc(b * var(--shade-front)));
+  --lit-front-b:color(from var(--amb-lit) srgb-linear calc(r * (var(--shade-front) - var(--amb-light-x) * .04)) calc(g * (var(--shade-front) - var(--amb-light-x) * .04)) calc(b * (var(--shade-front) - var(--amb-light-x) * .04)));
+  --lit-front-l:color(from var(--amb-lit) srgb-linear calc(r * (var(--shade-front) + var(--amb-light-x) * .04)) calc(g * (var(--shade-front) + var(--amb-light-x) * .04)) calc(b * (var(--shade-front) + var(--amb-light-x) * .04)));
+  /* cabinet tops and sides */
+  --lit-top:color(from var(--amb-lit) srgb-linear calc(r * 1.1) calc(g * 1.1) calc(b * 1.1));
+  --lit-top-hover:color(from var(--amb-lit) srgb-linear calc(r * 1.2) calc(g * 1.2) calc(b * 1.2));
+  --lit-top-dark:color(from var(--amb-lit) srgb-linear calc(r * .92) calc(g * .92) calc(b * .92));
+  --lit-side:color(from var(--amb-lit) srgb-linear calc(r * .78) calc(g * .78) calc(b * .78));
+  --lit-side-b:color(from var(--amb-lit) srgb-linear calc(r * (.76 + var(--amb-light-x) * .1)) calc(g * (.76 + var(--amb-light-x) * .1)) calc(b * (.76 + var(--amb-light-x) * .1)));
+  --lit-side-l:color(from var(--amb-lit) srgb-linear calc(r * (.76 - var(--amb-light-x) * .1)) calc(g * (.76 - var(--amb-light-x) * .1)) calc(b * (.76 - var(--amb-light-x) * .1)));
+  /* posts, cable managers, units */
+  --lit-post:color(from var(--amb-lit) srgb-linear calc(r * .76) calc(g * .76) calc(b * .76));
+  --lit-mgr:color(from var(--amb-lit) srgb-linear calc(r * .72) calc(g * .72) calc(b * .72));
+  --lit-tor:color(from var(--amb-lit) srgb-linear calc(r * var(--shade-tor)) calc(g * var(--shade-tor)) calc(b * var(--shade-tor)));
+  --lit-srv:color(from var(--amb-lit) srgb-linear calc(r * var(--shade-srv)) calc(g * var(--shade-srv)) calc(b * var(--shade-srv)));
+  --lit-srv-off:color(from var(--amb-lit) srgb-linear calc(r * var(--shade-srv-off)) calc(g * var(--shade-srv-off)) calc(b * var(--shade-srv-off)));
+  --lit-blank:color(from var(--amb-lit) srgb-linear calc(r * .74) calc(g * .74) calc(b * .74));
+  --lit-blank-slot:color(from var(--amb-lit) srgb-linear calc(r * .88) calc(g * .88) calc(b * .88));
+  --lit-ear:color(from var(--amb-lit) srgb-linear calc(r * .88) calc(g * .88) calc(b * .88));
+  --lit-plinth:color(from var(--amb-lit) srgb-linear calc(r * .62) calc(g * .62) calc(b * .62));
+  --lit-plinth-foot:color(from var(--amb-lit) srgb-linear calc(r * .5) calc(g * .5) calc(b * .5));
+  --lit-latch:color(from var(--amb-lit) srgb-linear calc(r * .6) calc(g * .6) calc(b * .6));
+  /* the lamp's fade across a unit: 13% more light at its near end, 8% less at the far */
+  --lit-srv-fade:linear-gradient(var(--lamp-side), color(from var(--lit-srv) srgb-linear calc(r * 1.13) calc(g * 1.13) calc(b * 1.13)), var(--lit-srv), color(from var(--lit-srv) srgb-linear calc(r * .92) calc(g * .92) calc(b * .92)));
+  --lit-srv-off-fade:linear-gradient(var(--lamp-side), color(from var(--lit-srv-off) srgb-linear calc(r * 1.13) calc(g * 1.13) calc(b * 1.13)), var(--lit-srv-off), color(from var(--lit-srv-off) srgb-linear calc(r * .92) calc(g * .92) calc(b * .92)));
+}
+
+/* ---------- a unit's front ----------
+   its edge rounded over; units touch, so it casts nothing */
+.srv.ambient{--amb-thickness:0;--amb-gap:.01;--amb-fillet-width:.8;}
+
+/* ---------- a screen: black glass, let into the panel ----------
+   The library's gloss mirrors the window of the room; the figures are lit from
+   behind it, so they are never washed over. The glass is coated against glare, as
+   a display's is: it gives back a third of the lamp, day and night, and the
+   dimmest figure keeps 4.5:1 where the window is brightest. */
+.amb-mat-shiny{--amb-key-light-intensity:.3;--amb-fill-light-intensity:.3;--amb-albedo:var(--screen-bg);--amb-thickness:-2;--amb-bounce:0;}
+/* the kubectl board is for reading, close up: the same black, without the window */
+.wallboard .amb-mat-shiny{background-image:none;}
+
+/* ---------- a key: a cap in an opening, a little proud of the panel ---------- */
+.amb-button{cursor:pointer;border:none;padding:2px;background:none;border-radius:14px;}
+.amb-button-cap{display:grid;place-items:center;width:100%;border-radius:12px;font-weight:600;
+  --amb-shade:var(--shade-front);
+  --amb-ground:color(from var(--amb-albedo) srgb-linear calc(r * var(--shade-front)) calc(g * var(--shade-front)) calc(b * var(--shade-front)));
+  --amb-thickness:2;--amb-gap:1.5;--amb-fillet-width:.9;}
+.amb-button:hover .amb-button-cap{color:var(--amb-highlight-color);}
+.amb-button:active .amb-button-cap,.te-btn.is-on .amb-button-cap{--amb-thickness:.4;}
+
+/* ---------- a switch: a cap in a dark well, with a light when it is on ---------- */
+.amb-switch-track,.amb-switch-pill{position:absolute;inset:0;border-radius:9999px;}
+.amb-switch-track{overflow:hidden;--amb-albedo:color(srgb-linear .012 .0125 .0135);--amb-thickness:-6;--amb-bounce:0;}
+.amb-switch-track::after{content:"";position:absolute;top:calc(50% - 1px);left:17%;width:22%;height:2px;border-radius:1px;
+  background:var(--amb-highlight-color);opacity:var(--ambx-percent);}
+.amb-switch-pill{--amb-albedo:color(srgb-linear .74 .72 .68);--amb-thickness:4;--amb-fillet-width:.9;--amb-curve:.1;--amb-bounce:0;}
+/* a unit's switch is the same part turned a quarter left, so its lamp is turned a
+   quarter right: shadows fall the same way all over the room */
+.unitsw{--amb-light-x:.82;--amb-light-y:.72;}
+:root.day .unitsw{--amb-light-x:1;--amb-light-y:-1;}

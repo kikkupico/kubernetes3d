@@ -27,7 +27,7 @@
    ========================================================================== */
 
 :root{
-  /* ---- baked lighting tokens (night default; day overrides on body[data-theme="day"]) ---- */
+  /* ---- colours (night; day is below). The light itself is in light.css ---- */
   --accent:#e8692a; --accent-ink:#fbf7f0;
   --ok:#6db57f;
   --warn:#e0a446;
@@ -43,7 +43,7 @@
   --ink-faint:#6f6a61;
   --hair:rgba(255,255,255,.10);
 
-  --screen-bg:#14120f; --screen-ink:#e2bd70; --screen-dim:#a08c5e;
+  --screen-bg:#14120f; --screen-ink:#e2bd70; --screen-dim:#b8a26e;
 
   --panel-s:#2b2926; --panel-sd:#211f1c; --panel-sl:#322f2b; --panel-groove:#1e1c19;
 
@@ -82,7 +82,7 @@
   --sans:"IBM Plex Sans","Helvetica Neue",Helvetica,Arial,sans-serif;
 }
 
-/* ---- day mode semantic contrast tokens (baked static literals) ---- */
+/* ---- day mode semantic contrast tokens ---- */
 /* on the root as well: html paints the canvas behind the page (overscroll) */
 :root.day,body[data-theme="day"]{
   --accent:#d95a1c; --accent-ink:#fbf7f0;
@@ -178,13 +178,11 @@ h1{font-family:var(--mono);font-weight:600;font-size:var(--fs-title);letter-spac
   font-weight:600;line-height:1.3;text-align:center;}
 
 /* ---------- honest recessed readout (amber VFD) ---------- */
-.lcd{background:var(--screen-bg);color:var(--screen-ink);border-radius:3px;padding:6px 10px;
+.lcd{color:var(--screen-ink);border-radius:3px;padding:6px 10px;
   font-family:var(--mono);font-size:11.5px;line-height:1.45;
-  box-shadow:inset 0 1px 2px rgba(0,0,0,.6), inset 0 0 0 1px rgba(0,0,0,.4);
   font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .lcd .dim{color:var(--screen-dim);} .lcd .err{color:#f0907a;}
-.biglcd{min-width:0;padding:10px 12px;background:var(--screen-bg);color:var(--screen-ink);border-radius:3px;
-  box-shadow:inset 0 1px 3px rgba(0,0,0,.6);
+.biglcd{min-width:0;padding:10px 12px;color:var(--screen-ink);border-radius:3px;
   font-family:var(--mono);font-size:11.5px;line-height:1.6;font-variant-numeric:tabular-nums;overflow:auto;}
 .biglcd .dim{color:var(--screen-dim);} .biglcd .err{color:#f0907a;}
 
